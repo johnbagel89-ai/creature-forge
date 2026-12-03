@@ -32,6 +32,8 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - LOOP CUT: click a block to add a ring. RINGS: pick a ring, MOVE / SIZE it with the gizmo (size 0 = a point).
 - Right panel: size, bevel (EDGE BEV, END BEV, SEGMENTS), BEND, shape presets, chain sections, REPEAT.
 - SYMMETRY X (per part, in its panel): ON = a part off the middle gets a live mirror twin (`_L` / `_R` on export). Children follow their parent; setting it on a parent resets its children to follow.
+- PATTERNS (left panel) > PATTERN EDITOR: a square tile editor. DRAW (click corners), RECT, SHAPE (n-sided or star), SELECT (drag to move, drag red corners, wheel = turn, Shift + wheel = size, Del, Ctrl+D). Grid snap (Shift = free). Whole-pattern MIRROR X / Y and RADIAL copies. Presets: STRIPES, SPOTS, DIAMONDS, CHEVRON, TIGER, SCALES, STARS. Patterns are saved in the project and kept when loading a starter.
+- Put a pattern ON SELECTED PART or ON WHOLE CREATURE. Each use (layer) has: parts list (+ SELECTED PART, + CHILDREN), FROM (ALL SIDES / FRONT / SIDE / BACK / TOP / MY VIEW = the current camera), SIZE, TURN, RAISE (plate height), COLOR, TILE / ONCE; advanced: SLIDE, JITTER, THROUGH (both sides). The pattern is real raised geometry clipped to the part surface; it follows the part, its mirror twin and its repeat copies, and exports as `<Part>_Pattern<n>` meshes.
 - REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
 
 ## Export

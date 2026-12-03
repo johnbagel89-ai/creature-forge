@@ -28,6 +28,15 @@ h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 .box>.t:hover{color:#fff}
 .box.closed{padding-bottom:8px}.box.closed>:not(.t){display:none!important}
 #modal .box>.t,#tips>.t{cursor:default}#modal .box>.t::after,#tips>.t::after{content:none}
+#patEd{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:8}
+#peBox{width:min(1140px,97vw);max-height:96vh;overflow:auto}
+#peBox>.t{cursor:default;align-items:center}#peBox>.t::after{content:none}
+#peBody{display:grid;grid-template-columns:240px minmax(0,520px) 260px;gap:12px;align-items:start}
+.pecol{display:flex;flex-direction:column;gap:6px}
+#peCanvas{width:100%;max-width:520px;aspect-ratio:1;background:var(--ink);border:1px solid var(--faint);cursor:crosshair;touch-action:none;display:block}
+#peBody select{width:100%}
+@media(max-width:1000px){#peBody{grid-template-columns:1fr}}
+.lrow{display:flex;gap:4px;align-items:center}.lrow .node{flex:1}
 #view.sil #hint{color:#1d2633;text-shadow:none}#view.sil #stats{color:#4b5664}
 #tips{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,90%);z-index:5;font-size:13px;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.5)}
 details.adv{border-top:1px dashed var(--faint);padding-top:2px}
@@ -139,6 +148,11 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
    </div></details>
   </div>
+  <div class="box" id="patBox"><div class="t">// PATTERNS</div>
+   <div class="row"><button id="bPatEd" class="pri">PATTERN EDITOR</button></div>
+   <div id="layerList"></div>
+   <div id="layerProps"></div>
+  </div>
   <div class="box"><div class="t">// REFERENCE IMAGE</div>
    <div class="row"><span class="cap">VIEW</span><span id="refViewRow" class="row"></span></div>
    <div class="row"><button id="bRefLoad">LOAD IMAGE</button><button id="bRefClear" class="warn">CLEAR</button></div>
@@ -164,6 +178,13 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 </div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
  <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
+<div id="patEd" class="hide"><div class="box" id="peBox"><div class="t">// PATTERN EDITOR <button id="peClose" class="pri">DONE</button></div>
+ <div id="peBody">
+  <div class="pecol" id="peLeft"></div>
+  <div><canvas id="peCanvas" width="520" height="520"></canvas><div class="note" id="peHint"></div></div>
+  <div class="pecol" id="peRight"></div>
+ </div>
+</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
@@ -624,14 +645,16 @@ function mat(hex, glow) {
 const MIR = new M4().makeScale(-1, 1, 1);
 let meshList = [];
 function rebuild() {
+  doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
   chainCache.clear(); worldCache.clear();
   relinkAll();
   solveAllIK();
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear(); meshList = [];
-  let tris = 0;
+  let tris = 0; const piecesOf = new Map();
   for (const p of doc.parts) {
     let pieces; try { pieces = partGeos(p); } catch (e) { console.error(e); continue; }
+    piecesOf.set(p.id, pieces);
     const inst = instances(p), mir = mirrored(p);
     pieces.forEach((pc, k) => {
       if (!pc.geo) return;
@@ -651,8 +674,147 @@ function rebuild() {
       });
     });
   }
+  (doc.layers || []).forEach((L, li) => { // pattern layers: plates on top of their parts, moving and mirroring with them
+    if (L.hide) return;
+    for (const p of layerTargets(L)) {
+      const pieces = piecesOf.get(p.id); if (!pieces) continue;
+      const inst = instances(p), mir = mirrored(p);
+      let geo; try { geo = patternGeo(L, pieces, inst[0]); } catch (e) { console.error(e); continue; }
+      if (!geo) continue;
+      tris += geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
+      inst.forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
+        const mesh = new THREE.Mesh(geo, mat(L.color, false));
+        mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
+        mesh.castShadow = !S.xray; mesh.receiveShadow = true;
+        mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, layer: L.id, li };
+        partsGroup.add(mesh); meshList.push(mesh);
+      } });
+    }
+  });
   $('stats').textContent = `${doc.parts.length} PARTS // ${meshList.length} MESHES // ${Math.round(tris)} TRIS`;
   drawMarks();
+}
+
+// ---------------------------------------------------------------- patterns: 2D shapes in a square tile, projected onto parts as raised plates
+// shape: { pts: [[x, y]] around its centre, x, y (tile 0..1, y up), rot (deg), sx, sy, fx, fy }
+// pattern: { id, name, shapes, mx, my (mirror copies), radial (copies around the centre) }
+// layer: { id, pat, all, parts, kids, from, size (studs per tile), rot, off, raise, jitter, color, tile, both, hide, view }
+const sq = (x, y, w, h) => ({ pts: [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], x, y, rot: 0, sx: 1, sy: 1, fx: false, fy: false });
+function ngon(n, r, star) { const pts = []; const k = star ? n * 2 : n; for (let i = 0; i < k; i++) { const a = Math.PI / 2 + i / k * Math.PI * 2, rr = star && i % 2 ? r * (1 - star) : r; pts.push([r3(Math.cos(a) * rr), r3(Math.sin(a) * rr)]); } return pts; }
+const shapeOf = (pts, x, y) => ({ pts, x, y, rot: 0, sx: 1, sy: 1, fx: false, fy: false });
+const PAT_PRESETS = {
+  STRIPES: () => ({ shapes: [sq(0.5, 0.5, 1.02, 0.34)] }),
+  SPOTS: () => ({ shapes: [shapeOf(ngon(8, 0.16), 0.27, 0.3), shapeOf(ngon(8, 0.11), 0.74, 0.72), shapeOf(ngon(6, 0.07), 0.78, 0.2)] }),
+  DIAMONDS: () => ({ shapes: [shapeOf(ngon(4, 0.42), 0.5, 0.5)] }),
+  CHEVRON: () => ({ shapes: [shapeOf([[-0.52, -0.05], [0, 0.25], [0.52, -0.05], [0.52, -0.3], [0, 0], [-0.52, -0.3]], 0.5, 0.55)] }),
+  TIGER: () => ({ shapes: [shapeOf([[-0.08, -0.5], [0.06, -0.25], [0.02, 0], [0.1, 0.2], [0.02, 0.5], [-0.1, 0.25], [-0.05, 0], [-0.14, -0.2]], 0.5, 0.5)] }),
+  SCALES: () => ({ shapes: [shapeOf([[-0.5, 0.1], [-0.35, -0.25], [0, -0.42], [0.35, -0.25], [0.5, 0.1], [0.3, -0.1], [0, -0.2], [-0.3, -0.1]], 0.5, 0.5)] }),
+  STARS: () => ({ shapes: [shapeOf(ngon(5, 0.3, 0.55), 0.5, 0.5)] }),
+};
+function newPattern(name, preset) { const p = Object.assign({ id: uid(), name, shapes: [], mx: false, my: false, radial: 1 }, preset ? PAT_PRESETS[preset]() : {}); doc.patterns.push(p); return p; }
+function shapePts(s) { // the shape's corners in tile space
+  const c = Math.cos(s.rot * Math.PI / 180), si = Math.sin(s.rot * Math.PI / 180);
+  return s.pts.map(([x, y]) => { x *= s.sx * (s.fx ? -1 : 1); y *= s.sy * (s.fy ? -1 : 1); return [s.x + x * c - y * si, s.y + x * si + y * c]; });
+}
+function expandPattern(pat) { // every polygon the pattern makes: shapes, then mirror copies, then radial copies
+  let polys = pat.shapes.map(shapePts);
+  if (pat.mx) polys = polys.concat(polys.map(P => P.map(([x, y]) => [1 - x, y]).reverse()));
+  if (pat.my) polys = polys.concat(polys.map(P => P.map(([x, y]) => [x, 1 - y]).reverse()));
+  const n = Math.max(1, Math.round(pat.radial || 1));
+  if (n > 1) { const base = polys; polys = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); for (const P of base) polys.push(P.map(([x, y]) => [0.5 + (x - 0.5) * c - (y - 0.5) * s, 0.5 + (x - 0.5) * s + (y - 0.5) * c])); } }
+  return polys;
+}
+function patTris(pat) { // pattern triangles, centred on the tile middle (0, 0)
+  const out = [];
+  for (const P of expandPattern(pat)) {
+    if (P.length < 3) continue;
+    let idx; try { idx = THREE.ShapeUtils.triangulateShape(P.map(q => new THREE.Vector2(q[0], q[1])), []); } catch (e) { continue; }
+    for (const t of idx) out.push(t.map(i => [P[i][0] - 0.5, P[i][1] - 0.5]));
+  }
+  return out;
+}
+const PROJ = { // projector looks along D; U, V = right and up on the projected image
+  front: { D: [0, 0, 1], U: [-1, 0, 0], V: [0, 1, 0] }, back: { D: [0, 0, -1], U: [1, 0, 0], V: [0, 1, 0] },
+  side: { D: [-1, 0, 0], U: [0, 0, -1], V: [0, 1, 0] }, sideL: { D: [1, 0, 0], U: [0, 0, 1], V: [0, 1, 0] },
+  top: { D: [0, -1, 0], U: [1, 0, 0], V: [0, 0, -1] }, bottom: { D: [0, 1, 0], U: [1, 0, 0], V: [0, 0, 1] },
+};
+for (const k in PROJ) for (const a of ['D', 'U', 'V']) PROJ[k][a] = new V3(...PROJ[k][a]);
+function projFor(L, n, VF) {
+  if (VF) return VF;
+  if (L.from === 'wrap') { const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    return ax >= ay && ax >= az ? (n.x > 0 ? PROJ.side : PROJ.sideL) : ay >= az ? (n.y > 0 ? PROJ.top : PROJ.bottom) : (n.z < 0 ? PROJ.front : PROJ.back); }
+  return PROJ[L.from] || PROJ.front;
+}
+function clipConvex(subj, clip) { // Sutherland-Hodgman: subject polygon (uv) inside a convex clip triangle
+  const sgn = Math.sign((clip[1][0] - clip[0][0]) * (clip[2][1] - clip[0][1]) - (clip[1][1] - clip[0][1]) * (clip[2][0] - clip[0][0])) || 1;
+  let out = subj;
+  for (let e = 0; e < 3 && out.length; e++) {
+    const a = clip[e], b = clip[(e + 1) % 3], inp = out; out = [];
+    const side = p => sgn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    for (let i = 0; i < inp.length; i++) {
+      const p = inp[i], q = inp[(i + 1) % inp.length], sp = side(p), sq2 = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq2 >= 0)) { const t = sp / (sp - sq2); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return out;
+}
+const hash2 = (i, j, s) => { const x = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return x - Math.floor(x); };
+function patternGeo(L, pieces, W) { // one layer on one part: raised plates that follow the surface, in the part's own space
+  const pat = doc.patterns.find(x => x.id === L.pat); if (!pat) return null;
+  const PT = patTris(pat); if (!PT.length) return null;
+  let pmin = [Infinity, Infinity], pmax = [-Infinity, -Infinity];
+  for (const t of PT) for (const q of t) { pmin = [Math.min(pmin[0], q[0]), Math.min(pmin[1], q[1])]; pmax = [Math.max(pmax[0], q[0]), Math.max(pmax[1], q[1])]; }
+  const size = Math.max(0.05, L.size || 1), ang = (L.rot || 0) * Math.PI / 180, cr = Math.cos(ang), sr = Math.sin(ang), jit = L.jitter || 0;
+  const raise = Math.max(0, L.raise || 0) + 0.006, base = 0.006, Winv = W.clone().invert(), pos = [];
+  const VF = L.from === 'view' && L.view ? { D: new V3(...L.view.D), U: new V3(...L.view.U), V: new V3(...L.view.V) } : null;
+  const A = new V3(), B = new V3(), C = new V3(), e1 = new V3(), e2 = new V3(), n = new V3(), mid = new V3();
+  for (const pc of pieces) {
+    if (!pc.geo) continue;
+    const a = pc.geo.attributes.position.array;
+    pc.geo.computeBoundingBox(); const ctr = pc.geo.boundingBox.getCenter(new V3()).applyMatrix4(W);
+    for (let i = 0; i < a.length; i += 9) {
+      A.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(W); B.set(a[i + 3], a[i + 4], a[i + 5]).applyMatrix4(W); C.set(a[i + 6], a[i + 7], a[i + 8]).applyMatrix4(W);
+      n.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A)); if (n.lengthSq() < 1e-12) continue; n.normalize();
+      mid.copy(A).add(B).add(C).divideScalar(3); if (n.dot(mid.clone().sub(ctr)) < 0) n.negate(); // outward
+      const F = projFor(L, n, VF), facing = -n.dot(F.D);
+      if (!(facing > 0.12 || (L.both && L.from !== 'wrap' && Math.abs(facing) > 0.12))) continue;
+      const uv = P => { const u = P.dot(F.U) / size - L.off[0] / size, v = P.dot(F.V) / size - L.off[1] / size; return [u * cr + v * sr, -u * sr + v * cr]; };
+      const ta = uv(A), tb = uv(B), tcc = uv(C);
+      const du1 = tb[0] - ta[0], dv1 = tb[1] - ta[1], du2 = tcc[0] - ta[0], dv2 = tcc[1] - ta[1], det = du1 * dv2 - dv1 * du2;
+      if (Math.abs(det) < 1e-10) continue;
+      const toW = q => { const du = q[0] - ta[0], dv = q[1] - ta[1], s = (du * dv2 - dv * du2) / det, t = (du1 * dv - dv1 * du) / det; return A.clone().addScaledVector(e1, s).addScaledVector(e2, t); };
+      const umin = Math.min(ta[0], tb[0], tcc[0]), umax = Math.max(ta[0], tb[0], tcc[0]), vmin = Math.min(ta[1], tb[1], tcc[1]), vmax = Math.max(ta[1], tb[1], tcc[1]);
+      const pad = jit * 0.5, cells = [];
+      if (L.tile) { for (let ci = Math.floor(umin - pmax[0] - pad); ci <= Math.ceil(umax - pmin[0] + pad); ci++) for (let cj = Math.floor(vmin - pmax[1] - pad); cj <= Math.ceil(vmax - pmin[1] + pad); cj++) cells.push([ci, cj]); }
+      else cells.push([0, 0]);
+      if (cells.length > 4000) continue; // shortcut: a huge face at a tiny SIZE is skipped, not hung on
+      for (const [ci, cj] of cells) {
+        const ox = ci + (jit ? (hash2(ci, cj, 1) - 0.5) * jit : 0), oy = cj + (jit ? (hash2(ci, cj, 2) - 0.5) * jit : 0);
+        if (ox + pmax[0] < umin || ox + pmin[0] > umax || oy + pmax[1] < vmin || oy + pmin[1] > vmax) continue;
+        for (const t of PT) {
+          const clip = t.map(q => [q[0] + ox, q[1] + oy]);
+          const poly = clipConvex([ta, tb, tcc], clip); if (poly.length < 3) continue;
+          let ar = 0; for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+          if (Math.abs(ar) < 1e-7) continue;
+          const W3 = poly.map(toW), top = W3.map(P => P.clone().addScaledVector(n, raise)), bot = W3.map(P => P.clone().addScaledVector(n, base));
+          const push = (...ps) => { for (const P of ps) { const l = P.clone().applyMatrix4(Winv); pos.push(l.x, l.y, l.z); } };
+          for (let k = 1; k < top.length - 1; k++) push(top[0], top[k], top[k + 1]);
+          if (raise - base > 0.01) for (let k = 0; k < top.length; k++) { const k2 = (k + 1) % top.length; push(bot[k], bot[k2], top[k2], bot[k], top[k2], top[k]); }
+          if (pos.length > 9 * 60000) break; // shortcut: stop at 60k triangles per layer and part
+        }
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+function layerTargets(L) {
+  if (L.all) return doc.parts;
+  const ids = new Set();
+  for (const id of L.parts || []) { const p = byId(id); if (!p) continue; for (const q of L.kids ? subtree(p) : [p]) ids.add(q.id); }
+  return doc.parts.filter(p => ids.has(p.id));
 }
 
 // ---------------------------------------------------------------- views + reference images
@@ -1137,19 +1299,21 @@ function exportScene() { // flat list of named meshes, geometry baked in world s
   for (const mesh of meshList) {
     const p = byId(mesh.userData.pid), ud = mesh.userData;
     const x = new V3().setFromMatrixPosition(mesh.matrix).x;
+    const L = ud.layer && doc.layers.find(l => l.id === ud.layer);
     let name = p.name;
-    if (p.kind === 'chain') name += '_' + (ud.piece + 1);
+    if (L) name += '_Pattern' + (ud.li + 1);
+    else if (p.kind === 'chain') name += '_' + (ud.piece + 1);
     if (p.rep.n > 1) name += '_' + (ud.inst + 1);
     if (mirrored(p)) name += x < 0 ? '_L' : '_R';
     while (used.has(name)) name += 'x';
     used.add(name);
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
     if (mesh.matrix.determinant() < 0) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } g.computeVertexNormals(); }
-    const col = (p.kind === 'chain' && ud.piece % 2 === 1 && p.chain.alt) ? p.chain.alt : p.color;
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, emissive: p.glow ? col : 0x000000, name: col.replace('#', '') }));
+    const col = L ? L.color : (p.kind === 'chain' && ud.piece % 2 === 1 && p.chain.alt) ? p.chain.alt : p.color, glow = !L && p.glow;
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, emissive: glow ? col : 0x000000, name: col.replace('#', '') }));
     m.name = name; out.add(m);
     const par = p.parent && byId(p.parent);
-    colors[name] = { color: col.toUpperCase(), keep: false, glow: !!p.glow, joint: p.name, parent: par ? par.name : null };
+    colors[name] = { color: col.toUpperCase(), keep: false, glow: !!glow, joint: p.name, parent: L ? p.name : par ? par.name : null };
   }
   return { out, colors };
 }
@@ -1272,7 +1436,7 @@ function starterDeer() {
   P({ name: 'Tail', parentName: 'Body', w: 0.5, len: 0.75, d: 0.42, color: C.fur, ...bv, pos: [0, 0.05, 0.55], rot: rotFromDir([0, -1, 0.9]) });
 }
 function starterBlank() { doc = { name: 'Creature', sym: true, parts: [] }; P({ name: 'Body', w: 3, len: 4.5, d: 2.4, color: '#c27a45', bev: 0.2, cap: 0.2, seg: 1 }, [0, 2.6, 2.2], [0, 0, -1]); }
-function loadStarter(fn, label) { edit(() => { fn(); S.sel = null; S.ring = -1; }, label); frameAll(); }
+function loadStarter(fn, label) { const keep = doc.patterns; edit(() => { fn(); doc.patterns = keep || []; doc.layers = []; S.sel = null; S.ring = -1; S.layer = null; }, label); frameAll(); } // the pattern library stays
 
 // ---------------------------------------------------------------- UI: left panel
 function chipRow(host, caption, values, get, set, fmt, range) {
@@ -1418,7 +1582,7 @@ document.addEventListener('click', e => { const t = e.target.closest('.side .box
 document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.side .box > .t'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleBox(t); } }, true);
 function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns where its rows go
   const d = document.createElement('details'); d.className = 'adv'; d.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>';
-  host.appendChild(d); initAdv(d, boxKey(host)); return d.lastChild;
+  host.appendChild(d); initAdv(d, boxKey(host.closest('.box'))); return d.lastChild;
 }
 function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
 for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
@@ -1559,8 +1723,8 @@ function renderProps() {
 function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
 
 // ---------------------------------------------------------------- wiring
-function changed(fromInput) { rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) renderProps(); refreshLeft(); }
-function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); refreshLeft(); }
+function changed(fromInput) { rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
+function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); }
 $('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
 $('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
 $('bDeer').onclick = () => loadStarter(starterDeer, 'Starter: Lantern-Antler Deer style');
@@ -1578,6 +1742,7 @@ $('bOpen').onclick = () => $('fOpen').click();
 $('fOpen').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => loadJson(t)); e.target.value = ''; };
 function norm(d) { // fill fields an older or hand-made file lacks
   if (!d || !Array.isArray(d.parts)) throw new Error('no parts');
+  if (!Array.isArray(d.patterns)) d.patterns = []; if (!Array.isArray(d.layers)) d.layers = [];
   for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined) p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); if (p.mirror === false && p.sym == null) p.sym = false; delete p.mirror; p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; }
   return d;
 }
@@ -1593,6 +1758,216 @@ $('mClose').onclick = () => $('modal').classList.add('hide');
 $('bRefLoad').onclick = () => $('fRef').click();
 $('fRef').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { refs[S.refView] = { src: rd.result, size: 16, ox: 0, oy: 0, op: 0.6 }; buildRefPlane(S.refView); saveRefs(); setView(S.refView); refreshLeft(); say('Reference image on ' + S.refView.toUpperCase()); }; rd.readAsDataURL(f); e.target.value = ''; };
 $('bRefClear').onclick = () => { refs[S.refView] = null; buildRefPlane(S.refView); saveRefs(); refreshLeft(); };
+// ---------------------------------------------------------------- pattern editor (square tile) + PATTERNS panel
+const PE = { open: false, pat: null, tool: 'select', sel: -1, draw: [], drag: null, sides: 6, star: 0, snap: true, tiles: true, hover: null };
+const peCv = $('peCanvas'), peCtx = peCv.getContext('2d');
+const pePat = () => doc.patterns.find(p => p.id === PE.pat) || null;
+const PEV = 1.5, PEO = 0.25; // the view shows tile space -0.25 .. 1.25
+const peToPx = (x, y) => [(x + PEO) / PEV * peCv.width, (1 - (y + PEO) / PEV) * peCv.height];
+function peFromEv(e, raw) {
+  const r = peCv.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * PEV - PEO, y = (1 - (e.clientY - r.top) / r.height) * PEV - PEO;
+  if (!raw && PE.snap && !e.shiftKey) { x = Math.round(x * 16) / 16; y = Math.round(y * 16) / 16; }
+  return [x, y];
+}
+function inPoly(p, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > p[1]) !== (P[j][1] > p[1]) && p[0] < (P[j][0] - P[i][0]) * (p[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
+function drawPE() {
+  if (!PE.open) return;
+  const g = peCtx, W = peCv.width, pat = pePat();
+  g.fillStyle = '#07080a'; g.fillRect(0, 0, W, W);
+  const path = (P, dx = 0, dy = 0) => { g.beginPath(); P.forEach(([x, y], i) => { const [px, py] = peToPx(x + dx, y + dy); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); };
+  g.strokeStyle = '#1c232c'; g.lineWidth = 1;
+  for (let i = -4; i <= 20; i++) { const [px] = peToPx(i / 16, 0), [, py] = peToPx(0, i / 16); g.beginPath(); g.moveTo(px, 0); g.lineTo(px, W); g.moveTo(0, py); g.lineTo(W, py); g.stroke(); }
+  if (pat) {
+    const all = expandPattern(pat);
+    if (PE.tiles) { g.fillStyle = 'rgba(142,163,184,.16)'; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) for (const P of all) { path(P, i, j); g.fill(); } }
+    g.fillStyle = 'rgba(142,163,184,.55)'; for (const P of all) { path(P); g.fill(); }
+    pat.shapes.forEach((s, k) => { path(shapePts(s)); g.fillStyle = k === PE.sel ? '#dfe7ef' : '#b9c6d3'; g.fill(); });
+    const s = pat.shapes[PE.sel];
+    if (s) { const P = shapePts(s); path(P); g.strokeStyle = '#c4625c'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#c4625c'; for (const [x, y] of P) { const [px, py] = peToPx(x, y); g.fillRect(px - 4, py - 4, 8, 8); } }
+  }
+  const [a0, a1] = peToPx(0, 1), [b0, b1] = peToPx(1, 0);
+  g.strokeStyle = '#8ea3b8'; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.strokeRect(a0, a1, b0 - a0, b1 - a1); g.setLineDash([]);
+  if (pat && pat.mx) { g.strokeStyle = 'rgba(196,98,92,.5)'; const [x0, y0] = peToPx(0.5, 1), [, y1] = peToPx(0.5, 0); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y1); g.stroke(); }
+  if (pat && pat.my) { g.strokeStyle = 'rgba(196,98,92,.5)'; const [x0, y0] = peToPx(0, 0.5), [x1] = peToPx(1, 0.5); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); g.stroke(); }
+  const pv = PE.preview || (PE.tool === 'draw' && PE.draw.length ? [...PE.draw, ...(PE.hover ? [PE.hover] : [])] : null);
+  if (pv && pv.length) { g.beginPath(); pv.forEach(([x, y], i) => { const [px, py] = peToPx(x, y); i ? g.lineTo(px, py) : g.moveTo(px, py); }); if (PE.preview) g.closePath(); g.strokeStyle = '#62a0ff'; g.lineWidth = 2; g.stroke();
+    for (const [x, y] of PE.draw) { const [px, py] = peToPx(x, y); g.fillStyle = '#62a0ff'; g.fillRect(px - 3, py - 3, 6, 6); } }
+  $('peHint').textContent = !pat ? 'Pick or make a pattern on the right.' : {
+    select: 'SELECT: click a shape, drag it to move. Drag a red corner to reshape. Wheel = turn, Shift + wheel = size. Del = delete, Ctrl+D = copy.',
+    draw: 'DRAW: click to place corners. Click the first corner, double-click or press Enter to finish. Backspace = undo a corner, Esc = cancel.',
+    rect: 'RECT: drag a box.', poly: 'SHAPE: drag from the centre out. SIDES and STAR set the shape.' }[PE.tool] + ' Shift = no grid snap. Dashed square = one tile.';
+}
+function peAddShape(s, label) { const pat = pePat(); if (!pat) return; beginLive(); pat.shapes.push(s); PE.sel = pat.shapes.length - 1; endLive(label); changed(); }
+function peFinishDraw() {
+  const P = PE.draw; PE.draw = []; PE.hover = null;
+  if (P.length < 3) { drawPE(); return say('A shape needs 3 corners'); }
+  const cx = P.reduce((a, q) => a + q[0], 0) / P.length, cy = P.reduce((a, q) => a + q[1], 0) / P.length;
+  peAddShape(shapeOf(P.map(([x, y]) => [r3(x - cx), r3(y - cy)]), r3(cx), r3(cy)), 'Shape drawn');
+}
+function peLocal(s, [x, y]) { // tile point -> the shape's own corner space
+  const a = -s.rot * Math.PI / 180, dx = x - s.x, dy = y - s.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+  return [r3(lx / (s.sx * (s.fx ? -1 : 1) || 1)), r3(ly / (s.sy * (s.fy ? -1 : 1) || 1))];
+}
+peCv.addEventListener('pointerdown', e => {
+  const pat = pePat(); if (!pat) return;
+  const p = peFromEv(e), raw = peFromEv(e, true); peCv.setPointerCapture(e.pointerId);
+  if (PE.tool === 'draw') {
+    if (PE.draw.length >= 3) { const [fx, fy] = peToPx(...PE.draw[0]), [qx, qy] = peToPx(...raw); if (Math.hypot(fx - qx, fy - qy) < 10) return peFinishDraw(); }
+    PE.draw.push(p); return drawPE();
+  }
+  if (PE.tool === 'rect' || PE.tool === 'poly') { PE.drag = { kind: PE.tool, a: p }; return; }
+  const s = pat.shapes[PE.sel];
+  if (s) { const P = shapePts(s); for (let k = 0; k < P.length; k++) { const [vx, vy] = peToPx(...P[k]), [qx, qy] = peToPx(...raw); if (Math.hypot(vx - qx, vy - qy) < 9) { beginLive(); PE.drag = { kind: 'vert', k }; return; } } }
+  let hit = -1; for (let k = pat.shapes.length - 1; k >= 0; k--) if (inPoly(raw, shapePts(pat.shapes[k]))) { hit = k; break; }
+  PE.sel = hit;
+  if (hit >= 0) { beginLive(); PE.drag = { kind: 'move', dx: pat.shapes[hit].x - p[0], dy: pat.shapes[hit].y - p[1] }; }
+  renderPE();
+});
+peCv.addEventListener('pointermove', e => {
+  const pat = pePat(); if (!pat) return;
+  const p = peFromEv(e), d = PE.drag;
+  if (PE.tool === 'draw') { PE.hover = p; return drawPE(); }
+  if (!d) return;
+  if (d.kind === 'move') { const s = pat.shapes[PE.sel]; s.x = r3(p[0] + d.dx); s.y = r3(p[1] + d.dy); d.moved = true; }
+  else if (d.kind === 'vert') { const s = pat.shapes[PE.sel]; s.pts[d.k] = peLocal(s, p); d.moved = true; }
+  else if (d.kind === 'rect') { const [x0, y0] = d.a; PE.preview = [[x0, y0], [p[0], y0], p, [x0, p[1]]]; }
+  else if (d.kind === 'poly') { const r = Math.hypot(p[0] - d.a[0], p[1] - d.a[1]); PE.preview = ngon(PE.sides, r, PE.star).map(([x, y]) => [x + d.a[0], y + d.a[1]]); }
+  drawPE();
+});
+peCv.addEventListener('pointerup', e => {
+  const d = PE.drag; PE.drag = null; const pv = PE.preview; PE.preview = null;
+  if (!d) return;
+  if (d.kind === 'move' || d.kind === 'vert') { if (!d.moved) { live = null; return drawPE(); } endLive(d.kind === 'move' ? 'Shape moved' : 'Corner moved'); changed(); return; }
+  const p = peFromEv(e);
+  if (d.kind === 'rect') { const w = Math.abs(p[0] - d.a[0]), h = Math.abs(p[1] - d.a[1]); if (w < 0.02 || h < 0.02) return drawPE(); return peAddShape(sq(r3((p[0] + d.a[0]) / 2), r3((p[1] + d.a[1]) / 2), r3(w), r3(h)), 'Box added'); }
+  if (d.kind === 'poly') { const r = Math.hypot(p[0] - d.a[0], p[1] - d.a[1]); if (r < 0.02) return drawPE(); return peAddShape(shapeOf(ngon(PE.sides, r3(r), PE.star), d.a[0], d.a[1]), 'Shape added'); }
+});
+peCv.addEventListener('dblclick', () => { if (PE.tool === 'draw' && PE.draw.length >= 3) peFinishDraw(); });
+let peWheelT = 0;
+peCv.addEventListener('wheel', e => {
+  const pat = pePat(), s = pat && pat.shapes[PE.sel]; if (!s || PE.tool !== 'select') return;
+  e.preventDefault(); beginLive();
+  if (e.shiftKey) { const f = (e.deltaY || e.deltaX) < 0 ? 1.06 : 1 / 1.06; s.sx = r3(Math.max(0.05, s.sx * f)); s.sy = r3(Math.max(0.05, s.sy * f)); }
+  else s.rot = r3(((s.rot + ((e.deltaY < 0 ? 5 : -5))) + 540) % 360 - 180);
+  drawPE(); clearTimeout(peWheelT); peWheelT = setTimeout(() => { endLive(e.shiftKey ? 'Shape size' : 'Shape turned'); changed(); }, 400);
+}, { passive: false });
+document.addEventListener('keydown', e => { // keys belong to the editor while it is open (Ctrl+Z / Ctrl+Y still undo)
+  if (!PE.open) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase(), pat = pePat();
+  if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) return;
+  e.stopImmediatePropagation();
+  if (k === 'escape') { if (PE.draw.length) { PE.draw = []; drawPE(); } else closePE(); }
+  else if (k === 'enter' && PE.draw.length) peFinishDraw();
+  else if (k === 'backspace' && PE.draw.length) { PE.draw.pop(); drawPE(); }
+  else if ((k === 'delete' || k === 'backspace') && pat && pat.shapes[PE.sel]) { e.preventDefault(); edit(() => { pat.shapes.splice(PE.sel, 1); PE.sel = -1; }, 'Shape deleted'); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'd' && pat && pat.shapes[PE.sel]) { e.preventDefault(); const c = JSON.parse(JSON.stringify(pat.shapes[PE.sel])); c.x = r3(c.x + 0.0625); c.y = r3(c.y - 0.0625); peAddShape(c, 'Shape copied'); }
+}, true);
+function btn(host, label, fn, cls, on) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; if (cls) b.className = cls; if (on) b.classList.add('on'); host.appendChild(b); return b; }
+function rowIn(host, cap) { const r = document.createElement('div'); r.className = 'row'; if (cap) r.innerHTML = `<span class="cap">${cap}</span>`; host.appendChild(r); return r; }
+function peSlider(host, cap, min, max, step, get, set) { // editor-only settings (no undo)
+  const r = rowIn(host, cap); r.classList.add('slide'); const sl = document.createElement('input'); sl.type = 'range'; sl.min = min; sl.max = max; sl.step = step; sl.value = get();
+  const v = document.createElement('span'); v.className = 'note'; v.textContent = get(); sl.oninput = () => { set(+sl.value); v.textContent = sl.value; drawPE(); }; r.append(sl, v);
+}
+function renderPE() {
+  if (!PE.open) return;
+  const L = $('peLeft'), R = $('peRight'), pat = pePat(); L.innerHTML = ''; R.innerHTML = '';
+  L.insertAdjacentHTML('beforeend', '<div class="lbl">TOOL</div>');
+  const tr = rowIn(L);
+  for (const [k, label] of [['select', 'SELECT'], ['draw', 'DRAW'], ['rect', 'RECT'], ['poly', 'SHAPE']]) btn(tr, label, () => { PE.tool = k; PE.draw = []; renderPE(); }, null, PE.tool === k);
+  if (PE.tool === 'poly') { peSlider(L, 'SIDES', 3, 12, 1, () => PE.sides, v => PE.sides = v); peSlider(L, 'STAR', 0, 0.8, 0.05, () => PE.star, v => PE.star = v); }
+  const vr = rowIn(L, 'VIEW'); btn(vr, 'GRID SNAP', () => { PE.snap = !PE.snap; renderPE(); }, null, PE.snap); btn(vr, 'TILES', () => { PE.tiles = !PE.tiles; renderPE(); }, null, PE.tiles);
+  const s = pat && pat.shapes[PE.sel];
+  if (s) {
+    L.insertAdjacentHTML('beforeend', '<div class="lbl">SELECTED SHAPE</div>');
+    field(L, 'MOVE', () => [s.x, s.y], v => { s.x = v[0]; s.y = v[1]; }, 0.01, { range: [-0.25, 1.25], labels: ['X', 'Y'] });
+    field(L, 'TURN', () => s.rot, v => s.rot = v, 1, { range: [-180, 180] });
+    field(L, 'SIZE', () => [s.sx, s.sy], v => { s.sx = Math.max(0.05, v[0]); s.sy = Math.max(0.05, v[1]); }, 0.01, { range: [0.05, 3], labels: ['X', 'Y'] });
+    const fr = rowIn(L); btn(fr, 'FLIP H', () => edit(() => { s.fx = !s.fx; }, 'Flipped')); btn(fr, 'FLIP V', () => edit(() => { s.fy = !s.fy; }, 'Flipped'));
+    const dr = rowIn(L); btn(dr, 'COPY', () => { const c = JSON.parse(JSON.stringify(s)); c.x = r3(c.x + 0.0625); c.y = r3(c.y - 0.0625); peAddShape(c, 'Shape copied'); });
+    btn(dr, 'DELETE', () => edit(() => { pat.shapes.splice(PE.sel, 1); PE.sel = -1; }, 'Shape deleted'), 'warn');
+  } else if (pat) L.insertAdjacentHTML('beforeend', '<div class="note">Click a shape to change it, or draw one.</div>');
+  // right: which pattern, presets, whole-pattern settings, put it on the model
+  R.insertAdjacentHTML('beforeend', '<div class="lbl">PATTERN</div>');
+  const se = document.createElement('select'); for (const p of doc.patterns) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; o.selected = p.id === PE.pat; se.appendChild(o); }
+  if (!doc.patterns.length) se.innerHTML = '<option>(none yet)</option>';
+  se.onchange = () => { PE.pat = se.value; PE.sel = -1; renderPE(); drawPE(); }; R.appendChild(se);
+  if (pat) { const nm = document.createElement('input'); nm.type = 'text'; nm.value = pat.name; nm.onchange = () => edit(() => { pat.name = nm.value.trim() || pat.name; }, 'Pattern renamed'); R.appendChild(nm); }
+  const pr = rowIn(R); btn(pr, 'NEW', () => edit(() => { PE.pat = newPattern('Pattern' + (doc.patterns.length + 1)).id; PE.sel = -1; PE.tool = 'draw'; }, 'New pattern: draw a shape'));
+  if (pat) { btn(pr, 'COPY', () => edit(() => { const c = JSON.parse(JSON.stringify(pat)); c.id = uid(); c.name = pat.name + ' copy'; doc.patterns.push(c); PE.pat = c.id; }, 'Pattern copied'));
+    btn(pr, 'DELETE', () => { const used = doc.layers.filter(l => l.pat === pat.id).length; edit(() => { doc.patterns = doc.patterns.filter(p => p !== pat); doc.layers = doc.layers.filter(l => l.pat !== pat.id); PE.pat = doc.patterns[0] ? doc.patterns[0].id : null; PE.sel = -1; }, 'Pattern deleted' + (used ? ` (and ${used} use on the model)` : '')); }, 'warn'); }
+  R.insertAdjacentHTML('beforeend', '<div class="lbl">START FROM</div>');
+  const ps = rowIn(R); for (const k of Object.keys(PAT_PRESETS)) btn(ps, k, () => edit(() => { PE.pat = newPattern(k[0] + k.slice(1).toLowerCase(), k).id; PE.sel = 0; PE.tool = 'select'; }, 'New pattern from ' + k));
+  if (pat) {
+    R.insertAdjacentHTML('beforeend', '<div class="lbl">WHOLE PATTERN</div>');
+    const mr = rowIn(R, 'MIRROR'); btn(mr, 'X', () => edit(() => { pat.mx = !pat.mx; }, 'Mirror X'), null, pat.mx); btn(mr, 'Y', () => edit(() => { pat.my = !pat.my; }, 'Mirror Y'), null, pat.my);
+    field(R, 'RADIAL', () => pat.radial || 1, v => pat.radial = Math.max(1, Math.min(16, Math.round(v))), 1, { range: [1, 16], min: 1 });
+    R.insertAdjacentHTML('beforeend', '<div class="note">MIRROR copies the shapes across the middle lines. RADIAL turns copies around the centre (flowers, stars, rosettes).</div>');
+    R.insertAdjacentHTML('beforeend', '<div class="lbl">PUT IT ON THE MODEL</div>');
+    const ar = rowIn(R); btn(ar, 'ON SELECTED PART', () => addLayer(false), 'pri'); btn(ar, 'ON WHOLE CREATURE', () => addLayer(true));
+    const n = doc.layers.filter(l => l.pat === pat.id).length;
+    R.insertAdjacentHTML('beforeend', `<div class="note">${n ? `Used ${n} time(s) on the model: changes here show there.` : 'Select a part first for ON SELECTED PART.'} Size, side and colour: PATTERNS box.</div>`);
+  }
+  drawPE();
+}
+function openPE(patId) {
+  if (!doc.patterns.length) newPattern('Stripes', 'STRIPES');
+  PE.open = true; PE.pat = patId || PE.pat; if (!pePat()) PE.pat = doc.patterns[0].id; PE.sel = -1; PE.draw = [];
+  $('patEd').classList.remove('hide'); renderPE();
+}
+function closePE() { PE.open = false; PE.draw = []; PE.drag = null; $('patEd').classList.add('hide'); changed(); }
+$('peClose').onclick = closePE;
+$('patEd').addEventListener('pointerdown', e => { if (e.target === $('patEd')) closePE(); });
+$('bPatEd').onclick = () => { const L = doc.layers.find(l => l.id === S.layer); openPE(L && L.pat); };
+function addLayer(all) {
+  const pat = pePat(); if (!pat) return;
+  const sel = byId(S.sel); if (!all && !sel) return say('Select a part on the model first (close the editor, click a part), or use ON WHOLE CREATURE');
+  edit(() => { const L = { id: uid(), pat: pat.id, all, parts: all ? [] : [sel.id], kids: false, from: 'wrap', size: 1, rot: 0, off: [0, 0], raise: 0.04, jitter: 0, color: '#2a2b33', tile: true, both: true, hide: false, view: null };
+    doc.layers.push(L); S.layer = L.id; }, `Pattern ${pat.name} on ${all ? 'the whole creature' : sel.name}`);
+}
+function renderLayers() {
+  const list = $('layerList'), host = $('layerProps'); list.innerHTML = ''; host.innerHTML = '';
+  if (!doc.layers.length) { list.innerHTML = '<div class="note">Make a pattern in the PATTERN EDITOR, then put it on a part or the whole creature.</div>'; return; }
+  doc.layers.forEach((L, i) => {
+    const pat = doc.patterns.find(p => p.id === L.pat), tg = L.all ? 'whole creature' : (L.parts || []).map(id => (byId(id) || {}).name).filter(Boolean).join(', ') || 'no parts';
+    const r = document.createElement('div'); r.className = 'lrow';
+    const b = document.createElement('button'); b.className = 'node' + (L.id === S.layer ? ' on' : ''); b.innerHTML = `<span class="sw" style="background:${esc(L.color)}"></span><span>${i + 1}. ${esc(pat ? pat.name : '?')} on ${esc(tg)}</span>`;
+    b.onclick = () => { S.layer = S.layer === L.id ? null : L.id; renderLayers(); }; r.appendChild(b);
+    btn(r, L.hide ? 'SHOW' : 'HIDE', () => edit(() => { L.hide = !L.hide; }, L.hide ? 'Pattern shown' : 'Pattern hidden'));
+    list.appendChild(r);
+  });
+  const L = doc.layers.find(l => l.id === S.layer); if (!L) return;
+  const pr = rowIn(host, 'PATTERN'); const se = document.createElement('select'); se.style.flex = '1';
+  for (const p of doc.patterns) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; o.selected = p.id === L.pat; se.appendChild(o); }
+  se.onchange = () => edit(() => { L.pat = se.value; }, 'Pattern swapped'); pr.appendChild(se); btn(pr, 'EDIT', () => openPE(L.pat));
+  const on = rowIn(host, 'ON'); btn(on, 'WHOLE CREATURE', () => edit(() => { L.all = true; }, 'Pattern on the whole creature'), null, L.all); btn(on, 'CHOSEN PARTS', () => edit(() => { L.all = false; if (!L.parts.length && S.sel) L.parts = [S.sel]; }, 'Pattern on chosen parts'), null, !L.all);
+  if (!L.all) {
+    const cr = rowIn(host); for (const id of L.parts) { const p = byId(id); if (p) btn(cr, p.name + ' ×', () => edit(() => { L.parts = L.parts.filter(x => x !== id); }, 'Removed ' + p.name)); }
+    const ar = rowIn(host); btn(ar, '+ SELECTED PART', () => { const p = byId(S.sel); if (!p) return say('Click a part on the model first'); if (L.parts.includes(p.id)) return say(p.name + ' is already in'); edit(() => { L.parts.push(p.id); }, 'Added ' + p.name); });
+    btn(ar, '+ CHILDREN', () => edit(() => { L.kids = !L.kids; }, L.kids ? 'Children left out' : 'Children included'), null, L.kids);
+  }
+  const fr = rowIn(host, 'FROM');
+  for (const [k, label] of [['wrap', 'ALL SIDES'], ['front', 'FRONT'], ['side', 'SIDE'], ['back', 'BACK'], ['top', 'TOP'], ['view', 'MY VIEW']]) btn(fr, label, () => edit(() => {
+    L.from = k;
+    if (k === 'view') { const D = cam.getWorldDirection(new V3()), U = new V3(1, 0, 0).applyQuaternion(cam.quaternion), V = new V3(0, 1, 0).applyQuaternion(cam.quaternion); L.view = { D: D.toArray().map(r3), U: U.toArray().map(r3), V: V.toArray().map(r3) }; }
+  }, k === 'view' ? 'Pattern shines from where the camera looks now' : 'Pattern from ' + label), null, L.from === k);
+  field(host, 'SIZE', () => L.size, v => L.size = Math.max(0.05, v), 0.05, { range: [0.1, 8] });
+  field(host, 'TURN', () => L.rot, v => L.rot = v, 1, { range: [-180, 180] });
+  field(host, 'RAISE', () => L.raise, v => L.raise = Math.max(0, v), 0.01, { range: [0, 0.4] });
+  const cl = rowIn(host, 'COLOR'); const ci = document.createElement('input'); ci.type = 'color'; ci.value = L.color;
+  ci.oninput = () => { beginLive(); L.color = ci.value; changed(true); }; ci.onchange = () => { endLive('Pattern colour'); renderLayers(); }; cl.appendChild(ci);
+  const chips = document.createElement('div'); chips.className = 'chips';
+  for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 12)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.onclick = () => edit(() => { L.color = c; }, 'Pattern colour'); chips.appendChild(s); }
+  cl.appendChild(chips);
+  toggles(host, 'REPEAT', [[true, 'TILE'], [false, 'ONCE']], () => L.tile, v => L.tile = v);
+  const ad = adv(host);
+  field(ad, 'SLIDE', () => L.off, v => L.off = v, 0.05, { range: [-6, 6], labels: ['X', 'Y'] });
+  field(ad, 'JITTER', () => L.jitter, v => L.jitter = Math.max(0, v), 0.05, { range: [0, 1] });
+  if (L.from !== 'wrap') toggles(ad, 'THROUGH', [[true, 'BOTH SIDES'], [false, 'FRONT ONLY']], () => L.both, v => L.both = v);
+  ad.insertAdjacentHTML('beforeend', '<div class="note">SLIDE moves the pattern over the part. JITTER scatters the copies. THROUGH: the projection also lands on the far side. ALL SIDES projects from the side each face looks to.</div>');
+  btn(rowIn(ad), 'DELETE THIS PATTERN USE', () => edit(() => { doc.layers = doc.layers.filter(l => l !== L); S.layer = null; }, 'Pattern removed from the model'), 'warn');
+}
+
 window.addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const k = e.key.toLowerCase();
