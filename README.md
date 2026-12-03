@@ -25,7 +25,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - ADD: hover a part, click. GAP > 0 = a CHAIN joins the old and the new block. Move the new block: the chain follows.
 - LOOP CUT: click a block to add a ring. RINGS: pick a ring, MOVE / SIZE it with the gizmo (size 0 = a point).
 - Right panel: size, bevel (EDGE BEV, END BEV, SEGMENTS), BEND, shape presets, chain sections, REPEAT.
-- SYMMETRY X: anything off the middle gets a live mirror twin (`_L` / `_R` on export).
+- SYMMETRY X (per part, in its panel): ON = a part off the middle gets a live mirror twin (`_L` / `_R` on export). Children follow their parent; setting it on a parent resets its children to follow.
 - REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
 
 ## Export
