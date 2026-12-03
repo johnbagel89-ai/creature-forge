@@ -12,6 +12,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 ## Use
 
+- Panels: click a box title to fold it (remembered). ADVANCED OPTIONS in each box holds the extra settings. HIDE TOOLS / HIDE PARTS (top bar) widens the view.
 - SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.
 - Gizmo keys: G move, R rotate, S size. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
 - SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).
