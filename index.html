@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creature Forge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working tool, terse labels, UltiBuild's BLOCKBUSTED "HOLDOUT" terminal look.
+   IDEA: a creature workbench: blocks that know they are limbs, necks, tails and horns.
+   PICTURE: the live 3D model itself, filling the middle, on the navy of the Ice Rescue render sheets.
+   COLOUR and TYPE: near-black panels, grey / desaturated blue accent, no orange; Roboto Mono, light Inter title.
+   LAYOUT: tools left, viewport centre, parts + properties right; stacks under 1000px. */
+:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1e262f;--ink:#07080a;--accent:#8ea3b8;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--red:#c4625c;--view:#0a1030}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
+#app{display:grid;grid-template-columns:286px minmax(0,1fr) 316px;height:100vh}
+.side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
+h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
+.sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(142,163,184,.4);padding-bottom:8px}
+.box{background:var(--panel);outline:1px solid rgba(142,163,184,.45);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);position:relative}
+.box::after{content:"";position:absolute;right:0;top:0;width:14px;height:1px;background:var(--faint);transform-origin:right top;transform:rotate(45deg) translateX(1px)}
+.box>.t{font-size:11px;font-weight:700;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.cap{font-size:11px;color:var(--tdim);width:66px;flex:none}
+.row.slide{flex-wrap:nowrap}
+.row.slide input[type=range]{flex:1;width:auto;min-width:50px}
+button{font:700 12px "Roboto Mono",monospace;color:var(--accent);background:var(--panel);border:1px solid rgba(142,163,184,.65);min-height:28px;padding:0 9px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--hover)}
+button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+button.on:hover{background:var(--light)}
+button.warn{color:var(--red);border-color:rgba(196,98,92,.7)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--light);outline-offset:1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid2 button{min-height:32px}
+input,select{font:700 12px "Roboto Mono",monospace;color:var(--light);background:var(--ink);border:1px solid var(--faint);height:28px;padding:0 6px}
+input[type=number]{width:62px}
+input[type=text]{width:100%}
+input[type=color]{width:40px;padding:1px;height:28px}
+input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:none;border:0}
+.note{font-size:11px;color:var(--tdim)}
+.status{font-size:11px;color:var(--tdim);min-height:16px}
+#view{position:relative;background:var(--view);overflow:hidden}
+#view canvas{display:block;width:100%;height:100%}
+#vbar{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px;z-index:2}
+#vbar button{background:rgba(17,21,26,.85)}
+#vbar button.on{background:var(--accent)}
+#hint{position:absolute;left:10px;bottom:10px;right:10px;font-size:11px;color:var(--light);text-shadow:0 1px 2px #000;pointer-events:none}
+#stats{position:absolute;right:10px;top:12px;font-size:11px;color:var(--tdim);pointer-events:none;text-align:right}
+#tree{max-height:32vh;overflow-y:auto;display:flex;flex-direction:column;gap:1px;background:var(--ink);padding:3px;border:1px solid var(--faint)}
+.node{display:flex;align-items:center;gap:6px;padding:3px 5px;cursor:pointer;color:var(--text);font-size:12px;border:0;background:none;min-height:26px;font-weight:500;text-align:left;width:100%}
+.node:hover{background:var(--hover)}
+.node.on{background:var(--accent);color:var(--ink)}
+.sw{width:11px;height:11px;flex:none;outline:1px solid rgba(0,0,0,.5)}
+.kind{margin-left:auto;font-size:10px;color:var(--dim)}
+.node.on .kind{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:3px}
+.chip{width:22px;height:22px;min-height:22px;padding:0;border:1px solid var(--faint)}
+table.rings{border-collapse:collapse;width:100%;font-size:11px}
+table.rings td{padding:1px}
+table.rings input{width:100%;height:24px;font-size:11px;padding:0 3px}
+table.rings tr.on td:first-child button{background:var(--red);color:var(--ink)}
+table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
+.hide{display:none!important}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
+#modal .box{width:min(560px,92vw)}
+#modal textarea{width:100%;height:240px;background:var(--ink);color:var(--light);border:1px solid var(--faint);font:11px "Roboto Mono",monospace}
+@media(max-width:1000px){
+ body{overflow:auto}
+ #app{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto auto;height:auto}
+ #view{grid-row:1}#left{grid-row:2}#right{grid-row:3}
+ .side{overflow:visible}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <aside class="side" id="left">
+  <div><h1>Creature Forge</h1><div class="sub">ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS</div></div>
+  <div class="box"><div class="t">// FILE</div>
+   <div class="row"><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
+   <div class="row"><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport">EXPORT ZIP</button><button id="bCopy">COPY JSON</button></div>
+   <input type="file" id="fOpen" accept=".json,application/json" class="hide">
+   <div class="note">EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
+  </div>
+  <div class="box"><div class="t">// TOOLS</div>
+   <div class="grid2" id="modes"></div>
+   <div class="row"><span class="cap">GIZMO</span><span id="gizmoRow" class="row"></span></div>
+   <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row"></span></div>
+   <div class="row"><span class="cap">SNAP</span><span id="snapRow" class="row"></span></div>
+   <div class="row"><span class="cap">SNAP TO</span><span id="snapToRow" class="row"></span></div>
+   <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
+   <div class="note" id="modeHelp"></div>
+  </div>
+  <div class="box" id="addBox"><div class="t">// ADD</div>
+   <div class="row"><span class="cap">ADD WHAT</span><span id="limbRow" class="row"></span></div>
+   <div id="addRows"></div>
+   <div class="note" id="addNote"></div>
+  </div>
+  <div class="box" id="cutBox"><div class="t">// LOOP CUT</div>
+   <div id="cutRows"></div>
+   <div class="note">Hover a block: the ring shows where it cuts. Click = new ring (edit it in RINGS). Snaps to 1/20, Shift = free.</div>
+  </div>
+  <div class="box"><div class="t">// CREATURE</div>
+   <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
+   <div class="row"><button id="bSym">SYMMETRY X</button><button id="bLink">AUTO LINK</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
+   <div class="note">Symmetry: every part off the middle gets a live mirror twin (and so does all it holds). AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch).</div>
+  </div>
+  <div class="box"><div class="t">// REFERENCE IMAGE</div>
+   <div class="row"><span class="cap">VIEW</span><span id="refViewRow" class="row"></span></div>
+   <div class="row"><button id="bRefLoad">LOAD IMAGE</button><button id="bRefClear" class="warn">CLEAR</button></div>
+   <input type="file" id="fRef" accept="image/*" class="hide">
+   <div id="refRows"></div>
+   <div class="note">Shown behind the model in that ortho view (and faint in 3D). Set SIZE to the creature's length in studs from the sheet for a 1:1 match.</div>
+  </div>
+  <div class="status" id="status">Ready</div>
+ </aside>
+ <main id="view">
+  <div id="vbar"></div>
+  <div id="stats"></div>
+  <div id="hint"></div>
+ </main>
+ <aside class="side" id="right">
+  <div class="box"><div class="t">// PARTS</div>
+   <div id="tree"></div>
+   <div class="row"><button id="bRoot">+ ROOT BLOCK</button><button id="bDup">DUPLICATE</button><button id="bDel" class="warn">DELETE</button></div>
+  </div>
+  <div id="props"></div>
+ </aside>
+</div>
+<div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
+ <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const V3 = THREE.Vector3, M4 = THREE.Matrix4, Q = THREE.Quaternion;
+const D2R = Math.PI / 180;
+const say = t => { $('status').textContent = '> ' + t; };
+if (!window.THREE || !THREE.OrbitControls) { say('3D library did not load (offline?)'); }
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r3 = x => Math.round(x * 1000) / 1000;
+
+// ---------------------------------------------------------------- document
+function ring(t, sx = 1, sz = 1, ox = 0, oz = 0) { return { t, sx, sz, ox, oz }; }
+function newPart(o = {}) {
+  const p = {
+    id: uid(), name: 'Block', parent: null, kind: 'block', color: '#c27a45', glow: false, mirror: true,
+    pos: [0, 0, 0], rot: [0, 0, 0], at: 0, w: 1, len: 1, d: 1, bev: 0.12, cap: 0.12, seg: 1,
+    bend: 0, bendDir: 0, sub: 0, rings: [ring(0), ring(1)],
+    rep: { n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1 },
+    chain: { n: 0, mode: 'segments', gap: 0.06, end: 1, bulge: 0, curve: 0.5, match: true, endId: null, alt: '', joints: [], link: true, pinch: 0, ik: false, lock: false, bones: null, pole: null },
+  };
+  return Object.assign(p, o);
+}
+let doc = { name: 'Creature', sym: true, parts: [] };
+let refs = { front: null, side: null, top: null }; // { src, size, ox, oy, op }
+const S = { sel: null, mode: 'select', gizmo: 'translate', space: 'local', snap: 0.1, rsnap: 15, ring: -1, joint: -1, gsnap: false, esnap: false, xray: false, grid: true, dummy: true, refView: 'side',
+  addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1 };
+const byId = id => doc.parts.find(p => p.id === id);
+const kids = p => doc.parts.filter(c => c.parent === p.id);
+
+// undo: snapshots of the document
+let undo = [], redo = [], live = null;
+const snap = () => JSON.stringify(doc);
+function edit(fn, label) { const before = snap(); fn(); undo.push(before); if (undo.length > 200) undo.shift(); redo = []; changed(); if (label) say(label); }
+function beginLive() { if (live === null) live = snap(); }
+function endLive(label) { if (live !== null) { undo.push(live); redo = []; live = null; save(); if (label) say(label); } }
+function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
+function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
+function save() { try { localStorage.setItem('ubForgeDoc', snap()); } catch (e) {} }
+function saveRefs() { try { localStorage.setItem('ubForgeRefs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
+
+// ---------------------------------------------------------------- maths: frames
+const eul = r => new THREE.Euler(r[0] * D2R, r[1] * D2R, r[2] * D2R, 'XYZ');
+function localM(p, extraPos, extraRot, sc) {
+  const pos = new V3(...p.pos); if (extraPos) pos.add(extraPos);
+  const r = extraRot ? [p.rot[0] + extraRot[0], p.rot[1] + extraRot[1], p.rot[2] + extraRot[2]] : p.rot;
+  return new M4().compose(pos, new Q().setFromEuler(eul(r)), new V3(sc || 1, sc || 1, sc || 1));
+}
+function basisToRot(X, Y, Z) { const e = new THREE.Euler().setFromRotationMatrix(new M4().makeBasis(X, Y, Z), 'XYZ'); return [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)]; }
+function rotFromDir(dir, hint) { // rotation whose +Y = dir, +X as close to hint as possible
+  const Y = new V3(...dir).normalize();
+  let X = null;
+  for (const h of [hint || [1, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0]]) { const v = new V3(...h); v.addScaledVector(Y, -v.dot(Y)); if (v.length() > 0.2) { X = v.normalize(); break; } }
+  const Z = new V3().crossVectors(X, Y).normalize();
+  return basisToRot(X, Y, Z);
+}
+
+// bend: the block's centre line is an arc of `bend` degrees in the plane of +Y and direction bendDir
+function bendFrame(p, s) {
+  const th = p.bend * D2R;
+  if (Math.abs(th) < 1e-4) return { c: new V3(0, s, 0), X: new V3(1, 0, 0), T: new V3(0, 1, 0), Z: new V3(0, 0, 1) };
+  const phi = p.bendDir * D2R, B = new V3(Math.cos(phi), 0, Math.sin(phi));
+  const R = p.len / th, a = s / R;
+  const c = B.clone().multiplyScalar(R * (1 - Math.cos(a))).add(new V3(0, R * Math.sin(a), 0));
+  const q = new Q().setFromAxisAngle(new V3(Math.sin(phi), 0, -Math.cos(phi)), a);
+  return { c, X: new V3(1, 0, 0).applyQuaternion(q), T: new V3(0, 1, 0).applyQuaternion(q), Z: new V3(0, 0, 1).applyQuaternion(q) };
+}
+function ringAt(p, t) { // ring values at t (linear between neighbours)
+  const rs = [...p.rings].sort((a, b) => a.t - b.t);
+  if (t <= rs[0].t) return { ...rs[0], t };
+  for (let i = 0; i < rs.length - 1; i++) {
+    const a = rs[i], b = rs[i + 1];
+    if (t <= b.t) { const f = (t - a.t) / Math.max(1e-6, b.t - a.t); return { t, sx: a.sx + (b.sx - a.sx) * f, sz: a.sz + (b.sz - a.sz) * f, ox: a.ox + (b.ox - a.ox) * f, oz: a.oz + (b.oz - a.oz) * f }; }
+  }
+  return { ...rs[rs.length - 1], t };
+}
+
+// chain: a smooth curve from its base (leaving along +Y) through its joints to its end block (arriving along that block's +Y)
+const chainCache = new Map();
+function chainPts(c) { // control points in chain space: base, joints, end
+  const end = byId(c.chain.endId), js = c.chain.joints || [];
+  let E, TE;
+  if (end && end.parent === c.id) { E = new V3(...end.pos); TE = new V3(0, 1, 0).applyEuler(eul(end.rot)); }
+  else { E = new V3(0, c.len, 0); TE = new V3(0, 1, 0); }
+  return { P: [new V3(), ...js.map(j => new V3(...j.p)), E], S: [1, ...js.map(j => j.s), 1], TE, end };
+}
+function chainCurve(c) {
+  if (chainCache.has(c.id)) return chainCache.get(c.id);
+  const { P, S: js, TE, end } = chainPts(c), ns = P.length - 1;
+  const M = P.map((p, i) => { // Hermite tangents: ends follow the base and the end block, joints are Catmull-Rom
+    if (i === 0) return new V3(0, 1, 0).multiplyScalar(1.5 * c.chain.curve * Math.max(P[1].distanceTo(P[0]), 0.01));
+    if (i === ns) return TE.clone().multiplyScalar(1.5 * c.chain.curve * Math.max(P[ns].distanceTo(P[ns - 1]), 0.01));
+    return P[i + 1].clone().sub(P[i - 1]).multiplyScalar(0.5);
+  });
+  const K = 32, pts = [];
+  for (let s = 0; s < ns; s++) for (let k = s ? 1 : 0; k <= K; k++) {
+    const t = k / K, t2 = t * t, t3 = t2 * t;
+    pts.push(P[s].clone().multiplyScalar(2 * t3 - 3 * t2 + 1).addScaledVector(M[s], t3 - 2 * t2 + t).addScaledVector(P[s + 1], -2 * t3 + 3 * t2).addScaledVector(M[s + 1], t3 - t2));
+  }
+  const N = pts.length - 1, cum = [0];
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const tans = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)]; const v = b.clone().sub(a); return v.length() > 1e-6 ? v.normalize() : new V3(0, 1, 0); });
+  // parallel transport of +X along the curve
+  const Xs = []; let X = new V3(1, 0, 0);
+  for (let i = 0; i <= N; i++) { X = X.clone().addScaledVector(tans[i], -X.dot(tans[i])); if (X.length() < 1e-4) X = new V3(0, 0, 1).addScaledVector(tans[i], -tans[i].z); X.normalize(); Xs.push(X); }
+  const total = Math.max(cum[N], 1e-6);
+  const jt = P.map((_, i) => cum[i * K] / total); // share of the length at each control point
+  function frame(t) { // t = share of arc length
+    const s = Math.min(Math.max(t, 0), 1) * total;
+    let i = 1; while (i < N && cum[i] < s) i++;
+    const f = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+    const c0 = pts[i - 1].clone().lerp(pts[i], f), T = tans[i - 1].clone().lerp(tans[i], f).normalize();
+    const Xf = Xs[i - 1].clone().lerp(Xs[i], f); Xf.addScaledVector(T, -Xf.dot(T)).normalize();
+    return { c: c0, T, X: Xf, Z: new V3().crossVectors(Xf, T).normalize() };
+  }
+  function scale(t) { // joint thickness, linear between control points
+    for (let i = 0; i < ns; i++) if (t <= jt[i + 1] || i === ns - 1) { const f = Math.min(1, Math.max(0, (t - jt[i]) / Math.max(1e-6, jt[i + 1] - jt[i]))); return js[i] + (js[i + 1] - js[i]) * f; }
+    return 1;
+  }
+  const out = { frame, total, end, jt, scale };
+  chainCache.set(c.id, out);
+  return out;
+}
+function chainFrameM(c, t) { const f = chainCurve(c).frame(t); return new M4().makeBasis(f.X, f.T, f.Z).setPosition(f.c); }
+function chainSize(c, t) {
+  const end = chainCurve(c).end;
+  const w1 = (c.chain.match && end ? end.w * ringAt(end, 0).sx : c.w) * c.chain.end;
+  const d1 = (c.chain.match && end ? end.d * ringAt(end, 0).sz : c.d) * c.chain.end;
+  const b = 1 + c.chain.bulge * Math.sin(Math.PI * t);
+  return [(c.w + (w1 - c.w) * t) * b, (c.d + (d1 - c.d) * t) * b];
+}
+
+// where a child sits: its parent's frame, or a point along the parent chain's curve
+const worldCache = new Map();
+function attachM(parent, child, at) {
+  const pw = worldM(parent);
+  if (parent.kind === 'chain' && parent.chain.endId !== child.id) return pw.clone().multiply(chainFrameM(parent, at === undefined ? child.at : at));
+  return pw.clone();
+}
+function worldM(p) {
+  if (worldCache.has(p.id)) return worldCache.get(p.id);
+  const par = p.parent && byId(p.parent);
+  const m = (par ? attachM(par, p) : new M4()).multiply(localM(p));
+  worldCache.set(p.id, m);
+  return m;
+}
+function instances(p) { // repeat copies: list of world matrices
+  const n = Math.max(1, Math.floor(p.rep.n || 1));
+  if (n === 1) return [worldM(p)];
+  const par = p.parent && byId(p.parent), out = [];
+  for (let i = 0; i < n; i++) {
+    const f = i / (n - 1), sc = 1 + (p.rep.sc - 1) * f;
+    if (p.rep.along && par && par.kind === 'chain') out.push(attachM(par, p, p.at + (p.rep.to - p.at) * f).multiply(localM(p, null, null, sc)));
+    else {
+      const st = new V3(...p.rep.step).multiplyScalar(i), rs = p.rep.rstep.map(x => x * i);
+      out.push((par ? attachM(par, p) : new M4()).multiply(localM(p, st, rs, sc)));
+    }
+  }
+  return out;
+}
+const centred = p => Math.abs(new V3().setFromMatrixPosition(worldM(p)).x) < 0.05;
+function mirrored(p) { // does this part get a mirror twin?
+  if (!doc.sym || p.mirror === false) return false;
+  const par = p.parent && byId(p.parent);
+  if (par && mirrored(par)) return true;
+  return !centred(p);
+}
+
+// ---------------------------------------------------------------- maths: meshes
+function profile(hx, hz, r, seg) { // rounded / chamfered rectangle, from +X toward +Z
+  const n = Math.max(1, seg | 0), out = [];
+  r = Math.max(0, Math.min(r, hx, hz));
+  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) {
+    const cx = sx * (hx - r), cz = sz * (hz - r);
+    for (let k = 0; k <= n; k++) { const a = (a0 + 90 * k / n) * D2R; out.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); }
+  }
+  return out;
+}
+function capRings(s, b, seg, dir, room) { // bevel the end of a loft: rings from full size back to the shrunk end face
+  b = Math.min(b, s.hx - 1e-3, s.hz - 1e-3, room);
+  if (!(b > 0.004)) return [s];
+  const out = [], n = Math.max(1, seg | 0);
+  for (let k = 0; k <= n; k++) {
+    const a = k / n * Math.PI / 2, back = b - b * Math.sin(a), sh = b * (1 - Math.cos(a));
+    out.push({ ...s, c: s.c.clone().addScaledVector(s.T, -dir * back), hx: s.hx - sh, hz: s.hz - sh, r: Math.max(0, s.r - sh) });
+  }
+  return out;
+}
+function loft(st, cap0, cap1, seg) { // stations { c, X, Z, T, hx, hz, r } -> BufferGeometry (flat shaded)
+  if (st.length < 2) return null;
+  let rings = st;
+  const room0 = st[0].c.distanceTo(st[1].c) * 0.45, room1 = st[st.length - 1].c.distanceTo(st[st.length - 2].c) * 0.45;
+  if (cap0 > 0) rings = capRings(st[0], cap0, seg, -1, room0).reverse().concat(rings.slice(1));
+  if (cap1 > 0) rings = rings.slice(0, -1).concat(capRings(st[st.length - 1], cap1, seg, 1, room1));
+  const P = rings.map(s => profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, seg).map(([x, z]) => s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z)));
+  const pos = [];
+  const tri = (a, b, c) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  const m = P[0].length;
+  for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < m; j++) {
+    const a0 = P[i][j], a1 = P[i][(j + 1) % m], b0 = P[i + 1][j], b1 = P[i + 1][(j + 1) % m];
+    tri(a0, b0, b1); tri(a0, b1, a1);
+  }
+  const f = rings[0], l = rings[rings.length - 1];
+  if (f.hx > 1e-3 && f.hz > 1e-3) for (let j = 0; j < m; j++) tri(f.c, P[0][j], P[0][(j + 1) % m]);
+  if (l.hx > 1e-3 && l.hz > 1e-3) { const L = P[P.length - 1]; for (let j = 0; j < m; j++) tri(l.c, L[(j + 1) % m], L[j]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function blockStations(p) {
+  const rs = [...p.rings].sort((a, b) => a.t - b.t), all = [];
+  for (let i = 0; i < rs.length; i++) {
+    all.push(rs[i]);
+    if (i < rs.length - 1) for (let k = 1; k <= (p.sub | 0); k++) all.push(ringAt(p, rs[i].t + (rs[i + 1].t - rs[i].t) * k / ((p.sub | 0) + 1)));
+  }
+  return all.map(r => {
+    const f = bendFrame(p, r.t * p.len);
+    return { c: f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz), X: f.X, Z: f.Z, T: f.T,
+      hx: p.w / 2 * r.sx, hz: p.d / 2 * r.sz, r: p.bev * Math.min(r.sx, r.sz), t: r.t };
+  });
+}
+function chainPieces(c) { // [{ geo, alt }]
+  const cv = chainCurve(c);
+  const n = c.chain.n > 0 ? Math.floor(c.chain.n) : Math.max(1, Math.round(cv.total / Math.max(c.w, c.d, 0.2)));
+  const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.bev * Math.min(w / c.w, d / c.d) }; };
+  if (c.chain.mode === 'smooth') {
+    const list = []; const m = Math.max(n, 2) * 2;
+    for (let i = 0; i <= m; i++) list.push(st(i / m));
+    return [{ geo: loft(list, c.cap, c.cap, c.seg), alt: false }];
+  }
+  const out = [], g = Math.min(c.chain.gap, cv.total / n * 0.6) / cv.total;
+  for (let i = 0; i < n; i++) {
+    const ta = i / n + (i ? g / 2 : 0), tb = (i + 1) / n - (i < n - 1 ? g / 2 : 0);
+    const pin = 1 - (c.chain.pinch || 0), geo = loft([st(ta, pin), st(ta + (tb - ta) * 0.3), st(ta + (tb - ta) * 0.7), st(tb, pin)], c.cap, c.cap, c.seg);
+    if (geo) out.push({ geo, alt: i % 2 === 1 });
+  }
+  return out;
+}
+function partGeos(p) { return p.kind === 'chain' ? chainPieces(p) : [{ geo: loft(blockStations(p), p.cap, p.cap, p.seg), alt: false }]; }
+
+// ---------------------------------------------------------------- link: a chain's root slides over its parent to the spot closest to its first joint
+function setLM(p, L) { // part's local matrix -> pos / rot
+  const pos = new V3(), q = new Q(); L.decompose(pos, q, new V3());
+  const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  p.pos = pos.toArray().map(x => Math.round(x * 1e5) / 1e5); p.rot = [e.x, e.y, e.z].map(x => Math.round(x / D2R * 1e4) / 1e4);
+}
+function setWorldOf(p, W) { // place a part at world matrix W under its current parent
+  chainCache.clear(); worldCache.clear();
+  const par = p.parent && byId(p.parent);
+  setLM(p, (par ? attachM(par, p) : new M4()).invert().multiply(W));
+  chainCache.clear(); worldCache.clear();
+}
+function depth(p) { let d = 0, q = p; while (q.parent && (q = byId(q.parent)) && d < 64) d++; return d; }
+function relinkAll() {
+  if (doc.autoLink === false) return; // global switch: every link keeps its root where it is
+  const list = doc.parts.filter(x => x.kind === 'chain' && x.chain.link !== false && x.parent && byId(x.parent)).sort((a, b) => depth(a) - depth(b));
+  for (const c of list) if (relink(c)) { chainCache.clear(); worldCache.clear(); }
+}
+function relink(c) {
+  const par = byId(c.parent), Wc = worldM(c).clone(), cp = chainPts(c).P, T = (c.chain.ik ? new V3(0, 0.2, 0) : cp[1]).applyMatrix4(Wc), m = worldM(par);
+  const tri = new THREE.Triangle(), q = new V3(); let bd = Infinity, bp = null, bn = null;
+  for (const pc of partGeos(par)) {
+    if (!pc.geo) continue;
+    const a = pc.geo.attributes.position.array;
+    for (let i = 0; i < a.length; i += 9) {
+      tri.a.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(m); tri.b.set(a[i + 3], a[i + 4], a[i + 5]).applyMatrix4(m); tri.c.set(a[i + 6], a[i + 7], a[i + 8]).applyMatrix4(m);
+      tri.closestPointToPoint(T, q); const d = q.distanceToSquared(T);
+      if (d < bd - 1e-9) { bd = d; bp = q.clone(); bn = tri.getNormal(new V3()); }
+    }
+    pc.geo.dispose();
+  }
+  if (!bp || bn.lengthSq() < 0.5) return false;
+  if (bn.dot(T.clone().sub(bp)) < 0) bn.negate();
+  const oldP = new V3().setFromMatrixPosition(Wc), oldY = new V3().setFromMatrixColumn(Wc, 1).normalize();
+  const pos = bp.clone().addScaledVector(bn, -0.04);
+  if (pos.distanceTo(oldP) < 2e-3 && bn.dot(oldY) > 0.99999) return false;
+  const hint = new V3().setFromMatrixColumn(Wc, 0);
+  let X = hint.clone().addScaledVector(bn, -hint.dot(bn)); if (X.lengthSq() < 1e-6) X = new V3(0, 0, 1).addScaledVector(bn, -bn.z); X.normalize();
+  const Wn = new M4().makeBasis(X, bn, new V3().crossVectors(X, bn).normalize()).setPosition(pos);
+  const D = Wn.clone().invert().multiply(Wc); // old chain space -> new chain space: joints and the end block keep their world place
+  for (const j of c.chain.joints) j.p = new V3(...j.p).applyMatrix4(D).toArray();
+  const end = byId(c.chain.endId);
+  if (end && end.parent === c.id) setLM(end, D.clone().multiply(localM(end)));
+  setWorldOf(c, Wn);
+  return true;
+}
+// knee IK: the joints follow the end block. Bones keep their lengths and bend toward the pole (a direction in creature space).
+function measureBones(c) { const P = chainPts(c).P; return P.slice(1).map((p, i) => p.distanceTo(P[i])); }
+function bendOf(P) { // summed sideways offset of the joints from the root-end line
+  const a = P[P.length - 1].clone().normalize(), b = new V3();
+  for (let i = 1; i < P.length - 1; i++) b.add(P[i].clone().addScaledVector(a, -P[i].dot(a)));
+  return b;
+}
+const chainQ = c => new Q().setFromRotationMatrix(worldM(c));
+function poleFromPose(c) { const b = bendOf(chainPts(c).P); return b.lengthSq() < 1e-8 ? [0, 0, -1] : b.applyQuaternion(chainQ(c)).normalize().toArray(); }
+function solveAllIK() {
+  for (const c of doc.parts.filter(x => x.kind === 'chain' && x.chain.ik).sort((a, b) => depth(a) - depth(b))) { solveIK(c); chainCache.clear(); worldCache.clear(); }
+}
+function solveIK(c) {
+  const end = byId(c.chain.endId); if (!end || end.parent !== c.id || !c.chain.joints.length) return;
+  const P = chainPts(c).P, n = P.length - 1;
+  if (!c.chain.bones || c.chain.bones.length !== n) c.chain.bones = measureBones(c);
+  let bones = c.chain.bones; const reach = bones.reduce((a, b) => a + b, 0), E = P[n].clone(), dist = E.length();
+  if (reach < 1e-6 || dist < 1e-3 * reach) return; // end on top of the root: no line to bend around
+  if (dist > reach) {
+    if (c.chain.lock) { E.setLength(reach * 0.999); end.pos = E.toArray(); } // LOCK LENGTH: the end stops at full reach
+    else bones = bones.map(b => b * dist / reach); // no lock: the bones stretch
+  }
+  const a = E.lengthSq() > 1e-10 ? E.clone().normalize() : new V3(0, 1, 0);
+  const pole = new V3(...(c.chain.pole || [0, 0, -1])).applyQuaternion(chainQ(c).invert());
+  const q = pole.addScaledVector(a, -pole.dot(a));
+  const p = P.map(v => v.clone()); p[n].copy(E);
+  if (q.lengthSq() > 1e-8 && bendOf(p).lengthSq() < 1e-4 * reach * reach) for (let i = 1; i < n; i++) p[i].addScaledVector(q.clone().normalize(), 0.05 * reach); // straight: nudge toward the pole
+  const toward = (from, to, len) => { const v = to.clone().sub(from); if (v.lengthSq() < 1e-12) v.set(0, 1, 0); return from.clone().add(v.setLength(len)); };
+  for (let it = 0; it < 24; it++) { // FABRIK
+    p[n].copy(E); for (let i = n - 1; i >= 1; i--) p[i] = toward(p[i + 1], p[i], bones[i]);
+    p[0].set(0, 0, 0); for (let i = 1; i <= n; i++) p[i] = toward(p[i - 1], p[i], bones[i - 1]);
+    if (p[n].distanceTo(E) < 1e-4) break;
+  }
+  const b = bendOf(p);
+  if (b.lengthSq() > 1e-10 && q.lengthSq() > 1e-10) { // swing the bend around the root-end line to face the pole
+    const ang = Math.atan2(a.dot(b.clone().cross(q)), b.dot(q));
+    for (let i = 1; i < n; i++) p[i].applyAxisAngle(a, ang);
+  }
+  if (p.some(v => !isFinite(v.x + v.y + v.z))) return; // never write a broken pose into the save
+  for (let i = 1; i < n; i++) c.chain.joints[i - 1].p = p[i].toArray();
+}
+function afterJointEdit(c) { // dragging a joint of an IK link sets where the knee points (and the bone lengths, unless locked)
+  if (!c.chain.ik) return;
+  c.chain.pole = poleFromPose(c);
+  if (!c.chain.lock) c.chain.bones = measureBones(c);
+}
+
+// snapping: block edges (corners and middles first) and the world grid
+function edgesLocal(p) { // the 12 edges of a block's box, base ring to tip ring (bend ignored)
+  const rs = [...p.rings].sort((a, b) => a.t - b.t), a = rs[0], b = rs[rs.length - 1];
+  const corners = (r, y) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => new V3(r.ox + sx * p.w / 2 * r.sx, y, r.oz + sz * p.d / 2 * r.sz));
+  const A = corners(a, a.t * p.len), B = corners(b, b.t * p.len), out = [];
+  for (let i = 0; i < 4; i++) out.push([A[i], A[(i + 1) % 4]], [B[i], B[(i + 1) % 4]], [A[i], B[i]]);
+  return out;
+}
+function snapSegs(v, segs, reach = 0.35) { // nearest edge point within reach, corners and middles win
+  let best = null, bd = reach * reach; const line = new THREE.Line3(), q = new V3();
+  for (const [a, b] of segs) {
+    line.set(a, b);
+    for (const c of [a, b, line.getCenter(new V3())]) { const d = c.distanceToSquared(v) * 0.4; if (d < bd) { bd = d; best = c.clone(); } }
+    line.closestPointToPoint(v, true, q); const d = q.distanceToSquared(v); if (d < bd) { bd = d; best = q.clone(); }
+  }
+  return best;
+}
+function snapWorld(v, p) {
+  let hit = null;
+  if (S.esnap) {
+    const skip = new Set(p ? subtree(p).map(x => x.id) : []), segs = [];
+    for (const b of doc.parts) {
+      if (b.kind !== 'block' || skip.has(b.id)) continue;
+      const m = worldM(b), ms = mirrored(b) ? [m, MIR.clone().multiply(m)] : [m];
+      for (const mm of ms) for (const [a, c] of edgesLocal(b)) segs.push([a.clone().applyMatrix4(mm), c.clone().applyMatrix4(mm)]);
+    }
+    hit = snapSegs(v, segs);
+    if (hit) v.copy(hit);
+  }
+  if (!hit && S.gsnap && S.snap) v.set(Math.round(v.x / S.snap) * S.snap, Math.round(v.y / S.snap) * S.snap, Math.round(v.z / S.snap) * S.snap);
+  return v;
+}
+
+// ---------------------------------------------------------------- three.js scene
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1030);
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x262a40, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.95);
+sun.position.set(6, 12, -8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fb4ff, 0.3); fill.position.set(-8, 4, 6); scene.add(fill);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.35 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(40, 40, 0x3b4a78, 0x1d2648); grid.position.y = 0.002; scene.add(grid);
+const dummy = new THREE.Group(); // a 5-stud blocky avatar for scale
+{ const m = new THREE.MeshStandardMaterial({ color: 0x8b93a8, transparent: true, opacity: 0.35, flatShading: true });
+  for (const [x, y, w, h] of [[0, 4.5, 1, 1], [0, 3, 2, 2], [-0.5, 1, 1, 2], [0.5, 1, 1, 2], [-1.5, 3, 1, 2], [1.5, 3, 1, 2]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1), m); b.position.set(x, y, 0); dummy.add(b);
+  }
+  dummy.position.set(-7, 0, 0); scene.add(dummy); }
+const partsGroup = new THREE.Group(); scene.add(partsGroup);
+const marks = new THREE.Group(); scene.add(marks);
+const dotGeo = new THREE.SphereGeometry(1, 12, 8), dots = [], wheelDots = []; // joint handles; wheelDots also hold the root and end // rings, ghosts (always on top)
+const refPlanes = {};
+const persp = new THREE.PerspectiveCamera(40, 1, 0.05, 500); persp.position.set(14, 9, -14);
+const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -500, 500);
+let cam = persp;
+const orbit = new THREE.OrbitControls(persp, renderer.domElement); orbit.target.set(0, 2, 0); orbit.enableDamping = true;
+const orbitO = new THREE.OrbitControls(ortho, renderer.domElement); orbitO.enableRotate = false; orbitO.enabled = false; orbitO.screenSpacePanning = true;
+const tc = new THREE.TransformControls(persp, renderer.domElement);
+tc.setSize(0.9); scene.add(tc);
+const GIZMO_COL = { translate: 0x8aa9c6, rotate: 0x93b89c, scale: 0xb7a0c9 };
+(function tintGizmo() { // one muted colour per tool; hover = a lighter shade of it
+  const gz = tc._gizmo || tc.children.find(o => o.gizmo);
+  if (!gz || !gz.gizmo) return;
+  for (const mode in GIZMO_COL) gz.gizmo[mode].traverse(o => {
+    if (!o.material || !o.material.color) return;
+    o.material = o.material.clone();
+    const base = new THREE.Color(GIZMO_COL[mode]), hov = base.clone().lerp(new THREE.Color(0xffffff), 0.55), col = o.material.color;
+    col.copy(base); o.material._color = base.clone();
+    col.setHex = function (h) { return this.copy(h === 0xffff00 ? hov : new THREE.Color(h)); };
+    o.material.opacity = Math.min(o.material.opacity, 0.85); o.material._opacity = o.material.opacity;
+  });
+})();
+const proxy = new THREE.Object3D(); scene.add(proxy);
+let dragging = false;
+tc.addEventListener('dragging-changed', e => {
+  dragging = e.value; orbit.enabled = !e.value && cam === persp; orbitO.enabled = !e.value && cam === ortho;
+  if (e.value) startDrag(); else { endLive(dragLabel()); proxy.scale.set(1, 1, 1); syncProxy(); renderProps(); }
+});
+tc.addEventListener('objectChange', () => { if (dragging) onDrag(); });
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  persp.aspect = w / h; persp.updateProjectionMatrix();
+  const hh = ortho.userData.half || 8;
+  ortho.left = -hh * w / h; ortho.right = hh * w / h; ortho.top = hh; ortho.bottom = -hh; ortho.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+// materials: one per colour (+ glow), shared
+const mats = new Map();
+function mat(hex, glow) {
+  const k = hex + (glow ? 'g' : '') + (S.xray ? 'x' : '');
+  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+    emissive: glow ? hex : 0x000000, emissiveIntensity: glow ? 0.65 : 0, transparent: S.xray, opacity: S.xray ? 0.45 : 1, depthWrite: !S.xray }));
+  return mats.get(k);
+}
+const MIR = new M4().makeScale(-1, 1, 1);
+let meshList = [];
+function rebuild() {
+  chainCache.clear(); worldCache.clear();
+  relinkAll();
+  solveAllIK();
+  for (const m of partsGroup.children) m.geometry.dispose();
+  partsGroup.clear(); meshList = [];
+  let tris = 0;
+  for (const p of doc.parts) {
+    let pieces; try { pieces = partGeos(p); } catch (e) { console.error(e); continue; }
+    const inst = instances(p), mir = mirrored(p);
+    pieces.forEach((pc, k) => {
+      if (!pc.geo) return;
+      tris += pc.geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
+      inst.forEach((im, i) => {
+        for (const side of mir ? [0, 1] : [0]) {
+          const col = pc.alt && p.chain.alt ? p.chain.alt : p.color;
+          const mesh = new THREE.Mesh(i || k || side ? pc.geo : pc.geo, mat(col, p.glow));
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
+          mesh.castShadow = !S.xray; mesh.receiveShadow = true;
+          mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side };
+          if (p.id === S.sel) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
+          partsGroup.add(mesh); meshList.push(mesh);
+        }
+      });
+    });
+  }
+  $('stats').textContent = `${doc.parts.length} PARTS // ${meshList.length} MESHES // ${Math.round(tris)} TRIS`;
+  drawMarks();
+}
+
+// ---------------------------------------------------------------- views + reference images
+const VIEWS = { persp: null, front: [0, 0, -1], back: [0, 0, 1], side: [1, 0, 0], top: [0, 1, 0] };
+let curView = 'persp';
+function setView(v) {
+  curView = v;
+  if (v === 'persp') { cam = persp; orbit.enabled = true; orbitO.enabled = false; }
+  else {
+    cam = ortho; orbit.enabled = false; orbitO.enabled = true;
+    const d = new V3(...VIEWS[v]), tgt = orbit.target.clone();
+    ortho.position.copy(tgt).addScaledVector(d, 100);
+    ortho.up.set(0, v === 'top' ? 0 : 1, v === 'top' ? -1 : 0);
+    ortho.lookAt(tgt); orbitO.target.copy(tgt); orbitO.update();
+  }
+  tc.camera = cam;
+  for (const k in refPlanes) refPlanes[k].material.opacity = (refs[k] ? refs[k].op : 0) * (v === k || (v === 'back' && k === 'front') ? 1 : 0.18);
+  renderVbar(); resize();
+}
+function frameAll() {
+  const box = new THREE.Box3();
+  for (const m of meshList) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); }
+  if (box.isEmpty()) box.set(new V3(-2, 0, -2), new V3(2, 4, 2));
+  const c = box.getCenter(new V3()), r = box.getSize(new V3()).length() / 2;
+  orbit.target.copy(c); persp.position.copy(c).add(new V3(1, 0.55, -1).normalize().multiplyScalar(r * 2.6 + 3));
+  ortho.userData.half = r * 1.1 + 1; setView(curView);
+}
+function buildRefPlane(k) {
+  if (refPlanes[k]) { scene.remove(refPlanes[k]); refPlanes[k].material.map && refPlanes[k].material.map.dispose(); delete refPlanes[k]; }
+  const r = refs[k]; if (!r) return;
+  const img = new Image();
+  img.onload = () => {
+    const tex = new THREE.Texture(img); tex.needsUpdate = true;
+    const asp = img.height / img.width;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r.size, r.size * asp), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: r.op, depthWrite: false, side: THREE.DoubleSide }));
+    if (k === 'front') { mesh.position.set(-r.ox, r.oy + r.size * asp / 2, 40); mesh.rotation.y = Math.PI; }
+    if (k === 'side') { mesh.position.set(-40, r.oy + r.size * asp / 2, r.ox); mesh.rotation.y = Math.PI / 2; }
+    if (k === 'top') { mesh.position.set(r.ox, -0.05, r.oy); mesh.rotation.x = -Math.PI / 2; }
+    mesh.renderOrder = -1; refPlanes[k] = mesh; scene.add(mesh); setView(curView);
+  };
+  img.src = r.src;
+}
+
+// ---------------------------------------------------------------- marks: rings, ghost, loop preview
+const lineMat = c => new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true });
+function ringLoop(p, m, r, color) {
+  const f = bendFrame(p, r.t * p.len);
+  const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
+  const pts = profile(p.w / 2 * r.sx, p.d / 2 * r.sz, p.bev * Math.min(r.sx, r.sz), p.seg).map(([x, z]) => c.clone().addScaledVector(f.X, x).addScaledVector(f.Z, z).applyMatrix4(m));
+  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat(color)); l.renderOrder = 10; marks.add(l);
+}
+let hoverMark = null; // { kind: 'ghost'|'loop', ... }
+function drawMarks() {
+  for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo) o.geometry.dispose();
+  marks.clear();
+  const p = byId(S.sel);
+  if (p && p.kind === 'block' && (S.mode === 'rings' || S.mode === 'cut')) {
+    const m = worldM(p);
+    [...p.rings].sort((a, b) => a.t - b.t).forEach((r) => ringLoop(p, m, r, p.rings.indexOf(r) === S.ring && S.mode === 'rings' ? 0xff6a60 : 0xc9d4df));
+  }
+  if (hoverMark && hoverMark.kind === 'loop') for (const t of hoverMark.ts) ringLoop(hoverMark.p, hoverMark.m, ringAt(hoverMark.p, t), 0x62a0ff);
+  if (hoverMark && hoverMark.kind === 'limb') for (const side of hoverMark.mir ? [1, -1] : [1]) {
+    const pts = hoverMark.pts.map(v => new V3(v.x * side, v.y, v.z));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(0x62a0ff)); ln.renderOrder = 11; marks.add(ln);
+    for (const w of pts) { const d = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x62a0ff, depthTest: false, transparent: true })); d.position.copy(w); d.scale.setScalar(0.12); d.renderOrder = 12; marks.add(d); }
+  }
+  if (hoverMark && hoverMark.kind === 'ghost') {
+    const g = loft(blockStations(hoverMark.part), hoverMark.part.cap, hoverMark.part.cap, hoverMark.part.seg);
+    for (const side of hoverMark.mir ? [0, 1] : [0]) {
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(hoverMark.m) : hoverMark.m); mesh.renderOrder = 11; marks.add(mesh);
+    }
+  }
+  dots.length = 0; wheelDots.length = 0;
+  const pp = p && p.parent && byId(p.parent);
+  const jc = p && (p.kind === 'chain' ? p : (pp && pp.kind === 'chain' && pp.chain.endId === p.id ? pp : null));
+  if (jc && (S.mode === 'select' || S.mode === 'joints')) {
+    const m = worldM(jc), P = chainPts(jc).P.map(v => v.applyMatrix4(m));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P), lineMat(0x8ea3b8)); ln.renderOrder = 12; marks.add(ln);
+    P.forEach((w, k) => {
+      const isJ = k > 0 && k < P.length - 1, on = isJ && jc.id === S.sel && k - 1 === S.joint;
+      const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: on ? 0xff6a60 : isJ ? 0xe6edf3 : 0x606e7d, depthTest: false, transparent: true }));
+      const size = cam === persp ? persp.position.distanceTo(w) * 0.012 : (ortho.top - ortho.bottom) / ortho.zoom * 0.01;
+      dot.position.copy(w); dot.scale.setScalar(size * (isJ ? 1 : 0.7)); dot.renderOrder = 13; dot.updateMatrixWorld(); marks.add(dot);
+      dot.userData = { pid: jc.id, j: isJ ? k - 1 : (k === 0 ? 'root' : 'end') };
+      if (isJ) dots.push(dot); wheelDots.push(dot);
+    });
+  }
+}
+
+// ---------------------------------------------------------------- gizmo: part or ring
+function gizmoTarget() { // { m: world matrix of the gizmo, kind }
+  const p = byId(S.sel); if (!p || S.mode === 'add' || S.mode === 'cut') return null;
+  if (S.mode === 'joints') { const j = p.kind === 'chain' && p.chain.joints[S.joint]; return j ? { kind: 'joint', m: worldM(p).clone().multiply(new M4().makeTranslation(...j.p)) } : null; }
+  if (S.mode === 'rings') {
+    const r = p.rings[S.ring]; if (!r || p.kind !== 'block') return null;
+    const f = bendFrame(p, r.t * p.len);
+    const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
+    return { kind: 'ring', m: worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)) };
+  }
+  return { kind: 'part', m: worldM(p).clone() };
+}
+function syncProxy() {
+  const g = gizmoTarget();
+  if (!g) { tc.detach(); return; }
+  g.m.decompose(proxy.position, proxy.quaternion, new V3());
+  proxy.scale.set(1, 1, 1); proxy.updateMatrixWorld(true);
+  if (tc.object !== proxy) tc.attach(proxy);
+  tc.setMode(S.gizmo); tc.setSpace(S.space === 'local' || S.gizmo === 'scale' ? 'local' : 'world');
+  tc.setTranslationSnap(S.snap && !S.gsnap ? S.snap : null); tc.setRotationSnap(S.rsnap ? S.rsnap * D2R : null); tc.setScaleSnap(S.snap ? 0.05 : null);
+}
+let drag0 = null;
+function startDrag() {
+  beginLive();
+  const p = byId(S.sel);
+  drag0 = { p: JSON.parse(JSON.stringify(p)), m: proxy.matrixWorld.clone(), inv: null };
+  const par = p.parent && byId(p.parent);
+  drag0.attachInv = (par ? attachM(par, p) : new M4()).invert();
+}
+function onDrag() {
+  const p = byId(S.sel); if (!p || !drag0) return;
+  proxy.updateMatrixWorld(true);
+  if (S.mode === 'joints') {
+    const j = p.chain.joints[S.joint], j0 = drag0.p.chain.joints[S.joint]; if (!j) return;
+    if (S.gizmo === 'translate') { const w = snapWorld(proxy.position.clone(), p); proxy.position.copy(w); proxy.updateMatrixWorld(true); j.p = w.applyMatrix4(worldM(p).clone().invert()).toArray().map(r3); afterJointEdit(p); }
+    else if (S.gizmo === 'scale') { const f = [proxy.scale.x, proxy.scale.y, proxy.scale.z].reduce((a, b) => Math.abs(b - 1) > Math.abs(a - 1) ? b : a, 1); j.s = r3(Math.max(0.05, j0.s * f)); }
+    rebuild(); renderPropsValues(); return;
+  }
+  if (S.mode === 'rings') {
+    const r = p.rings[S.ring], r0 = drag0.p.rings[S.ring]; if (!r) return;
+    if (S.gizmo === 'translate') {
+      const d = new V3().setFromMatrixPosition(proxy.matrixWorld).applyMatrix4(drag0.m.clone().invert());
+      r.ox = r3(r0.ox + d.x); r.oz = r3(r0.oz + d.z);
+      if (r0.t > 0 && r0.t < 1) r.t = r3(Math.min(0.999, Math.max(0.001, r0.t + d.y / p.len)));
+    } else if (S.gizmo === 'scale') { r.sx = r3(Math.max(0, r0.sx * proxy.scale.x)); r.sz = r3(Math.max(0, r0.sz * proxy.scale.z)); }
+  } else if (S.gizmo === 'scale') {
+    p.w = r3(Math.max(0.02, drag0.p.w * proxy.scale.x)); p.len = r3(Math.max(0.02, drag0.p.len * proxy.scale.y)); p.d = r3(Math.max(0.02, drag0.p.d * proxy.scale.z));
+  } else {
+    if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
+    const par = p.parent && byId(p.parent);
+    const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld); // fresh: a linked chain may have moved
+    const pos = new V3(), q = new Q(); l.decompose(pos, q, new V3());
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    p.pos = [r3(pos.x), r3(pos.y), r3(pos.z)]; p.rot = [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)];
+  }
+  rebuild(); renderPropsValues();
+}
+const dragLabel = () => S.mode === 'rings' ? 'Ring edited' : ({ translate: 'Moved', rotate: 'Rotated', scale: 'Resized' }[S.gizmo] + ' ' + (byId(S.sel) || {}).name);
+
+// ---------------------------------------------------------------- picking
+const ray = new THREE.Raycaster();
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), cam);
+  const hit = ray.intersectObjects(meshList, false)[0];
+  if (!hit) return null;
+  const mesh = hit.object, inv = mesh.matrix.clone().invert();
+  return { mesh, p: byId(mesh.userData.pid), local: hit.point.clone().applyMatrix4(inv), n: hit.face.normal.clone(), ud: mesh.userData };
+}
+function setRay(ev) { const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), cam); }
+// ADD: the new block (and chain) that a click would make
+function addPlan(h) {
+  const par = h.p;
+  let at = 0, localPt = h.local.clone(), n = h.n.clone().normalize();
+  if (S.esnap && par.kind === 'block') { const sp = snapSegs(localPt, edgesLocal(par)); if (sp) localPt = sp; }
+  if (par.kind === 'chain') { // place along the chain curve: nearest t, offset in that frame
+    const cv = chainCurve(par); let best = 0, bd = 1e9;
+    for (let i = 0; i <= 60; i++) { const d = cv.frame(i / 60).c.distanceTo(localPt); if (d < bd) { bd = d; best = i / 60; } }
+    at = best; const fm = chainFrameM(par, at).invert(); localPt.applyMatrix4(fm); n.transformDirection(fm);
+  }
+  // face size along the new block's axes
+  const rot = rotFromDir(n.toArray(), [1, 0, 0]);
+  const R = new M4().makeRotationFromEuler(eul(rot));
+  const X = new V3().setFromMatrixColumn(R, 0), Z = new V3().setFromMatrixColumn(R, 2);
+  const ext = a => Math.abs(a.x) * par.w + Math.abs(a.y) * (par.kind === 'chain' ? par.w : par.len) + Math.abs(a.z) * par.d;
+  const w = r3(Math.max(0.05, ext(X) * S.addWidth)), d = r3(Math.max(0.05, ext(Z) * S.addWidth));
+  const base = localPt.clone().addScaledVector(n, -0.04); // sink in a hair: no seam on curved faces
+  const shape = { bev: Math.min(par.bev, w / 2, d / 2), cap: Math.min(par.cap, w / 2, d / 2), seg: par.seg, color: par.color };
+  const block = newPart({ name: 'Block', w, d, len: S.addLen, ...shape });
+  const m = attachM(par, block, at).multiply(new M4().compose(base, new Q().setFromEuler(eul(rot)), new V3(1, 1, 1)));
+  let ghostM = m;
+  if (S.addGap > 0) ghostM = m.clone().multiply(new M4().makeTranslation(0, S.addGap, 0));
+  return { par, at, base, rot, block, ghostM, w, d };
+}
+// limb presets: points in creature space from the attach spot. o = out (+1 right side, -1 left), H = drop to the ground.
+// x = o * out, y = up, z = back (front is -Z). Joints, then the end block: where it sits, the way it points, its size.
+const LIMBS = {
+  walker: { label: 'WALKER', w: 0.8, endK: 0.9, ground: true, pts: (o, H) => [[o * 0.35, -0.15 * H, 0], [o * 0.45, -0.55 * H, -0.25]], end: (o, H) => [[o * 0.45, -H + 0.35, 0.05], [0, -1, 0]], foot: [0.95, 0.35, 1.15] },
+  runner: { label: 'RUNNER', w: 0.6, endK: 0.7, ground: true, pts: (o, H) => [[o * 0.3, -0.2 * H, -0.1], [o * 0.4, -0.5 * H, 0.45], [o * 0.4, -0.8 * H, -0.05]], end: (o, H) => [[o * 0.4, -H + 0.3, -0.1], [0, -1, 0]], foot: [0.7, 0.3, 0.95] },
+  pillar: { label: 'PILLAR', w: 1.1, endK: 1, ground: true, pts: (o, H) => [[o * 0.3, -0.5 * H, 0]], end: (o, H) => [[o * 0.3, -H + 0.35, 0], [0, -1, 0]], foot: [1.3, 0.35, 1.3] },
+  spider: { label: 'SPIDER', w: 0.35, endK: 0.6, ground: true, pts: (o, H) => [[o * 1.1, 0.6, 0], [o * 2.1, 0.2, 0]], end: (o, H) => [[o * 2.6, -H + 0.45, 0], [0, -1, 0]], foot: [0.22, 0.45, 0.22], spike: true },
+  arm: { label: 'ARM', w: 0.6, endK: 0.85, pts: o => [[o * 0.6, -0.3, -0.15], [o * 0.9, -1.1, 0.25]], end: o => [[o * 0.9, -1.9, -0.35], [0, -0.45, -1]], foot: [0.75, 0.6, 0.35] },
+  neck: { label: 'NECK', w: 0.9, endK: 0.9, center: true, pts: () => [[0, 1.0, -0.35], [0, 2.0, -0.6]], end: () => [[0, 2.55, -1.2], [0, -0.1, -1]], foot: [1.4, 1.6, 1.2] },
+  tail: { label: 'TAIL', w: 0.8, endK: 0.4, center: true, pts: () => [[0, 0.2, 1.2], [0, -0.05, 2.4], [0, -0.2, 3.4]], end: () => [[0, -0.1, 4.25], [0, 0.3, 1]], foot: [0.35, 0.9, 0.35], spike: true },
+};
+const matAt = (pos, dir, hint) => new M4().makeRotationFromEuler(eul(rotFromDir(dir, hint))).setPosition(pos);
+function limbPlan(h) { // world points of the limb a click would make (real side)
+  const L = LIMBS[S.limb]; if (!L) return null;
+  const pt = h.local.clone().applyMatrix4(h.mesh.matrix), n = h.n.clone().transformDirection(h.mesh.matrix);
+  if (n.dot(ray.ray.direction) > 0) n.negate();
+  if (h.ud.mir) { pt.x = -pt.x; n.x = -n.x; }
+  const k = S.limbSize, o = L.center ? 0 : (Math.abs(pt.x) < 0.05 ? 1 : Math.sign(pt.x));
+  const H = Math.max(0.5, pt.y) / k; // legs reach the ground whatever the size
+  const at = v => pt.clone().add(new V3(v[0] * k, v[1] * k, v[2] * k));
+  const [ep, ed] = L.end(o, H);
+  return { L, pt, n, o, k, joints: L.pts(o, H).map(at), end: at(ep), endDir: new V3(...ed) };
+}
+function addLimb(h, a) {
+  const pl = limbPlan(h); if (!pl) return;
+  const { L, k } = pl, par = a.par;
+  edit(() => {
+    const nm = L.label[0] + L.label.slice(1).toLowerCase();
+    const ch = newPart({ name: uniqueName(nm), kind: 'chain', parent: par.id, at: a.at, w: r3(L.w * k), d: r3(L.w * k), len: 1, bev: r3(L.w * k * 0.22), cap: r3(L.w * k * 0.12), seg: 1, color: par.color });
+    Object.assign(ch.chain, { n: 0, gap: 0.05, end: L.endK, curve: 0.5, match: false });
+    const [fw, fl, fd] = L.foot.map(x => r3(x * k));
+    const end = newPart({ name: uniqueName(nm + 'End'), parent: ch.id, w: fw, len: fl, d: fd, bev: r3(Math.min(fw, fd) * 0.15), cap: r3(Math.min(fw, fd) * 0.12), seg: 1, color: par.color });
+    if (L.spike) PRESETS.spike(end);
+    ch.chain.endId = end.id;
+    doc.parts.push(ch, end);
+    setWorldOf(ch, matAt(pl.pt.clone().addScaledVector(pl.n, -0.04), pl.n.toArray(), [1, 0, 0]));
+    setWorldOf(end, matAt(pl.end, pl.endDir.toArray(), [1, 0, 0]));
+    const inv = worldM(ch).clone().invert();
+    ch.chain.joints = pl.joints.map(v => ({ p: v.clone().applyMatrix4(inv).toArray().map(r3), s: 1 }));
+    Object.assign(ch.chain, { ik: true, lock: !L.center, bones: measureBones(ch), pole: poleFromPose(ch) });
+    S.sel = ch.id; S.joint = -1;
+  }, `Added ${L.label} to ${par.name}: drag the dots or the end to pose it`);
+}
+function doAdd(h) {
+  if (S.limb !== 'block') return addLimb(h, addPlan(h));
+  const a = addPlan(h);
+  edit(() => {
+    const par = a.par;
+    if (S.addGap > 0) {
+      const ch = newPart({ name: uniqueName(par.name + 'Link'), kind: 'chain', parent: par.id, at: a.at, pos: a.base.toArray().map(r3), rot: a.rot,
+        w: a.w, d: a.d, len: S.addGap, bev: a.block.bev, cap: a.block.cap, seg: a.block.seg, color: par.color });
+      ch.chain.curve = 0.3;
+      const b = Object.assign(a.block, { name: uniqueName('Block'), parent: ch.id, pos: [0, r3(S.addGap), 0], rot: [0, 0, 0] });
+      ch.chain.endId = b.id;
+      doc.parts.push(ch, b); S.sel = b.id;
+    } else {
+      const b = Object.assign(a.block, { name: uniqueName('Block'), parent: par.id, at: a.at, pos: a.base.toArray().map(r3), rot: a.rot });
+      doc.parts.push(b); S.sel = b.id;
+    }
+  }, 'Added a block to ' + a.par.name);
+}
+function cutPlan(h) {
+  const p = h.p; if (p.kind !== 'block') return null;
+  let best = 0, bd = 1e9;
+  for (let i = 0; i <= 200; i++) { const f = bendFrame(p, i / 200 * p.len); const d = Math.abs(h.local.clone().sub(f.c).dot(f.T)); if (d < bd) { bd = d; best = i / 200; } }
+  let ts;
+  if (S.cuts <= 1) ts = [window.event && window.event.shiftKey ? r3(best) : Math.min(0.95, Math.max(0.05, Math.round(best * 20) / 20))];
+  else { // even cuts between the rings around the mouse
+    const rs = [...p.rings].sort((a, b) => a.t - b.t); let lo = 0, hi = 1;
+    for (let i = 0; i < rs.length - 1; i++) if (best >= rs[i].t && best <= rs[i + 1].t) { lo = rs[i].t; hi = rs[i + 1].t; }
+    ts = []; for (let k = 1; k <= S.cuts; k++) ts.push(r3(lo + (hi - lo) * k / (S.cuts + 1)));
+  }
+  return { p, ts, m: h.mesh.matrix.clone() };
+}
+// direct drags: slide a part over its parent, swing a chain's end block, pull a joint dot
+let cdrag = null;
+function camPlane(pt) { return new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new V3()), pt); }
+function surfaceDrag(d) {
+  const p = d.p, par = byId(p.parent); if (!par) return;
+  const h = ray.intersectObjects(meshList.filter(m => m.userData.pid === par.id), false)[0]; if (!h) return;
+  const pt = h.point.clone(), n = h.face.normal.clone().transformDirection(h.object.matrix);
+  if (n.dot(ray.ray.direction) > 0) n.negate();
+  if (d.mir || h.object.userData.mir) { pt.x = -pt.x; n.x = -n.x; }
+  snapWorld(pt, p);
+  if (par.kind === 'chain') { const cv = chainCurve(par), lp = pt.clone().applyMatrix4(worldM(par).clone().invert()); let bt = 0, bd = Infinity; for (let i = 0; i <= 80; i++) { const dd = cv.frame(i / 80).c.distanceToSquared(lp); if (dd < bd) { bd = dd; bt = i / 80; } } p.at = r3(bt); chainCache.clear(); worldCache.clear(); }
+  const base = pt.clone().addScaledVector(n, -0.04);
+  if (p.kind === 'chain') return setWorldOf(p, worldM(p).clone().setPosition(base)); // a limb moves whole
+  const hint = new V3().setFromMatrixColumn(worldM(p), 0);
+  let X = hint.clone().addScaledVector(n, -hint.dot(n)); if (X.lengthSq() < 1e-6) X = new V3(0, 0, 1).addScaledVector(n, -n.z); X.normalize();
+  setWorldOf(p, new M4().makeBasis(X, n, new V3().crossVectors(X, n).normalize()).setPosition(base));
+}
+function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.x = -pt.x; snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
+function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints')) return;
+  setRay(e);
+  const hd = ray.intersectObjects(dots, false)[0];
+  if (hd) cdrag = { kind: 'joint', c: byId(hd.object.userData.pid), j: hd.object.userData.j, plane: camPlane(hd.object.position.clone()) };
+  else if (S.mode === 'select') {
+    const h = pick(e), par = h && h.p.parent && byId(h.p.parent);
+    if (par) {
+      const isEnd = par.kind === 'chain' && par.chain.endId === h.p.id, at = new V3().setFromMatrixPosition(worldM(h.p));
+      if (h.ud.mir) at.x = -at.x;
+      cdrag = { kind: isEnd ? 'plane' : 'surface', p: h.p, mir: !!h.ud.mir, plane: camPlane(at) };
+    }
+  }
+  if (!cdrag) return;
+  Object.assign(cdrag, { x: e.clientX, y: e.clientY, moved: false });
+  e.stopImmediatePropagation(); renderer.domElement.setPointerCapture(e.pointerId); orbit.enabled = false; orbitO.enabled = false;
+}, true);
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!cdrag) return;
+  e.stopImmediatePropagation();
+  if (!cdrag.moved) {
+    if (Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) < 4) return;
+    cdrag.moved = true; beginLive();
+    if (cdrag.kind === 'joint') { S.sel = cdrag.c.id; S.joint = cdrag.j; } else S.sel = cdrag.p.id;
+  }
+  setRay(e);
+  ({ surface: surfaceDrag, plane: planeDrag, joint: jointDrag })[cdrag.kind](cdrag);
+  rebuild(); syncProxy(); renderPropsValues();
+}, true);
+function endDirect(e, click) {
+  if (!cdrag) return;
+  e.stopImmediatePropagation(); const d = cdrag; cdrag = null; downAt = null;
+  orbit.enabled = cam === persp; orbitO.enabled = cam === ortho;
+  if (d.moved) { endLive(d.kind === 'joint' ? 'Joint moved' : 'Moved ' + d.p.name); changed(); return; }
+  if (!click) return;
+  if (d.kind === 'joint') { S.sel = d.c.id; S.joint = d.j; if (S.mode !== 'joints') return setMode('joints'); changedSel(); return; }
+  S.sel = d.p.id; S.ring = -1; S.joint = -1; changedSel();
+}
+renderer.domElement.addEventListener('pointerup', e => endDirect(e, true), true);
+let wheelT = 0;
+renderer.domElement.addEventListener('wheel', e => { // scroll over a dot: thicker / thinner
+  if (!wheelDots.length) return;
+  setRay(e);
+  const hd = ray.intersectObjects(wheelDots, false)[0]; if (!hd) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const c = byId(hd.object.userData.pid), j = hd.object.userData.j, f = e.deltaY < 0 ? 1.08 : 1 / 1.08;
+  if (typeof j === 'number' && !c.chain.joints[j]) return;
+  beginLive();
+  if (j === 'root') { c.w = r3(Math.max(0.05, c.w * f)); c.d = r3(Math.max(0.05, c.d * f)); }
+  else if (j === 'end') c.chain.end = r3(Math.max(0.05, c.chain.end * f));
+  else { const jt = c.chain.joints[j]; jt.s = r3(Math.max(0.05, jt.s * f)); S.sel = c.id; S.joint = j; }
+  rebuild(); syncProxy(); renderPropsValues();
+  say(j === 'root' ? 'Link width ' + c.w : j === 'end' ? 'End size ' + c.chain.end : 'Joint J' + (j + 1) + ' size ' + c.chain.joints[j].s);
+  clearTimeout(wheelT); wheelT = setTimeout(() => { endLive(); changed(); }, 400);
+}, { capture: true, passive: false });
+renderer.domElement.addEventListener('pointercancel', e => endDirect(e, false), true);
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (dragging) return;
+  if (S.mode !== 'add' && S.mode !== 'cut') return;
+  const h = pick(e);
+  hoverMark = null;
+  if (h && S.mode === 'add' && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: doc.sym && Math.abs(pl.pt.x) > 0.05 }; }
+  else if (h && S.mode === 'add') { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: doc.sym && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
+  if (h && S.mode === 'cut') { const c = cutPlan(h); if (c) hoverMark = { kind: 'loop', ...c }; }
+  drawMarks();
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || dragging || tc.axis) return; // was an orbit drag / gizmo
+  const h = pick(e);
+  if (S.mode === 'add' && h) return doAdd(h);
+  if (S.mode === 'cut' && h) {
+    const c = cutPlan(h); if (!c) return say('LOOP CUT works on blocks (chains: set SECTIONS)');
+    S.sel = c.p.id;
+    return edit(() => { for (const t of c.ts) if (!c.p.rings.some(r => Math.abs(r.t - t) < 1e-3)) c.p.rings.push(ringAt(c.p, t)); c.p.rings.sort((a, b) => a.t - b.t); }, `Loop cut: ${c.ts.length} ring(s) on ${c.p.name}`);
+  }
+  if (S.mode === 'rings' && h && h.p.id === S.sel && h.p.kind === 'block') { // nearest ring to the click
+    const c = cutPlan(h); const t = c ? c.ts[0] : 0; let bi = 0, bd = 9;
+    h.p.rings.forEach((r, i) => { if (Math.abs(r.t - t) < bd) { bd = Math.abs(r.t - t); bi = i; } });
+    S.ring = bi; drawMarks(); syncProxy(); renderProps(); return;
+  }
+  S.sel = h ? h.p.id : null; S.ring = -1; S.joint = -1;
+  changedSel();
+});
+
+// ---------------------------------------------------------------- edits
+function uniqueName(base) { let n = base, i = 2; const have = new Set(doc.parts.map(p => p.name)); while (have.has(n)) n = base + i++; return n; }
+function subtree(p) { const out = [p]; for (const c of kids(p)) out.push(...subtree(c)); return out; }
+function del() {
+  const p = byId(S.sel); if (!p) return say('Select a part first');
+  const gone = new Set(subtree(p).map(x => x.id));
+  edit(() => { doc.parts = doc.parts.filter(x => !gone.has(x.id)); for (const c of doc.parts) if (gone.has(c.chain.endId)) c.chain.endId = null; S.sel = p.parent && byId(p.parent) ? p.parent : null; }, `Deleted ${p.name} (${gone.size} parts)`);
+}
+let clip = null;
+function copySel(silent) {
+  const p = byId(S.sel); if (!p) { say('Select a part first'); return false; }
+  clip = { parts: JSON.parse(JSON.stringify(subtree(p))), W: worldM(p).toArray(), parent: p.parent };
+  if (!silent) say(`Copied ${p.name} (${clip.parts.length} parts)`);
+  return true;
+}
+function paste(label) { // same place as the copy; under its old parent, else under the selection
+  if (!clip) return say('Nothing copied (Ctrl+C first)');
+  edit(() => {
+    const map = new Map(), root = clip.parts[0];
+    for (const x of clip.parts) map.set(x.id, uid());
+    const target = clip.parent && byId(clip.parent) ? clip.parent : (S.sel && byId(S.sel) ? S.sel : null);
+    for (const x of clip.parts) {
+      const c = JSON.parse(JSON.stringify(x)); c.id = map.get(x.id); c.name = uniqueName(x.name);
+      c.parent = x === root ? target : map.get(x.parent);
+      if (c.chain.endId) c.chain.endId = map.get(c.chain.endId) || null;
+      doc.parts.push(c);
+    }
+    const r = byId(map.get(root.id)); setWorldOf(r, new M4().fromArray(clip.W)); S.sel = r.id; S.ring = -1; S.joint = -1;
+  }, label || `Pasted ${clip.parts[0].name}`);
+}
+function dup() { const keep = clip; if (copySel(true)) paste('Duplicated in place: ' + clip.parts[0].name); clip = keep; }
+function cutSel() { if (copySel(true)) { del(); say(`Cut ${clip.parts[0].name}: Ctrl+V puts it back`); } }
+function linkToParent() {
+  const p = byId(S.sel), par = p && p.parent && byId(p.parent);
+  if (!par || (par.kind === 'chain' && par.chain.endId === p.id)) return say('Select a block that sits on another part');
+  edit(() => {
+    const W = worldM(p).clone();
+    const ch = newPart({ name: uniqueName(p.name + 'Link'), kind: 'chain', parent: par.id, at: p.at, pos: [...p.pos], rot: [...p.rot], w: p.w, d: p.d, len: 1, bev: p.bev, cap: p.cap, seg: p.seg, color: par.color });
+    ch.chain.endId = p.id; ch.chain.curve = 0.3; doc.parts.push(ch); p.parent = ch.id; p.at = 0;
+    setWorldOf(p, W);
+  }, `Linked ${p.name} to ${par.name}: drag ${p.name} out, the link follows`);
+}
+function unlink() {
+  const c = byId(S.sel); if (!c || c.kind !== 'chain') return say('Select a link (chain) first');
+  edit(() => {
+    const par = c.parent && byId(c.parent), end = byId(c.chain.endId);
+    for (const k of kids(c)) { const W = worldM(k).clone(); k.parent = c.parent; if (par && par.kind === 'chain') k.at = c.at; setWorldOf(k, W); }
+    doc.parts = doc.parts.filter(x => x.id !== c.id); S.sel = end ? end.id : (par ? par.id : null);
+  }, 'Link removed: the parts stay where they are');
+}
+function addJoint() {
+  const c = byId(S.sel); if (!c || c.kind !== 'chain') return say('Select a link (chain) first');
+  edit(() => {
+    const cv = chainCurve(c), jt = cv.jt; let i = S.joint >= 0 && S.joint < c.chain.joints.length ? S.joint : -2;
+    if (i === -2) { let bl = -1; for (let k = 0; k < jt.length - 1; k++) if (jt[k + 1] - jt[k] > bl) { bl = jt[k + 1] - jt[k]; i = k - 1; } } // middle of the longest span
+    const t = (jt[i + 1] + jt[i + 2]) / 2;
+    c.chain.joints.splice(i + 1, 0, { p: cv.frame(t).c.toArray().map(r3), s: r3(cv.scale(t)) });
+    S.joint = i + 1;
+  }, 'Joint added: drag its dot to bend the link');
+}
+function removeJoint() {
+  const c = byId(S.sel); if (!c || c.kind !== 'chain' || !c.chain.joints[S.joint]) return say('Pick a joint first');
+  edit(() => { c.chain.joints.splice(S.joint, 1); S.joint = Math.min(S.joint, c.chain.joints.length - 1); }, 'Joint removed');
+}
+const PRESETS = {
+  box: p => Object.assign(p, { bev: 0, cap: 0, seg: 1, rings: [ring(0), ring(1)], bend: 0 }),
+  bevel: p => Object.assign(p, { bev: Math.min(p.w, p.d) * 0.12, cap: Math.min(p.w, p.d) * 0.12, seg: 1 }),
+  round: p => Object.assign(p, { bev: Math.min(p.w, p.d) * 0.18, cap: Math.min(p.w, p.d) * 0.18, seg: 3 }),
+  oct: p => Object.assign(p, { bev: Math.min(p.w, p.d) * 0.3, cap: Math.min(p.w, p.d) * 0.1, seg: 1 }),
+  diamond: p => Object.assign(p, { bev: Math.max(p.w, p.d), cap: 0, seg: 1 }),
+  taper: p => Object.assign(p, { rings: [ring(0), ring(1, 0.6, 0.6)] }),
+  wedge: p => Object.assign(p, { rings: [ring(0), ring(1, 1, 0.02, 0, -p.d / 2)] , cap: 0 }),
+  shard: p => Object.assign(p, { bev: Math.max(p.w, p.d), cap: 0, seg: 1, rings: [ring(0, 0.55, 0.55), ring(0.32, 1, 1), ring(1, 0, 0)] }),
+  horn: p => Object.assign(p, { bev: Math.min(p.w, p.d) * 0.3, cap: 0.05, seg: 1, bend: 35, sub: 5, rings: [ring(0), ring(1, 0.02, 0.02)] }),
+  spike: p => Object.assign(p, { cap: 0, rings: [ring(0), ring(1, 0, 0)] }),
+};
+function applyPreset(k) { const p = byId(S.sel); if (!p) return say('Select a part first'); edit(() => { PRESETS[k](p); p.bev = r3(p.bev); p.cap = r3(p.cap); S.ring = -1; }, `Shape ${k.toUpperCase()} on ${p.name}`); }
+
+// ---------------------------------------------------------------- export: GLB + colours JSON in a ZIP
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) { // stored (no compression) zip
+  const enc = new TextEncoder(), chunks = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : new Uint8Array(f.data), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0, 2], [8, 0, 2], [10, 0, 2], [12, 0x21, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2], [28, 0, 2]].forEach(([o, v, s]) => s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0, 2], [10, 0, 2], [12, 0, 2], [14, 0x21, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    chunks.push(new Uint8Array(h.buffer), name, data); central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, cdSize, 4], [16, off, 4]].forEach(([o, v, s]) => s === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...chunks, ...central, new Uint8Array(e.buffer)]);
+}
+function exportScene() { // flat list of named meshes, geometry baked in world space (1 unit = 1 stud)
+  rebuild();
+  const out = new THREE.Scene(), colors = {}, used = new Set();
+  for (const mesh of meshList) {
+    const p = byId(mesh.userData.pid), ud = mesh.userData;
+    const x = new V3().setFromMatrixPosition(mesh.matrix).x;
+    let name = p.name;
+    if (p.kind === 'chain') name += '_' + (ud.piece + 1);
+    if (p.rep.n > 1) name += '_' + (ud.inst + 1);
+    if (mirrored(p)) name += x < 0 ? '_L' : '_R';
+    while (used.has(name)) name += 'x';
+    used.add(name);
+    const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    if (mesh.matrix.determinant() < 0) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } g.computeVertexNormals(); }
+    const col = (p.kind === 'chain' && ud.piece % 2 === 1 && p.chain.alt) ? p.chain.alt : p.color;
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, emissive: p.glow ? col : 0x000000, name: col.replace('#', '') }));
+    m.name = name; out.add(m);
+    const par = p.parent && byId(p.parent);
+    colors[name] = { color: col.toUpperCase(), keep: false, glow: !!p.glow, joint: p.name, parent: par ? par.name : null };
+  }
+  return { out, colors };
+}
+let dlCap = null; (window.claude && window.claude.use ? window.claude.use('downloads') : Promise.resolve(null)).then(d => { dlCap = d; }, () => {});
+async function saveFile(filename, data) {
+  if (dlCap) {
+    try { await dlCap.save({ filename, data }); say('Saved ' + filename); } catch (e) { say('Not saved: ' + (e && e.code || e)); }
+    return;
+  }
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000); say('Saved ' + filename + ' (if your browser allows downloads here; else use COPY JSON)');
+}
+function safeName() { return (doc.name || 'Creature').replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }
+function doExport() {
+  const { out, colors } = exportScene();
+  if (!THREE.GLTFExporter) return say('Exporter did not load');
+  new THREE.GLTFExporter().parse(out, glb => {
+    const nm = safeName();
+    const cj = JSON.stringify({ creature: nm, note: 'MeshPart colours (sRGB hex). Made in UltiBuild Creature Forge. 1 unit = 1 stud, front = -Z.', parts: colors }, null, 1);
+    saveFile(nm + '.zip', zip([{ name: nm + '.glb', data: glb }, { name: nm + '_colors.json', data: cj }, { name: nm + '.forge.json', data: snap() }]));
+  }, err => say('Export failed: ' + err), { binary: true });
+}
+
+// ---------------------------------------------------------------- starters
+function P(o, wpos, wdir, xhint) { // add a part; wpos / wdir = place it in world space
+  const p = newPart(o);
+  if (o.parentName) { p.parent = doc.parts.find(x => x.name === o.parentName).id; delete p.parentName; }
+  if (o.shape) { PRESETS[o.shape](p); delete p.shape; if (o.rings) p.rings = o.rings; if (o.bend !== undefined) p.bend = o.bend; if (o.bev !== undefined) p.bev = o.bev; if (o.cap !== undefined) p.cap = o.cap; }
+  doc.parts.push(p);
+  if (wpos) {
+    chainCache.clear(); worldCache.clear();
+    const par = p.parent && byId(p.parent);
+    const inv = (par ? attachM(par, p) : new M4()).invert();
+    p.pos = new V3(...wpos).applyMatrix4(inv).toArray().map(r3);
+    const dir = new V3(...wdir).transformDirection(inv), xh = new V3(...(xhint || [1, 0, 0])).transformDirection(inv);
+    p.rot = rotFromDir(dir.toArray(), xh.toArray());
+  }
+  chainCache.clear(); worldCache.clear();
+  return p;
+}
+function bendToward(name, v) { // aim a part's bend at a direction given in its parent's space
+  const p = doc.parts.find(x => x.name === name), b = new V3(...v).applyQuaternion(new Q().setFromEuler(eul(p.rot)).invert());
+  p.bendDir = r3(Math.atan2(b.z, b.x) / D2R);
+}
+function linkEnd(chainName, endName) { const c = doc.parts.find(x => x.name === chainName), e = doc.parts.find(x => x.name === endName); c.chain.endId = e.id; }
+function starterWyrm() {
+  doc = { name: 'RiftglassWyrm', sym: true, parts: [] };
+  const C = { mid: '#2e2f8c', dk: '#22236a', lt: '#3b3fa8', belly: '#cdd0f0', vio: '#a24dff', cyan: '#45d9f7', ice: '#9fc8ff', icel: '#e3e9ff', tooth: '#f2f4ff' };
+  P({ name: 'Chest', w: 2.7, len: 1.7, d: 2.5, color: C.mid, bev: 0.75, cap: 0.3, seg: 1 }, [0, 1.75, -2.4], [0, 0, 1]);
+  P({ name: 'Body', parentName: 'Chest', kind: 'chain', w: 2.6, d: 2.4, len: 10, color: C.mid, bev: 0.72, cap: 0.28, seg: 1, pos: [0, 1.62, 0] });
+  P({ name: 'TailBlade', parentName: 'Body', w: 2.6, len: 3.2, d: 0.5, color: C.vio, glow: false, shape: 'shard', rings: [ring(0, 0.35, 0.8), ring(0.3, 1, 1), ring(1, 0, 0.2)] }, [0, 2.6, 11.4], [0, 0.45, 1], [0, 1, 0]);
+  linkEnd('Body', 'TailBlade');
+  Object.assign(byId(doc.parts.find(x => x.name === 'Body').id).chain, { n: 13, gap: 0.08, end: 0.38, bulge: 0.12, curve: 0.9, match: false, alt: C.lt });
+  P({ name: 'Dorsal', parentName: 'Body', at: 0.02, w: 0.42, len: 2.9, d: 2.3, color: C.ice, shape: 'shard', pos: [0, 0, -0.85], rot: [-62, 0, 0],
+    rep: { n: 12, along: true, to: 0.86, step: [0, 0, 0], rstep: [0, 0, 0], sc: 0.42 } });
+  P({ name: 'DorsalTip', parentName: 'Body', at: 0.06, w: 0.2, len: 1.5, d: 0.9, color: C.icel, shape: 'shard', pos: [0, 0.3, -0.7], rot: [-40, 0, 0],
+    rep: { n: 11, along: true, to: 0.9, step: [0, 0, 0], rstep: [0, 0, 0], sc: 0.45 } });
+  P({ name: 'SideFin', parentName: 'Body', at: 0.08, w: 0.3, len: 2.6, d: 1.8, color: C.ice, shape: 'shard', pos: [1.0, 0, -0.2], rot: rotFromDir([0.8, 0.6, -0.55], [0, 0, 1]),
+    rep: { n: 3, along: true, to: 0.36, step: [0, 0, 0], rstep: [0, 0, 0], sc: 0.7 } });
+  P({ name: 'Neck', parentName: 'Chest', kind: 'chain', w: 2.3, d: 2.1, len: 3, color: C.mid, bev: 0.62, cap: 0.25, seg: 1, pos: [0, 0.1, 0], rot: rotFromDir([0, -0.62, -0.78]) });
+  P({ name: 'Head', parentName: 'Neck', w: 2.5, len: 2.9, d: 1.75, color: C.mid, bev: 0.35, cap: 0.3, seg: 1, rings: [ring(0), ring(0.5, 1.02, 1.05), ring(1, 0.66, 0.62, 0, 0.12)] }, [0, 5.4, -5.0], [0, -0.1, -1]);
+  linkEnd('Neck', 'Head');
+  Object.assign(doc.parts.find(x => x.name === 'Neck').chain, { n: 4, gap: 0.08, end: 0.95, curve: 0.75, match: false, alt: C.lt });
+  P({ name: 'Brow', parentName: 'Head', w: 2.3, len: 1.2, d: 0.35, color: C.dk, bev: 0.12, cap: 0.1, pos: [0, 0.75, 0.82], rot: [0, 0, 0], rings: [ring(0), ring(1, 0.75, 1)] });
+  P({ name: 'Jaw', parentName: 'Head', w: 2.05, len: 2.55, d: 0.62, color: C.belly, bev: 0.18, cap: 0.15, pos: [0, 0.3, -0.98], rot: [-14, 0, 0], rings: [ring(0), ring(1, 0.62, 0.8)] });
+  P({ name: 'Tongue', parentName: 'Jaw', w: 1.1, len: 1.7, d: 0.15, color: '#d46bff', glow: true, bev: 0.05, cap: 0.05, pos: [0, 0.4, 0.3] });
+  P({ name: 'Fang', parentName: 'Head', w: 0.24, len: 0.55, d: 0.24, color: C.tooth, shape: 'spike', pos: [0.82, 1.15, -0.72], rot: [-90, 0, 0],
+    rep: { n: 4, along: false, to: 1, step: [0, 0.42, 0], rstep: [0, 0, 0], sc: 0.8 } });
+  P({ name: 'LowFang', parentName: 'Jaw', w: 0.2, len: 0.45, d: 0.2, color: C.tooth, shape: 'spike', pos: [0.72, 0.9, 0.3], rot: [90, 0, 0],
+    rep: { n: 4, along: false, to: 1, step: [0, 0.38, 0], rstep: [0, 0, 0], sc: 0.8 } });
+  P({ name: 'Eye', parentName: 'Head', w: 0.14, len: 0.55, d: 0.3, color: C.cyan, glow: true, bev: 0.04, cap: 0.04, pos: [1.12, 1.55, 0.42], rot: [0, 0, -78] });
+  P({ name: 'Horn', parentName: 'Head', w: 0.62, len: 3.6, d: 0.62, color: C.icel, shape: 'horn', bend: 40, pos: [0.72, 0.35, 0.72], rot: rotFromDir([0.4, -1.3, 0.55], [1, 0, 0]) });
+  bendToward('Horn', [0.1, 0, 1]);
+  P({ name: 'HornSmall', parentName: 'Head', w: 0.36, len: 1.6, d: 0.36, color: C.ice, shape: 'horn', bend: 25, pos: [1.0, 1.1, 0.5], rot: rotFromDir([0.9, -0.5, 0.5], [1, 0, 0]) });
+  bendToward('HornSmall', [0, 0, 1]);
+  P({ name: 'Leg', parentName: 'Chest', kind: 'chain', w: 1.0, d: 1.0, len: 2, color: C.mid, bev: 0.25, cap: 0.15, seg: 1, pos: [1.05, 0.7, 0.75], rot: rotFromDir([0.6, 0, 1]) });
+  P({ name: 'Foot', parentName: 'Leg', w: 1.25, len: 0.55, d: 1.35, color: C.dk, bev: 0.15, cap: 0.12 }, [2.35, 0.0, -3.4], [0, 1, 0], [1, 0, 0]);
+  linkEnd('Leg', 'Foot');
+  Object.assign(doc.parts.find(x => x.name === 'Leg').chain, { n: 2, gap: 0.08, end: 1, curve: 0.6, match: false });
+  P({ name: 'Claw', parentName: 'Foot', w: 0.22, len: 0.6, d: 0.22, color: C.tooth, shape: 'spike', pos: [-0.4, 0.1, -0.55], rot: rotFromDir([0, -0.25, -1]),
+    rep: { n: 3, along: false, to: 1, step: [0.4, 0, 0], rstep: [0, 0, 0], sc: 1 } });
+  P({ name: 'BackLeg', parentName: 'Body', at: 0.3, kind: 'chain', w: 0.95, d: 0.95, len: 2, color: C.mid, bev: 0.25, cap: 0.15, seg: 1, pos: [0.95, 0, 0.4], rot: rotFromDir([0.5, 0, 1]) });
+  P({ name: 'BackFoot', parentName: 'BackLeg', w: 1.2, len: 0.5, d: 1.3, color: C.dk, bev: 0.15, cap: 0.12 }, [2.2, 0.0, 2.6], [0, 1, 0], [1, 0, 0]);
+  linkEnd('BackLeg', 'BackFoot');
+  Object.assign(doc.parts.find(x => x.name === 'BackLeg').chain, { n: 2, gap: 0.08, end: 1, curve: 0.6, match: false });
+  P({ name: 'BackClaw', parentName: 'BackFoot', w: 0.2, len: 0.55, d: 0.2, color: C.tooth, shape: 'spike', pos: [-0.38, 0.1, -0.52], rot: rotFromDir([0, -0.25, -1]),
+    rep: { n: 3, along: false, to: 1, step: [0.38, 0, 0], rstep: [0, 0, 0], sc: 1 } });
+  P({ name: 'LegCrystal', parentName: 'Leg', at: 0.15, w: 0.22, len: 1.4, d: 0.9, color: C.ice, shape: 'shard', pos: [0.4, 0, 0.3], rot: rotFromDir([0.7, -0.4, 0.5], [0, 1, 0]) });
+}
+function starterDeer() {
+  doc = { name: 'LanternAntlerDeer', sym: true, parts: [] };
+  const C = { body: '#c27a45', fur: '#f0d2a4', hoof: '#3a3a44', antler: '#6b4527', lamp: '#f5e66b', black: '#141414', white: '#ffffff' };
+  const bv = { bev: 0.14, cap: 0.14, seg: 2 };
+  P({ name: 'Body', w: 2.3, len: 4.2, d: 2.0, color: C.body, ...bv }, [0, 2.79, 2.1], [0, 0, -1]);
+  P({ name: 'Bib', parentName: 'Body', w: 1.5, len: 0.14, d: 1.25, color: C.fur, bev: 0.05, cap: 0.04, seg: 1, pos: [0, 4.17, -0.25] });
+  P({ name: 'Belly', parentName: 'Body', w: 1.7, len: 3.3, d: 0.12, color: C.fur, bev: 0.04, cap: 0.04, seg: 1, pos: [0, 0.45, -0.97] });
+  for (const [nm, y] of [['LegFront', 3.45], ['LegBack', 0.75]]) {
+    P({ name: nm, parentName: 'Body', w: 0.78, len: 1.35, d: 0.78, color: C.body, ...bv, pos: [0.65, y, -0.85], rot: [-90, 0, 0] });
+    P({ name: nm + 'Sock', parentName: nm, w: 0.74, len: 0.42, d: 0.74, color: C.fur, ...bv, pos: [0, 1.3, 0] });
+    P({ name: nm + 'Hoof', parentName: nm + 'Sock', w: 0.82, len: 0.24, d: 0.86, color: C.hoof, bev: 0.06, cap: 0.06, seg: 1, pos: [0, 0.4, 0.02] });
+  }
+  P({ name: 'Neck', parentName: 'Body', kind: 'chain', w: 1.35, d: 1.25, len: 1.5, color: C.body, ...bv, pos: [0, 3.55, 0.55], rot: rotFromDir([0, 0.45, 1]) });
+  P({ name: 'Head', parentName: 'Neck', w: 1.75, len: 1.55, d: 1.6, color: C.body, ...bv }, [0, 4.5, -2.0], [0, 0, -1], [1, 0, 0]);
+  linkEnd('Neck', 'Head');
+  Object.assign(doc.parts.find(x => x.name === 'Neck').chain, { n: 1, gap: 0, curve: 0.3, match: true, end: 0.75 });
+  P({ name: 'Muzzle', parentName: 'Head', w: 1.15, len: 0.55, d: 0.72, color: C.fur, ...bv, pos: [0, 1.5, -0.38] });
+  P({ name: 'Nose', parentName: 'Muzzle', w: 0.42, len: 0.07, d: 0.24, color: C.black, bev: 0.04, cap: 0.02, seg: 1, pos: [0, 0.54, 0.18] });
+  P({ name: 'Eye', parentName: 'Head', w: 0.34, len: 0.06, d: 0.44, color: C.black, bev: 0.03, cap: 0.02, seg: 1, pos: [0.5, 1.54, 0.18] });
+  P({ name: 'EyeShine', parentName: 'Eye', w: 0.12, len: 0.02, d: 0.13, color: C.white, bev: 0, cap: 0, pos: [0.07, 0.06, 0.1] });
+  P({ name: 'Ear', parentName: 'Head', w: 0.75, len: 1.15, d: 0.22, color: C.body, bev: 0.08, cap: 0.06, seg: 1, pos: [0.82, 0.55, 0.5], rot: rotFromDir([1, -0.1, 0.25], [0, 0, 1]) });
+  P({ name: 'EarInner', parentName: 'Ear', w: 0.48, len: 0.78, d: 0.05, color: C.fur, bev: 0.03, cap: 0.02, seg: 1, pos: [0, 0.22, -0.12] });
+  P({ name: 'Antler', parentName: 'Head', w: 0.26, len: 1.9, d: 0.26, color: C.antler, bev: 0.05, cap: 0.04, seg: 1, pos: [0.42, 0.6, 0.8], rot: rotFromDir([0.45, -0.1, 1]) });
+  P({ name: 'TineOut', parentName: 'Antler', w: 0.2, len: 1.0, d: 0.2, color: C.antler, bev: 0.04, cap: 0.04, seg: 1, pos: [0, 1.05, 0], rot: rotFromDir([1, 0.8, 0]) });
+  P({ name: 'TineIn', parentName: 'Antler', w: 0.2, len: 0.8, d: 0.2, color: C.antler, bev: 0.04, cap: 0.04, seg: 1, pos: [0, 1.5, 0], rot: rotFromDir([-0.5, 1, -0.4]) });
+  for (const t of ['Antler', 'TineOut', 'TineIn']) {
+    const len = doc.parts.find(x => x.name === t).len;
+    P({ name: t + 'Lamp', parentName: t, w: 0.56, len: 0.46, d: 0.56, color: C.lamp, glow: true, bev: 0.08, cap: 0.08, seg: 1, pos: [0, len - 0.05, 0] });
+  }
+  P({ name: 'Tail', parentName: 'Body', w: 0.5, len: 0.75, d: 0.42, color: C.fur, ...bv, pos: [0, 0.05, 0.55], rot: rotFromDir([0, -1, 0.9]) });
+}
+function starterBlank() { doc = { name: 'Creature', sym: true, parts: [] }; P({ name: 'Body', w: 3, len: 4.5, d: 2.4, color: '#c27a45', bev: 0.2, cap: 0.2, seg: 1 }, [0, 2.6, 2.2], [0, 0, -1]); }
+function loadStarter(fn, label) { edit(() => { fn(); S.sel = null; S.ring = -1; }, label); frameAll(); }
+
+// ---------------------------------------------------------------- UI: left panel
+function chipRow(host, caption, values, get, set, fmt, range) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<span class="cap">${caption}</span>`;
+  const bs = values.map(v => { const b = document.createElement('button'); b.textContent = fmt ? fmt(v) : String(v); b.onclick = () => { set(v); refreshLeft(); }; row.appendChild(b); return [v, b]; });
+  const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; row.appendChild(inp);
+  inp.onchange = () => { const n = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(n)) { set(n); refreshLeft(); } };
+  host.appendChild(row);
+  const r2 = document.createElement('div'); r2.className = 'row slide'; r2.innerHTML = '<span class="cap"></span>';
+  const [lo, hi] = range || [Math.min(0, ...values), Math.max(...values) * 1.5];
+  const sl = document.createElement('input'); sl.type = 'range'; sl.min = lo; sl.max = hi; sl.step = (hi - lo) / 200;
+  sl.oninput = () => { set(parseFloat(sl.value)); refreshLeft(); };
+  r2.appendChild(sl); host.appendChild(r2);
+  leftRefresh.push(() => { const cur = get(); for (const [v, b] of bs) b.classList.toggle('on', Math.abs(v - cur) < 1e-9); if (document.activeElement !== inp) inp.value = cur; if (document.activeElement !== sl) sl.value = cur; });
+}
+const leftRefresh = [];
+const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['cut', 'LOOP CUT'], ['rings', 'RINGS'], ['joints', 'JOINTS']];
+const HELP = {
+  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Gizmo G / R / S. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
+  joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
+  add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
+  cut: 'LOOP CUT: hover a block, click = new ring. Rings shape the block (taper, bulge, droop, point).',
+  rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
+};
+for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; b.onclick = () => setMode(k); $('modes').appendChild(b); }
+for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE S']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
+for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); }; $('spaceRow').appendChild(b); }
+for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
+for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
+for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
+chipRow($('addRows'), 'GAP', [0, 0.5, 1, 2], () => S.addGap, v => S.addGap = Math.max(0, v));
+chipRow($('addRows'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
+chipRow($('addRows'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
+chipRow($('addRows'), 'LIMB SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
+for (const [k, label] of [['block', 'BLOCK'], ...Object.entries(LIMBS).map(([k, L]) => [k, L.label])]) {
+  const b = document.createElement('button'); b.textContent = label; b.dataset.l = k; b.onclick = () => { S.limb = k; refreshLeft(); }; $('limbRow').appendChild(b);
+}
+chipRow($('cutRows'), 'CUTS', [1, 2, 3, 4], () => S.cuts, v => S.cuts = Math.max(1, Math.min(32, Math.round(v))));
+for (const k of ['front', 'side', 'top']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.r = k; b.onclick = () => { S.refView = k; refreshLeft(); }; $('refViewRow').appendChild(b); }
+const refGet = key => () => refs[S.refView] ? refs[S.refView][key] : 0;
+const refSet = key => v => { const r = refs[S.refView]; if (!r) return say('Load an image for this view first'); r[key] = v; buildRefPlane(S.refView); saveRefs(); };
+chipRow($('refRows'), 'SIZE', [4, 8, 16], refGet('size'), refSet('size'), null, [1, 40]);
+chipRow($('refRows'), 'MOVE X', [0], refGet('ox'), refSet('ox'), null, [-20, 20]);
+chipRow($('refRows'), 'MOVE Y', [0], refGet('oy'), refSet('oy'), null, [-20, 20]);
+chipRow($('refRows'), 'OPACITY', [0.3, 0.6, 1], refGet('op'), refSet('op'), null, [0, 1]);
+function refreshLeft() {
+  for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === S.mode);
+  for (const b of $('gizmoRow').children) b.classList.toggle('on', b.dataset.g === S.gizmo);
+  for (const b of $('spaceRow').children) b.classList.toggle('on', b.dataset.s === S.space);
+  for (const b of $('snapRow').children) b.classList.toggle('on', +b.dataset.v === S.snap);
+  for (const b of $('rsnapRow').children) b.classList.toggle('on', +b.dataset.v === S.rsnap);
+  for (const b of $('snapToRow').children) b.classList.toggle('on', !!S[b.dataset.k]);
+  for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
+  for (const b of $('limbRow').children) b.classList.toggle('on', b.dataset.l === S.limb);
+  $('addNote').textContent = S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. GAP > 0 = a link (chain) fills the gap and follows the new block.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. LIMB SIZE scales it. GAP / WIDTH / LENGTH are for BLOCK only.';
+  $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
+  $('modeHelp').textContent = HELP[S.mode];
+  $('hint').textContent = HELP[S.mode];
+  $('bSym').classList.toggle('on', doc.sym); $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
+  if (document.activeElement !== $('cName')) $('cName').value = doc.name;
+  grid.visible = S.grid; dummy.visible = S.dummy;
+  for (const f of leftRefresh) f();
+}
+function setMode(m) { S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
+function renderVbar() {
+  $('vbar').innerHTML = '';
+  for (const v of ['persp', 'front', 'side', 'back', 'top']) { const b = document.createElement('button'); b.textContent = v === 'persp' ? '3D' : v.toUpperCase(); b.classList.toggle('on', v === curView); b.onclick = () => setView(v); $('vbar').appendChild(b); }
+  const f = document.createElement('button'); f.textContent = 'FRAME'; f.onclick = frameAll; $('vbar').appendChild(f);
+  const u = document.createElement('button'); u.textContent = 'UNDO'; u.onclick = doUndo; $('vbar').appendChild(u);
+  const r = document.createElement('button'); r.textContent = 'REDO'; r.onclick = doRedo; $('vbar').appendChild(r);
+}
+
+// ---------------------------------------------------------------- UI: parts tree + properties
+function renderTree() {
+  const t = $('tree'); t.innerHTML = '';
+  const walk = (p, depth) => {
+    const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : '');
+    b.style.paddingLeft = (5 + depth * 12) + 'px';
+    const badge = p.kind === 'chain' ? 'CHAIN' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
+    b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span>`;
+    b.onclick = () => { S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
+    t.appendChild(b);
+    for (const c of kids(p)) walk(c, depth + 1);
+  };
+  for (const p of doc.parts.filter(p => !p.parent || !byId(p.parent))) walk(p, 0);
+  if (!doc.parts.length) t.innerHTML = '<div class="note" style="padding:6px">No parts. + ROOT BLOCK or a starter.</div>';
+}
+const propInputs = []; // [input, getter] refreshed during drags
+const RANGES = { 'W / L / D': [0.05, 8], 'W / D': [0.05, 8], POS: [-8, 8], ROT: [-180, 180], ALONG: [0, 1], 'EDGE BEV': [0, 1.5], 'END BEV': [0, 1.5], SEGMENTS: [1, 8],
+  'BEND °': [-180, 180], 'BEND DIR': [-180, 180], SMOOTH: [0, 16], SECTIONS: [0, 24], GAP: [0, 0.5], 'END SIZE': [0.05, 3], BULGE: [-1, 1], PINCH: [0, 0.9], CURVE: [0, 2],
+  COUNT: [1, 32], TO: [0, 1], STEP: [-3, 3], TURN: [-90, 90], 'END SCALE': [0.05, 2] };
+const NAMES = { 'W / L / D': ['WIDTH', 'LENGTH', 'DEPTH'], 'W / D': ['WIDTH', 'DEPTH'] };
+function field(host, caption, get, set, step, opts = {}) { // one row per value: name, slider, number
+  const n = Array.isArray(get()) ? get().length : 1, labels = opts.labels || ['X', 'Y', 'Z'];
+  const [lo, hi] = opts.range || RANGES[caption] || [-5, 5];
+  for (let i = 0; i < n; i++) {
+    const name = n === 1 ? caption : (NAMES[caption] ? NAMES[caption][i] : caption + ' ' + labels[i]);
+    const row = document.createElement('div'); row.className = 'row slide'; row.innerHTML = `<span class="cap">${esc(name)}</span>`;
+    const sl = document.createElement('input'); sl.type = 'range'; sl.min = lo; sl.max = hi; sl.step = step === 1 ? 1 : Math.min(step || 0.05, (hi - lo) / 200); sl.setAttribute('aria-label', name);
+    const inp = document.createElement('input'); inp.type = 'number'; inp.step = step || 0.05; if (opts.min !== undefined) inp.min = opts.min; inp.setAttribute('aria-label', name);
+    const g = () => { const v = get(); return Array.isArray(v) ? v[i] : v; };
+    sl.value = inp.value = r3(g());
+    const put = x => { if (!isFinite(x)) return; beginLive(); const v = get(); if (Array.isArray(v)) { v[i] = x; set(v); } else set(opts.min !== undefined ? Math.max(opts.min, x) : x); changed(true); };
+    sl.oninput = () => { put(parseFloat(sl.value)); inp.value = r3(g()); };
+    inp.oninput = () => { put(parseFloat(inp.value)); sl.value = g(); };
+    sl.onchange = inp.onchange = () => endLive(name + ' set');
+    row.append(sl, inp); host.appendChild(row); propInputs.push([inp, g], [sl, g]);
+  }
+}
+function toggles(host, caption, items, get, set) {
+  const row = document.createElement('div'); row.className = 'row'; row.innerHTML = `<span class="cap">${caption}</span>`;
+  for (const [v, label] of items) { const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', get() === v); b.onclick = () => edit(() => set(v), caption + ' ' + label); row.appendChild(b); }
+  host.appendChild(row);
+}
+function section(title) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); return b; }
+function renderProps() {
+  propInputs.length = 0; $('props').innerHTML = '';
+  const p = byId(S.sel);
+  if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Select a part in the view or the list. ADD grows new parts out of a selected creature.</div>'); return; }
+  const par = p.parent && byId(p.parent);
+  const b = section(p.kind === 'chain' ? 'CHAIN' : 'BLOCK');
+  const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
+  nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
+  const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
+  // colour
+  const cr = document.createElement('div'); cr.className = 'row'; cr.innerHTML = '<span class="cap">COLOR</span>';
+  const ci = document.createElement('input'); ci.type = 'color'; ci.value = p.color;
+  ci.oninput = () => { beginLive(); p.color = ci.value; changed(true); };
+  ci.onchange = () => { endLive('Colour ' + ci.value); renderTree(); };
+  cr.appendChild(ci);
+  const chips = document.createElement('div'); chips.className = 'chips';
+  for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 14)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.onclick = () => edit(() => { p.color = c; }, 'Colour ' + c); chips.appendChild(s); }
+  cr.appendChild(chips); b.appendChild(cr);
+  toggles(b, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
+  toggles(b, 'MIRROR', [[true, 'ON'], [false, 'OFF']], () => p.mirror !== false, v => p.mirror = v);
+  field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
+  field(b, 'POS', () => p.pos, v => p.pos = v, 0.05);
+  field(b, 'ROT', () => p.rot, v => p.rot = v, 5);
+  if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(b, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
+  if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
+  // shape
+  const sh = section('SHAPE');
+  const pr = document.createElement('div'); pr.className = 'row';
+  for (const k of Object.keys(PRESETS)) { if (p.kind === 'chain' && !['box', 'bevel', 'round', 'oct', 'diamond'].includes(k)) continue; const x = document.createElement('button'); x.textContent = k.toUpperCase(); x.onclick = () => applyPreset(k); pr.appendChild(x); }
+  sh.appendChild(pr);
+  field(sh, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
+  field(sh, 'END BEV', () => p.cap, v => p.cap = Math.max(0, v), 0.02, { min: 0 });
+  field(sh, 'SEGMENTS', () => p.seg, v => p.seg = Math.max(1, Math.min(12, Math.round(v))), 1, { min: 1 });
+  sh.insertAdjacentHTML('beforeend', '<div class="note">EDGE BEV rounds the long edges (big = octagon, max = diamond / oval), END BEV the two ends. SEGMENTS 1 = chamfer, more = round.</div>');
+  if (p.kind === 'block') {
+    field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
+    field(sh, 'BEND DIR', () => p.bendDir, v => p.bendDir = v, 15);
+    field(sh, 'SMOOTH', () => p.sub, v => p.sub = Math.max(0, Math.min(16, Math.round(v))), 1, { min: 0 });
+  }
+  if (p.kind === 'chain') {
+    const c = section('CHAIN SEGMENTS');
+    field(c, 'SECTIONS', () => p.chain.n, v => p.chain.n = Math.max(0, Math.round(v)), 1, { min: 0 });
+    c.insertAdjacentHTML('beforeend', '<div class="note">SECTIONS 0 = auto (as long as wide).</div>');
+    toggles(c, 'MODE', [['segments', 'SEGMENTS'], ['smooth', 'SMOOTH']], () => p.chain.mode, v => p.chain.mode = v);
+    field(c, 'GAP', () => p.chain.gap, v => p.chain.gap = Math.max(0, v), 0.02, { min: 0 });
+    field(c, 'END SIZE', () => p.chain.end, v => p.chain.end = Math.max(0.01, v), 0.05);
+    field(c, 'BULGE', () => p.chain.bulge, v => p.chain.bulge = v, 0.05);
+    field(c, 'PINCH', () => p.chain.pinch || 0, v => p.chain.pinch = Math.min(0.9, Math.max(0, v)), 0.05);
+    field(c, 'CURVE', () => p.chain.curve, v => p.chain.curve = Math.max(0, v), 0.05);
+    toggles(c, 'END FITS', [[true, 'END BLOCK'], [false, 'OWN SIZE']], () => p.chain.match, v => p.chain.match = v);
+    const ar = document.createElement('div'); ar.className = 'row'; ar.innerHTML = '<span class="cap">ALT COLOR</span>';
+    const ai = document.createElement('input'); ai.type = 'color'; ai.value = p.chain.alt || p.color;
+    ai.onchange = () => edit(() => { p.chain.alt = ai.value; }, 'Alternate colour');
+    const an = document.createElement('button'); an.textContent = 'NONE'; an.onclick = () => edit(() => { p.chain.alt = ''; }, 'No alternate colour');
+    ar.append(ai, an); c.appendChild(ar);
+    c.insertAdjacentHTML('beforeend', '<div class="note">The chain runs from its base to its END block: move that block and the chain follows. Parts parented to a chain sit ALONG its curve.</div>');
+  }
+  if (p.kind === 'chain') {
+    const jb = section('JOINTS + LINK');
+    toggles(jb, 'LINK', [[true, 'ON'], [false, 'OFF']], () => p.chain.link !== false, v => p.chain.link = v);
+    toggles(jb, 'KNEE IK', [[true, 'ON'], [false, 'OFF']], () => !!p.chain.ik, v => { p.chain.ik = v; if (v) { p.chain.bones = measureBones(p); p.chain.pole = poleFromPose(p); } });
+    if (p.chain.ik) {
+      toggles(jb, 'LOCK LEN', [[true, 'ON'], [false, 'OFF']], () => !!p.chain.lock, v => { p.chain.lock = v; p.chain.bones = measureBones(p); });
+      const pr = document.createElement('div'); pr.className = 'row'; pr.innerHTML = '<span class="cap">BEND TO</span>';
+      const side = () => Math.sign(new V3().setFromMatrixPosition(worldM(p)).x) || 1;
+      for (const [label, f] of [['FRONT', () => [0, 0, -1]], ['BACK', () => [0, 0, 1]], ['UP', () => [0, 1, 0]], ['DOWN', () => [0, -1, 0]], ['OUT', () => [side(), 0, 0]], ['IN', () => [-side(), 0, 0]]]) {
+        const x = document.createElement('button'); x.textContent = label;
+        const v = f(), cur = p.chain.pole || [0, 0, -1]; x.classList.toggle('on', Math.hypot(v[0] - cur[0], v[1] - cur[1], v[2] - cur[2]) < 0.05);
+        x.onclick = () => edit(() => { p.chain.pole = f(); }, 'Knee bends ' + label);
+        pr.appendChild(x);
+      }
+      jb.appendChild(pr);
+      const sr = document.createElement('div'); sr.className = 'row';
+      const sb = document.createElement('button'); sb.textContent = 'SET BONES'; sb.onclick = () => edit(() => { p.chain.bones = measureBones(p); }, 'Bone lengths taken from the pose');
+      sr.appendChild(sb); sr.insertAdjacentHTML('beforeend', '<span class="note">bones = lengths now</span>'); jb.appendChild(sr);
+      if (!p.chain.joints.length) jb.insertAdjacentHTML('beforeend', '<div class="note">KNEE IK needs a joint: ADD JOINT.</div>');
+    }
+    const jr = document.createElement('div'); jr.className = 'row';
+    p.chain.joints.forEach((j, i) => { const x = document.createElement('button'); x.textContent = 'J' + (i + 1); x.classList.toggle('on', i === S.joint); x.onclick = () => { S.joint = i; if (S.mode !== 'joints') setMode('joints'); else { drawMarks(); syncProxy(); renderProps(); } }; jr.appendChild(x); });
+    if (!p.chain.joints.length) jr.insertAdjacentHTML('beforeend', '<span class="note">No joints: the link is one smooth curve.</span>');
+    jb.appendChild(jr);
+    const br = document.createElement('div'); br.className = 'row';
+    const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; br.appendChild(x); };
+    mk('ADD JOINT', addJoint); mk('REMOVE JOINT', removeJoint, 'warn'); mk('UNLINK', unlink, 'warn');
+    jb.appendChild(br);
+    const j = p.chain.joints[S.joint];
+    if (j) { field(jb, 'J' + (S.joint + 1) + ' SIZE', () => j.s, v => j.s = Math.max(0.05, v), 0.05, { range: [0.1, 3] }); field(jb, 'J' + (S.joint + 1), () => j.p, v => j.p = v, 0.05, { range: [-8, 8] }); }
+    jb.insertAdjacentHTML('beforeend', '<div class="note">KNEE IK: move the end block and the joints bend like a knee toward BEND TO. LOCK LEN: bones keep their length, the end stops at full reach (off = the limb stretches). Drag a joint to aim the knee. LINK ON: the root slides over the parent to the spot closest to the first joint (or the end block), so the limb stays joined. Drag dots in the view to bend; SECTIONS / PINCH / SHAPE set the segments.</div>');
+  }
+  // repeat
+  const rp = section('REPEAT');
+  field(rp, 'COUNT', () => p.rep.n, v => p.rep.n = Math.max(1, Math.min(64, Math.round(v))), 1, { min: 1 });
+  if (par && par.kind === 'chain') toggles(rp, 'ALONG', [[true, 'CHAIN'], [false, 'STEP']], () => p.rep.along, v => p.rep.along = v);
+  if (p.rep.along && par && par.kind === 'chain') field(rp, 'TO', () => p.rep.to, v => p.rep.to = Math.min(1, Math.max(0, v)), 0.05);
+  else { field(rp, 'STEP', () => p.rep.step, v => p.rep.step = v, 0.05); field(rp, 'TURN', () => p.rep.rstep, v => p.rep.rstep = v, 5); }
+  field(rp, 'END SCALE', () => p.rep.sc, v => p.rep.sc = Math.max(0.01, v), 0.05);
+  rp.insertAdjacentHTML('beforeend', '<div class="note">Copies for spines, fins, teeth, claws. On a chain: spread ALONG it from ALONG to TO.</div>');
+  // rings
+  if (p.kind === 'block') {
+    const rg = section('RINGS');
+    const cr = document.createElement('div'); cr.className = 'row';
+    [...p.rings].sort((a, b) => a.t - b.t).forEach((r, k, all) => {
+      const i = p.rings.indexOf(r), x = document.createElement('button');
+      x.textContent = k === 0 ? 'BASE' : k === all.length - 1 ? 'TIP' : 'R' + k; x.classList.toggle('on', i === S.ring && S.mode === 'rings');
+      x.onclick = () => { S.ring = i; if (S.mode !== 'rings') setMode('rings'); else { drawMarks(); syncProxy(); renderProps(); } };
+      cr.appendChild(x);
+    });
+    rg.appendChild(cr);
+    const r = S.mode === 'rings' && p.rings[S.ring];
+    if (r) {
+      field(rg, 'AT', () => r.t, v => r.t = Math.min(1, Math.max(0, v)), 0.01, { range: [0, 1] });
+      field(rg, 'SIZE', () => [r.sx, r.sz], v => { r.sx = Math.max(0, v[0]); r.sz = Math.max(0, v[1]); }, 0.01, { range: [0, 2.5], labels: ['X', 'Z'] });
+      field(rg, 'OFFSET', () => [r.ox, r.oz], v => { r.ox = v[0]; r.oz = v[1]; }, 0.01, { range: [-3, 3], labels: ['X', 'Z'] });
+      const rr = document.createElement('div'); rr.className = 'row';
+      const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; rr.appendChild(x); };
+      mk('POINT', () => edit(() => { r.sx = 0; r.sz = 0; }, 'Ring merged to a point'));
+      mk('RESET', () => edit(() => Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }), 'Ring reset'));
+      mk('DELETE', () => { if (p.rings.length <= 2) return say('Keep at least 2 rings'); edit(() => { p.rings.splice(S.ring, 1); S.ring = -1; }, 'Ring deleted'); }, 'warn');
+      rg.appendChild(rr);
+    }
+    rg.insertAdjacentHTML('beforeend', '<div class="note">Pick a ring to edit it. AT 0 = base, 1 = tip. SIZE 0 = point. OFFSET = droop, hook, shear. Add rings with LOOP CUT.</div>');
+  }
+}
+function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
+
+// ---------------------------------------------------------------- wiring
+function changed(fromInput) { rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) renderProps(); refreshLeft(); }
+function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); refreshLeft(); }
+$('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
+$('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
+$('bDeer').onclick = () => loadStarter(starterDeer, 'Starter: Lantern-Antler Deer style');
+$('bRoot').onclick = () => edit(() => { const p = newPart({ name: uniqueName('Block'), pos: [0, 1, 0], color: '#c27a45' }); doc.parts.push(p); S.sel = p.id; }, 'Root block added');
+$('bDup').onclick = dup; $('bDel').onclick = del;
+$('bLink').onclick = () => edit(() => { doc.autoLink = doc.autoLink === false; }, 'Auto link ' + (doc.autoLink === false ? 'ON: link roots slide to the closest spot on their parent' : 'OFF: link roots stay put'));
+$('bSym').onclick = () => edit(() => { doc.sym = !doc.sym; }, 'Symmetry ' + (doc.sym ? 'OFF' : 'ON'));
+$('bXray').onclick = () => { S.xray = !S.xray; mats.clear(); changed(); };
+$('bGrid').onclick = () => { S.grid = !S.grid; refreshLeft(); };
+$('bDummy').onclick = () => { S.dummy = !S.dummy; refreshLeft(); };
+$('cName').onchange = () => edit(() => { doc.name = $('cName').value.replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }, 'Renamed creature');
+$('bSave').onclick = () => saveFile(safeName() + '.forge.json', JSON.stringify(doc, null, 1));
+$('bExport').onclick = doExport;
+$('bOpen').onclick = () => $('fOpen').click();
+$('fOpen').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => loadJson(t)); e.target.value = ''; };
+function norm(d) { // fill fields an older or hand-made file lacks
+  if (!d || !Array.isArray(d.parts)) throw new Error('no parts');
+  for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined) p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; }
+  return d;
+}
+function loadJson(t) {
+  try { const d = norm(JSON.parse(t));
+    edit(() => { doc = d; S.sel = null; }, 'Loaded ' + (d.name || 'creature')); frameAll(); $('modal').classList.add('hide');
+  } catch (e) { say('Not a Creature Forge file: ' + e.message); }
+}
+$('bCopy').onclick = () => { $('mText').value = JSON.stringify(doc, null, 1); $('mTitle').textContent = '// PROJECT JSON (copy, or paste one and LOAD THIS)'; $('modal').classList.remove('hide'); };
+$('mCopy').onclick = () => { const t = $('mText'); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => say('Copied'), () => { document.execCommand && document.execCommand('copy'); say('Copied (select + Ctrl+C if not)'); }); };
+$('mLoad').onclick = () => loadJson($('mText').value);
+$('mClose').onclick = () => $('modal').classList.add('hide');
+$('bRefLoad').onclick = () => $('fRef').click();
+$('fRef').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { refs[S.refView] = { src: rd.result, size: 16, ox: 0, oy: 0, op: 0.6 }; buildRefPlane(S.refView); saveRefs(); setView(S.refView); refreshLeft(); say('Reference image on ' + S.refView.toUpperCase()); }; rd.readAsDataURL(f); e.target.value = ''; };
+$('bRefClear').onclick = () => { refs[S.refView] = null; buildRefPlane(S.refView); saveRefs(); refreshLeft(); };
+window.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); doRedo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); dup(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'c') { e.preventDefault(); copySel(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); paste(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'x') { e.preventDefault(); cutSel(); }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 's'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', s: 'scale' }[k]; refreshLeft(); syncProxy(); }
+  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
+  else if (k === 'escape') setMode('select');
+  else if (k === 'f') frameAll();
+});
+
+// start: last session, else the wyrm
+(() => {
+  let ok = false;
+  try { const t = localStorage.getItem('ubForgeDoc'); if (t) { doc = norm(JSON.parse(t)); ok = true; } } catch (e) {}
+  if (!ok) starterWyrm();
+  try { const r = JSON.parse(localStorage.getItem('ubForgeRefs') || 'null'); if (r) { refs = Object.assign(refs, r); for (const k in refs) buildRefPlane(k); } } catch (e) {}
+  resize(); renderVbar(); changed(); frameAll();
+  say(ok ? 'Restored your last creature' : 'Starter: Riftglass Wyrm style. Try DEER, or ADD on any part.');
+})();
+(function loop() { requestAnimationFrame(loop); if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
+window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList };
+}
+</script>
+</body>
+</html>

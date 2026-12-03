@@ -1,0 +1,32 @@
+# Creature Forge
+
+Browser 3D creature blockout tool (three.js 0.147 from jsdelivr). Same idea as UltiBuild's CREATURE window, without Studio's part limits: real bevels (chamfer or round), lofted blocks with rings, bent horns, chains for necks / tails / legs, and repeat copies for spines, teeth and claws.
+
+Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `IceRescue_Exports`).
+
+## Run
+
+- Live site: https://johnbagel89-ai.github.io/creature-forge/ (GitHub Pages from `main`; push to update).
+- Also published as a private artifact "Creature Forge" (link in the Tools CLAUDE.md index).
+- Local: `python -m http.server 8790 --bind 127.0.0.1` in this folder, then open http://127.0.0.1:8790/. Needs internet for the three.js scripts.
+
+## Use
+
+- SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.
+- Gizmo keys: G move, R rotate, S size. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
+- SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).
+- JOINTS: pick a link, drag its dots or use the gizmo (MOVE bends, SIZE thickens). ADD JOINT / REMOVE JOINT / UNLINK in the panel. LINK ON = the root slides over the parent to the spot closest to the first joint. LINK TO PARENT on a block makes a new link.
+- Every number has a slider.
+- ADD WHAT: BLOCK, or a limb preset (WALKER, RUNNER, PILLAR, SPIDER, ARM, NECK, TAIL): a linked chain with joints and an end block. Legs reach the ground. LIMB SIZE scales it.
+- KNEE IK (JOINTS panel of a link): move the end block, the joints bend like a knee toward BEND TO (FRONT / BACK / UP / DOWN / OUT / IN). Drag a joint to aim the knee. LOCK LEN ON = bones keep their length and the end stops at full reach; OFF = the limb stretches. SET BONES = take bone lengths from the current pose. Limb presets come with IK on (legs and arms locked, necks and tails stretch). An IK link's root stays put on the parent surface.
+- Scroll on a dot: joint = thicker / thinner, root dot = link width, end dot = end size. One undo step per scroll.
+- AUTO LINK (CREATURE box) turns link sliding off for the whole creature.
+- ADD: hover a part, click. GAP > 0 = a CHAIN joins the old and the new block. Move the new block: the chain follows.
+- LOOP CUT: click a block to add a ring. RINGS: pick a ring, MOVE / SIZE it with the gizmo (size 0 = a point).
+- Right panel: size, bevel (EDGE BEV, END BEV, SEGMENTS), BEND, shape presets, chain sections, REPEAT.
+- SYMMETRY X: anything off the middle gets a live mirror twin (`_L` / `_R` on export).
+- REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
+
+## Export
+
+EXPORT ZIP gives `<Name>.glb` (one mesh per part, 1 unit = 1 stud, front = -Z), `<Name>_colors.json` (Ice Rescue colors.json format, plus `parent`) and `<Name>.forge.json` (the project, OPEN loads it). The project autosaves in the browser.
