@@ -6,7 +6,8 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 ## Run
 
-- Live site: https://johnbagel89-ai.github.io/creature-forge/ (GitHub Pages from `main`; push to update).
+- Live site (what people use): https://johnbagel89-ai.github.io/creature-forge/ (repo `creature-forge`, git remote `origin`).
+- Test site: https://johnbagel89-ai.github.io/creature-forge-test/ (repo `creature-forge-test`, git remote `test`). New changes go here first: `git push test main`. When they are good, `git push origin main` puts them live. The test site keeps its own browser save (shows TEST BUILD).
 - Also published as a private artifact "Creature Forge" (link in the Tools CLAUDE.md index).
 - Local: `python -m http.server 8790 --bind 127.0.0.1` in this folder, then open http://127.0.0.1:8790/. Needs internet for the three.js scripts.
 
@@ -14,6 +15,10 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 - Panels: click a box title to fold it (remembered). ADVANCED OPTIONS in each box holds the extra settings. HIDE TOOLS / HIDE PARTS (top bar) widens the view.
 - SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.
+- SILHOUETTE (top bar): flat black on light grey, to judge the outline. ? TIPS: the first-visit tips again.
+- PAINT mode: click parts to paint with the brush colour; Shift + click takes a part's colour.
+- Alt + drag a part = copy it (an end block copies its whole limb). Double-click a part = camera focuses on it.
+- LOOP CUT: clicking an existing ring opens it in RINGS.
 - Camera: right drag = turn, left drag on empty space = move, wheel = zoom. WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
 - Gizmo keys: G move, R rotate, T size. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
 - SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).

@@ -27,7 +27,9 @@ h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 .box>.t::after{content:"\25BE";color:var(--dim)}.box.closed>.t::after{content:"\25B8"}
 .box>.t:hover{color:#fff}
 .box.closed{padding-bottom:8px}.box.closed>:not(.t){display:none!important}
-#modal .box>.t{cursor:default}#modal .box>.t::after{content:none}
+#modal .box>.t,#tips>.t{cursor:default}#modal .box>.t::after,#tips>.t::after{content:none}
+#view.sil #hint{color:#1d2633;text-shadow:none}#view.sil #stats{color:#4b5664}
+#tips{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,90%);z-index:5;font-size:13px;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.5)}
 details.adv{border-top:1px dashed var(--faint);padding-top:2px}
 details.adv>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--tdim);list-style:none;padding:4px 0;user-select:none}
 details.adv>summary::-webkit-details-marker{display:none}
@@ -47,7 +49,7 @@ button.warn{color:var(--red);border-color:rgba(196,98,92,.7)}
 button.pri{color:var(--light);border-color:var(--light);background:#1b2430}
 #modes{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 #modes button{grid-column:span 2;min-height:40px;font-size:13px}
-#modes button.sm{grid-column:span 3;min-height:28px;font-size:11px}
+#modes button.sm{grid-column:span 2;min-height:28px;font-size:11px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--light);outline-offset:1px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid2 button{min-height:32px}
@@ -122,6 +124,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="note" id="addNote"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="addAdv"></div></div></details>
   </div>
+  <div class="box" id="paintBox"><div class="t">// PAINT</div>
+   <div class="row"><span class="cap">BRUSH</span><input type="color" id="paintCol"><div class="chips" id="paintChips"></div></div>
+   <div class="note">Click parts to paint them. Shift + click a part = take its colour.</div>
+  </div>
   <div class="box" id="cutBox"><div class="t">// LOOP CUT</div>
    <div id="cutRows"></div>
    <div class="note">Hover a block: the ring shows where it cuts. Click = new ring (edit it in RINGS). Snaps to 1/20, Shift = free.</div>
@@ -189,7 +195,7 @@ function newPart(o = {}) {
 let doc = { name: 'Creature', sym: true, parts: [] };
 let refs = { front: null, side: null, top: null }; // { src, size, ox, oy, op }
 const S = { sel: null, mode: 'select', gizmo: 'translate', space: 'local', snap: 0.1, rsnap: 15, ring: -1, joint: -1, gsnap: false, esnap: false, xray: false, grid: true, dummy: true, refView: 'side',
-  addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1 };
+  addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1, sil: false, paint: '#c27a45' };
 const byId = id => doc.parts.find(p => p.id === id);
 const kids = p => doc.parts.filter(c => c.parent === p.id);
 
@@ -607,7 +613,9 @@ new ResizeObserver(resize).observe(view);
 
 // materials: one per colour (+ glow), shared
 const mats = new Map();
+const SIL = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); // SILHOUETTE: every part flat black
 function mat(hex, glow) {
+  if (S.sil) return SIL;
   const k = hex + (glow ? 'g' : '') + (S.xray ? 'x' : '');
   if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0, flatShading: true, side: THREE.DoubleSide,
     emissive: glow ? hex : 0x000000, emissiveIntensity: glow ? 0.65 : 0, transparent: S.xray, opacity: S.xray ? 0.45 : 1, depthWrite: !S.xray }));
@@ -636,7 +644,8 @@ function rebuild() {
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
           mesh.castShadow = !S.xray; mesh.receiveShadow = true;
           mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side };
-          if (p.id === S.sel) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
+          if (p.id === S.sel && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
+          else if (p.id === S.sel) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
           partsGroup.add(mesh); meshList.push(mesh);
         }
       });
@@ -900,7 +909,13 @@ function cutPlan(h) {
     for (let i = 0; i < rs.length - 1; i++) if (best >= rs[i].t && best <= rs[i + 1].t) { lo = rs[i].t; hi = rs[i + 1].t; }
     ts = []; for (let k = 1; k <= S.cuts; k++) ts.push(r3(lo + (hi - lo) * k / (S.cuts + 1)));
   }
-  return { p, ts, m: h.mesh.matrix.clone() };
+  return { p, ts, best, m: h.mesh.matrix.clone() };
+}
+function ringNear(c) { // an existing loop cut under the mouse (not the base / tip ends)
+  const tol = Math.max(0.06, 0.025 * c.p.len) / Math.max(c.p.len, 1e-6);
+  let bi = -1, bd = tol;
+  c.p.rings.forEach((r, i) => { const d = Math.abs(r.t - c.best); if (r.t > 1e-3 && r.t < 1 - 1e-3 && d < bd) { bd = d; bi = i; } });
+  return bi;
 }
 // direct drags: slide a part over its parent, swing a chain's end block, pull a joint dot
 let cdrag = null;
@@ -931,7 +946,8 @@ renderer.domElement.addEventListener('pointerdown', e => {
     if (par) {
       const isEnd = par.kind === 'chain' && par.chain.endId === h.p.id, at = new V3().setFromMatrixPosition(worldM(h.p));
       if (h.ud.mir) at.x = -at.x;
-      cdrag = { kind: isEnd ? 'plane' : 'surface', p: h.p, mir: !!h.ud.mir, plane: camPlane(at) };
+      cdrag = { kind: isEnd ? 'plane' : 'surface', p: h.p, mir: !!h.ud.mir, plane: camPlane(at), alt: e.altKey, end: isEnd };
+      if (e.altKey) e.preventDefault();
     }
   }
   if (!cdrag) return;
@@ -944,6 +960,11 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (!cdrag.moved) {
     if (Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) < 4) return;
     cdrag.moved = true; beginLive();
+    if (cdrag.alt) { // Alt + drag: copy in place, then drag the copy (an end block copies its whole limb). One undo step.
+      const src = cdrag.end ? byId(cdrag.p.parent) : cdrag.p;
+      S.sel = src.id; dup(); undo.pop();
+      const c = byId(S.sel); cdrag.p = (cdrag.end && byId(c.chain.endId)) || c;
+    }
     if (cdrag.kind === 'joint') { S.sel = cdrag.c.id; S.joint = cdrag.j; } else S.sel = cdrag.p.id;
   }
   setRay(e);
@@ -986,16 +1007,23 @@ renderer.domElement.addEventListener('pointermove', e => {
   hoverMark = null;
   if (h && S.mode === 'add' && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && S.mode === 'add') { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
-  if (h && S.mode === 'cut') { const c = cutPlan(h); if (c) hoverMark = { kind: 'loop', ...c }; }
+  if (h && S.mode === 'cut') { const c = cutPlan(h); if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
   drawMarks();
 });
 renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || dragging || tc.axis) return; // was an orbit drag / gizmo
   const h = pick(e);
   if (S.mode === 'add' && h) return doAdd(h);
+  if (S.mode === 'paint' && h) {
+    if (e.shiftKey) { S.paint = h.p.color; refreshLeft(); return say('Brush colour from ' + h.p.name); }
+    if (h.p.color === S.paint) return;
+    return edit(() => { h.p.color = S.paint; }, 'Painted ' + h.p.name);
+  }
   if (S.mode === 'cut' && h) {
     const c = cutPlan(h); if (!c) return say('LOOP CUT works on blocks (chains: set SECTIONS)');
     S.sel = c.p.id;
+    const ri = ringNear(c);
+    if (ri >= 0) { setMode('rings'); S.ring = ri; changedSel(); return say('Ring picked: edit it with the gizmo or the RINGS box'); } // clicked an existing cut
     return edit(() => { for (const t of c.ts) if (!c.p.rings.some(r => Math.abs(r.t - t) < 1e-3)) c.p.rings.push(ringAt(c.p, t)); c.p.rings.sort((a, b) => a.t - b.t); }, `Loop cut: ${c.ts.length} ring(s) on ${c.p.name}`);
   }
   if (S.mode === 'rings' && h && h.p.id === S.sel && h.p.kind === 'block') { // nearest ring to the click
@@ -1262,15 +1290,16 @@ function chipRow(host, caption, values, get, set, fmt, range) {
   leftRefresh.push(() => { const cur = get(); for (const [v, b] of bs) b.classList.toggle('on', Math.abs(v - cur) < 1e-9); if (document.activeElement !== inp) inp.value = cur; if (document.activeElement !== sl) sl.value = cur; });
 }
 const leftRefresh = [];
-const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
+const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
 const HELP = {
-  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
+  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
-  cut: 'LOOP CUT: hover a block, click = new ring. Rings shape the block (taper, bulge, droop, point).',
+  paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
+  cut: 'LOOP CUT: hover a block, click = new ring (click an existing ring = edit it in RINGS). Rings shape the block (taper, bulge, droop, point).',
   rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
 };
-for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
+for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings' || k === 'paint') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); }; $('spaceRow').appendChild(b); }
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
@@ -1305,7 +1334,14 @@ function refreshLeft() {
   $('hint').textContent = HELP[S.mode];
   $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
   if (document.activeElement !== $('cName')) $('cName').value = doc.name;
-  grid.visible = S.grid; dummy.visible = S.dummy;
+  grid.visible = S.grid && !S.sil; ground.visible = !S.sil; dummy.visible = S.dummy;
+  scene.background.setHex(S.sil ? 0xe4e9ef : 0x0a1030); view.classList.toggle('sil', S.sil);
+  $('paintBox').classList.toggle('hide', S.mode !== 'paint');
+  if (S.mode === 'paint') {
+    if (document.activeElement !== $('paintCol')) $('paintCol').value = S.paint;
+    const pc = $('paintChips'); pc.innerHTML = '';
+    for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 16)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.classList.toggle('on', c === S.paint); s.onclick = () => { S.paint = c; refreshLeft(); }; pc.appendChild(s); }
+  }
   for (const f of leftRefresh) f();
 }
 function setMode(m) { S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
@@ -1315,6 +1351,9 @@ function renderVbar() {
   const f = document.createElement('button'); f.textContent = 'FRAME'; f.onclick = frameAll; $('vbar').appendChild(f);
   const u = document.createElement('button'); u.textContent = 'UNDO'; u.onclick = doUndo; $('vbar').appendChild(u);
   const r = document.createElement('button'); r.textContent = 'REDO'; r.onclick = doRedo; $('vbar').appendChild(r);
+  const sl = document.createElement('button'); sl.textContent = 'SILHOUETTE'; sl.className = S.sil ? 'on' : 'pri'; sl.title = 'Show only the outline: judge the shape';
+  sl.onclick = () => { S.sil = !S.sil; changed(); renderVbar(); say(S.sil ? 'Silhouette: only the outline counts' : 'Colours back'); }; $('vbar').appendChild(sl);
+  const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
   for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
 }
 
@@ -1529,7 +1568,8 @@ $('bRoot').onclick = () => edit(() => { const p = newPart({ name: uniqueName('Bl
 $('bDup').onclick = dup; $('bDel').onclick = del;
 $('bLink').onclick = () => edit(() => { doc.autoLink = doc.autoLink === false; }, 'Auto link ' + (doc.autoLink === false ? 'ON: link roots slide to the closest spot on their parent' : 'OFF: link roots stay put'));
 $('bXray').onclick = () => { S.xray = !S.xray; mats.clear(); changed(); };
-$('bGrid').onclick = () => { S.grid = !S.grid; refreshLeft(); };
+$('paintCol').oninput = () => { S.paint = $('paintCol').value; refreshLeft(); };
+$('bGrid').onclick =() => { S.grid = !S.grid; refreshLeft(); };
 $('bDummy').onclick = () => { S.dummy = !S.dummy; refreshLeft(); };
 $('cName').onchange = () => edit(() => { doc.name = $('cName').value.replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }, 'Renamed creature');
 $('bSave').onclick = () => saveFile(safeName() + '.forge.json', JSON.stringify(doc, null, 1));
@@ -1577,7 +1617,36 @@ window.addEventListener('keydown', e => {
   try { const r = JSON.parse(localStorage.getItem(LS + 'Refs') || 'null'); if (r) { refs = Object.assign(refs, r); for (const k in refs) buildRefPlane(k); } } catch (e) {}
   resize(); renderVbar(); changed(); frameAll();
   say(ok ? 'Restored your last creature' : 'Starter: Riftglass Wyrm style. Try DEER, or ADD on any part.');
+  let seen = false; try { seen = !!localStorage.getItem(LS + 'Tips'); } catch (e) {}
+  if (!seen) setTimeout(() => showTips(0), 400);
 })();
+// double-click a part: the camera centres on it (same angle and distance)
+renderer.domElement.addEventListener('dblclick', e => {
+  const h = pick(e); if (!h) return;
+  const box = new THREE.Box3();
+  for (const m of meshList) if (m.userData.pid === h.p.id && m.userData.mir === h.ud.mir) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); }
+  if (box.isEmpty()) return;
+  const ctl = cam === persp ? orbit : orbitO, d = box.getCenter(new V3()).sub(ctl.target);
+  ctl.target.add(d); cam.position.add(d); ctl.update(); say('Focus: ' + h.p.name);
+});
+
+// first-visit tips (? TIPS shows them again)
+const TIPS = [
+  ['MOVE THE CAMERA', 'Right drag = turn. Left drag on empty space = move. Wheel = zoom. WASD + Q / E fly, Shift = faster. Double-click a part = focus on it.'],
+  ['SELECT AND MOVE', 'Click a part to select it. Drag it to slide it over the body. G / R / T = move, rotate, size gizmo. Alt + drag = copy it.'],
+  ['ADD LIMBS', 'ADD, then pick BLOCK or a limb (WALKER, ARM, NECK, TAIL...) and click the body. Drag the dots to bend a limb.'],
+  ['CHECK THE SHAPE', 'SILHOUETTE (top bar) shows only the outline. PAINT colours parts. Each box folds by its title; extras sit in ADVANCED OPTIONS.'],
+];
+function showTips(i) {
+  const old = $('tips'); if (old) old.remove();
+  if (i >= TIPS.length) { try { localStorage.setItem(LS + 'Tips', '1'); } catch (e) {} return; }
+  const b = document.createElement('div'); b.id = 'tips'; b.className = 'box';
+  b.innerHTML = `<div class="t">// TIP ${i + 1} OF ${TIPS.length}: ${TIPS[i][0]}</div><div>${TIPS[i][1]}</div><div class="row"><button class="pri" id="tipNext">${i + 1 < TIPS.length ? 'NEXT' : 'GOT IT'}</button><button id="tipSkip">SKIP</button></div>`;
+  view.appendChild(b);
+  $('tipNext').onclick = () => showTips(i + 1); $('tipSkip').onclick = () => showTips(TIPS.length);
+  $('tipNext').focus();
+}
+
 // WASD camera, like Roblox Studio: W / S forward / back, A / D sideways, Q / E down / up, Shift = faster.
 // FRONT / SIDE / BACK / TOP views: WASD pans, Q / E zoom out / in.
 const FLY = ['w', 'a', 's', 'd', 'q', 'e', 'shift'], held = new Set();
