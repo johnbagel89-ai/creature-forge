@@ -14,7 +14,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 - Panels: click a box title to fold it (remembered). ADVANCED OPTIONS in each box holds the extra settings. HIDE TOOLS / HIDE PARTS (top bar) widens the view.
 - SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.
-- Camera: WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
+- Camera: right drag = turn, left drag on empty space = move, wheel = zoom. WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
 - Gizmo keys: G move, R rotate, T size. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
 - SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).
 - JOINTS: pick a link, drag its dots or use the gizmo (MOVE bends, SIZE thickens). ADD JOINT / REMOVE JOINT / UNLINK in the panel. LINK ON = the root slides over the parent to the spot closest to the first joint. LINK TO PARENT on a block makes a new link.

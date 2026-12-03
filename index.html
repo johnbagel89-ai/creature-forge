@@ -568,6 +568,9 @@ const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -500, 500);
 let cam = persp;
 const orbit = new THREE.OrbitControls(persp, renderer.domElement); orbit.target.set(0, 2, 0); orbit.enableDamping = true;
 const orbitO = new THREE.OrbitControls(ortho, renderer.domElement); orbitO.enableRotate = false; orbitO.enabled = false; orbitO.screenSpacePanning = true;
+// mouse: right drag turns the camera, left drag on empty space moves it (left on a part still picks / drags the part), wheel zooms
+orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+orbitO.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 const tc = new THREE.TransformControls(persp, renderer.domElement);
 tc.setSize(0.9); scene.add(tc);
 const GIZMO_COL = { translate: 0x8aa9c6, rotate: 0x93b89c, scale: 0xb7a0c9 };
@@ -1259,7 +1262,7 @@ function chipRow(host, caption, values, get, set, fmt, range) {
 const leftRefresh = [];
 const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
 const HELP = {
-  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. WASD + Q / E fly the camera (Shift = fast). Gizmo G / R / T. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
+  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
   cut: 'LOOP CUT: hover a block, click = new ring. Rings shape the block (taper, bulge, droop, point).',
