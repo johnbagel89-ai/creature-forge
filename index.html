@@ -201,8 +201,10 @@ function beginLive() { if (live === null) live = snap(); }
 function endLive(label) { if (live !== null) { undo.push(live); redo = []; live = null; save(); if (label) say(label); } }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
-function save() { try { localStorage.setItem('ubForgeDoc', snap()); } catch (e) {} }
-function saveRefs() { try { localStorage.setItem('ubForgeRefs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
+const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
+if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('.sub').insertAdjacentHTML('beforeend', ' <b style="color:var(--red)">// TEST BUILD</b>'); }
+function save() { try { localStorage.setItem(LS + 'Doc', snap()); } catch (e) {} }
+function saveRefs() { try { localStorage.setItem(LS + 'Refs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
 
 // ---------------------------------------------------------------- maths: frames
 const eul = r => new THREE.Euler(r[0] * D2R, r[1] * D2R, r[2] * D2R, 'XYZ');
@@ -1359,9 +1361,9 @@ function toggles(host, caption, items, get, set) {
   host.appendChild(row);
 }
 // collapsible boxes and ADVANCED OPTIONS, remembered between visits (keyed by the box title)
-const UI = (() => { try { return JSON.parse(localStorage.getItem('ubForgeUI')) || {}; } catch (e) { return {}; } })();
+const UI = (() => { try { return JSON.parse(localStorage.getItem(LS + 'UI')) || {}; } catch (e) { return {}; } })();
 UI.closed = UI.closed || {}; UI.adv = UI.adv || {};
-function saveUI() { try { localStorage.setItem('ubForgeUI', JSON.stringify(UI)); } catch (e) {} }
+function saveUI() { try { localStorage.setItem(LS + 'UI', JSON.stringify(UI)); } catch (e) {} }
 const SHUT = new Set(['// REFERENCE IMAGE', '// REPEAT']); // closed until opened once
 const boxKey = b => b.querySelector(':scope > .t').textContent;
 function initBox(b) {
@@ -1570,9 +1572,9 @@ window.addEventListener('keydown', e => {
 // start: last session, else the wyrm
 (() => {
   let ok = false;
-  try { const t = localStorage.getItem('ubForgeDoc'); if (t) { doc = norm(JSON.parse(t)); ok = true; } } catch (e) {}
+  try { const t = localStorage.getItem(LS + 'Doc'); if (t) { doc = norm(JSON.parse(t)); ok = true; } } catch (e) {}
   if (!ok) starterWyrm();
-  try { const r = JSON.parse(localStorage.getItem('ubForgeRefs') || 'null'); if (r) { refs = Object.assign(refs, r); for (const k in refs) buildRefPlane(k); } } catch (e) {}
+  try { const r = JSON.parse(localStorage.getItem(LS + 'Refs') || 'null'); if (r) { refs = Object.assign(refs, r); for (const k in refs) buildRefPlane(k); } } catch (e) {}
   resize(); renderVbar(); changed(); frameAll();
   say(ok ? 'Restored your last creature' : 'Starter: Riftglass Wyrm style. Try DEER, or ADD on any part.');
 })();
