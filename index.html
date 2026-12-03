@@ -16,13 +16,25 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
-#app{display:grid;grid-template-columns:286px minmax(0,1fr) 316px;height:100vh}
+#app{--lw:286px;--rw:316px;display:grid;grid-template-columns:var(--lw) minmax(0,1fr) var(--rw);height:100vh}
+#app.noL{--lw:0px}#app.noR{--rw:0px}#app.noL #left,#app.noR #right{display:none}
 .side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
 h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 .sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(142,163,184,.4);padding-bottom:8px}
 .box{background:var(--panel);outline:1px solid rgba(142,163,184,.45);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);position:relative}
 .box::after{content:"";position:absolute;right:0;top:0;width:14px;height:1px;background:var(--faint);transform-origin:right top;transform:rotate(45deg) translateX(1px)}
-.box>.t{font-size:11px;font-weight:700;color:var(--dim)}
+.box>.t{font-size:12px;font-weight:700;color:var(--light);cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:8px}
+.box>.t::after{content:"\25BE";color:var(--dim)}.box.closed>.t::after{content:"\25B8"}
+.box>.t:hover{color:#fff}
+.box.closed{padding-bottom:8px}.box.closed>:not(.t){display:none!important}
+#modal .box>.t{cursor:default}#modal .box>.t::after{content:none}
+details.adv{border-top:1px dashed var(--faint);padding-top:2px}
+details.adv>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--tdim);list-style:none;padding:4px 0;user-select:none}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary::before{content:"\25B8  "}details.adv[open]>summary::before{content:"\25BE  "}
+details.adv>summary:hover{color:var(--light)}
+.advIn{display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.lbl{font-size:11px;color:var(--tdim)}
 .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .cap{font-size:11px;color:var(--tdim);width:66px;flex:none}
 .row.slide{flex-wrap:nowrap}
@@ -32,6 +44,10 @@ button:hover{background:var(--hover)}
 button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 button.on:hover{background:var(--light)}
 button.warn{color:var(--red);border-color:rgba(196,98,92,.7)}
+button.pri{color:var(--light);border-color:var(--light);background:#1b2430}
+#modes{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+#modes button{grid-column:span 2;min-height:40px;font-size:13px}
+#modes button.sm{grid-column:span 3;min-height:28px;font-size:11px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--light);outline-offset:1px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid2 button{min-height:32px}
@@ -81,24 +97,30 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  <aside class="side" id="left">
   <div><h1>Creature Forge</h1><div class="sub">ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS</div></div>
   <div class="box"><div class="t">// FILE</div>
-   <div class="row"><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
-   <div class="row"><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport">EXPORT ZIP</button><button id="bCopy">COPY JSON</button></div>
+   <div class="row"><span class="cap">START</span><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
+   <div class="row"><span class="cap">FILE</span><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport" class="pri">EXPORT ZIP</button></div>
    <input type="file" id="fOpen" accept=".json,application/json" class="hide">
-   <div class="note">EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
+    <div class="row"><button id="bCopy">COPY JSON</button></div>
+    <div class="note">SAVE = project file (OPEN loads it). EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
+   </div></details>
   </div>
   <div class="box"><div class="t">// TOOLS</div>
-   <div class="grid2" id="modes"></div>
+   <div id="modes"></div>
    <div class="row"><span class="cap">GIZMO</span><span id="gizmoRow" class="row"></span></div>
-   <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row"></span></div>
    <div class="row"><span class="cap">SNAP</span><span id="snapRow" class="row"></span></div>
-   <div class="row"><span class="cap">SNAP TO</span><span id="snapToRow" class="row"></span></div>
-   <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
-   <div class="note" id="modeHelp"></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
+    <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row"></span></div>
+    <div class="row"><span class="cap">SNAP TO</span><span id="snapToRow" class="row"></span></div>
+    <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
+   </div></details>
   </div>
   <div class="box" id="addBox"><div class="t">// ADD</div>
-   <div class="row"><span class="cap">ADD WHAT</span><span id="limbRow" class="row"></span></div>
+   <div class="lbl">ADD WHAT</div>
+   <div id="limbRow" class="row"></div>
    <div id="addRows"></div>
    <div class="note" id="addNote"></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="addAdv"></div></div></details>
   </div>
   <div class="box" id="cutBox"><div class="t">// LOOP CUT</div>
    <div id="cutRows"></div>
@@ -106,15 +128,19 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   </div>
   <div class="box"><div class="t">// CREATURE</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
-   <div class="row"><button id="bSym">SYMMETRY X</button><button id="bLink">AUTO LINK</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
-   <div class="note">Symmetry: every part off the middle gets a live mirror twin (and so does all it holds). AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch).</div>
+   <div class="row"><button id="bSym">SYMMETRY X</button><span class="note">mirror left / right</span></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
+    <div class="row"><button id="bLink">AUTO LINK</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
+    <div class="note">SYMMETRY: every part off the middle gets a live mirror twin (and so does all it holds). AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
+   </div></details>
   </div>
   <div class="box"><div class="t">// REFERENCE IMAGE</div>
    <div class="row"><span class="cap">VIEW</span><span id="refViewRow" class="row"></span></div>
    <div class="row"><button id="bRefLoad">LOAD IMAGE</button><button id="bRefClear" class="warn">CLEAR</button></div>
    <input type="file" id="fRef" accept="image/*" class="hide">
    <div id="refRows"></div>
-   <div class="note">Shown behind the model in that ortho view (and faint in 3D). Set SIZE to the creature's length in studs from the sheet for a 1:1 match.</div>
+   <div class="note">Set SIZE to the creature's length in studs for a 1:1 match.</div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="refAdv"></div><div class="note">Shown behind the model in that view (FRONT / SIDE / TOP) and faint in 3D.</div></div></details>
   </div>
   <div class="status" id="status">Ready</div>
  </aside>
@@ -1227,7 +1253,7 @@ function chipRow(host, caption, values, get, set, fmt, range) {
   leftRefresh.push(() => { const cur = get(); for (const [v, b] of bs) b.classList.toggle('on', Math.abs(v - cur) < 1e-9); if (document.activeElement !== inp) inp.value = cur; if (document.activeElement !== sl) sl.value = cur; });
 }
 const leftRefresh = [];
-const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['cut', 'LOOP CUT'], ['rings', 'RINGS'], ['joints', 'JOINTS']];
+const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
 const HELP = {
   select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Gizmo G / R / S. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
@@ -1235,15 +1261,15 @@ const HELP = {
   cut: 'LOOP CUT: hover a block, click = new ring. Rings shape the block (taper, bulge, droop, point).',
   rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
 };
-for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; b.onclick = () => setMode(k); $('modes').appendChild(b); }
+for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE S']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); }; $('spaceRow').appendChild(b); }
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
 for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
 for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
-chipRow($('addRows'), 'GAP', [0, 0.5, 1, 2], () => S.addGap, v => S.addGap = Math.max(0, v));
-chipRow($('addRows'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
-chipRow($('addRows'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
+chipRow($('addAdv'), 'GAP', [0, 0.5, 1, 2], () => S.addGap, v => S.addGap = Math.max(0, v));
+chipRow($('addAdv'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
+chipRow($('addAdv'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
 chipRow($('addRows'), 'LIMB SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
 for (const [k, label] of [['block', 'BLOCK'], ...Object.entries(LIMBS).map(([k, L]) => [k, L.label])]) {
   const b = document.createElement('button'); b.textContent = label; b.dataset.l = k; b.onclick = () => { S.limb = k; refreshLeft(); }; $('limbRow').appendChild(b);
@@ -1253,9 +1279,9 @@ for (const k of ['front', 'side', 'top']) { const b = document.createElement('bu
 const refGet = key => () => refs[S.refView] ? refs[S.refView][key] : 0;
 const refSet = key => v => { const r = refs[S.refView]; if (!r) return say('Load an image for this view first'); r[key] = v; buildRefPlane(S.refView); saveRefs(); };
 chipRow($('refRows'), 'SIZE', [4, 8, 16], refGet('size'), refSet('size'), null, [1, 40]);
-chipRow($('refRows'), 'MOVE X', [0], refGet('ox'), refSet('ox'), null, [-20, 20]);
-chipRow($('refRows'), 'MOVE Y', [0], refGet('oy'), refSet('oy'), null, [-20, 20]);
-chipRow($('refRows'), 'OPACITY', [0.3, 0.6, 1], refGet('op'), refSet('op'), null, [0, 1]);
+chipRow($('refAdv'), 'MOVE X', [0], refGet('ox'), refSet('ox'), null, [-20, 20]);
+chipRow($('refAdv'), 'MOVE Y', [0], refGet('oy'), refSet('oy'), null, [-20, 20]);
+chipRow($('refAdv'), 'OPACITY', [0.3, 0.6, 1], refGet('op'), refSet('op'), null, [0, 1]);
 function refreshLeft() {
   for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === S.mode);
   for (const b of $('gizmoRow').children) b.classList.toggle('on', b.dataset.g === S.gizmo);
@@ -1265,9 +1291,8 @@ function refreshLeft() {
   for (const b of $('snapToRow').children) b.classList.toggle('on', !!S[b.dataset.k]);
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
   for (const b of $('limbRow').children) b.classList.toggle('on', b.dataset.l === S.limb);
-  $('addNote').textContent = S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. GAP > 0 = a link (chain) fills the gap and follows the new block.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. LIMB SIZE scales it. GAP / WIDTH / LENGTH are for BLOCK only.';
+  $('addNote').textContent = S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. LIMB SIZE scales it.';
   $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
-  $('modeHelp').textContent = HELP[S.mode];
   $('hint').textContent = HELP[S.mode];
   $('bSym').classList.toggle('on', doc.sym); $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
   if (document.activeElement !== $('cName')) $('cName').value = doc.name;
@@ -1281,6 +1306,7 @@ function renderVbar() {
   const f = document.createElement('button'); f.textContent = 'FRAME'; f.onclick = frameAll; $('vbar').appendChild(f);
   const u = document.createElement('button'); u.textContent = 'UNDO'; u.onclick = doUndo; $('vbar').appendChild(u);
   const r = document.createElement('button'); r.textContent = 'REDO'; r.onclick = doRedo; $('vbar').appendChild(r);
+  for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
 }
 
 // ---------------------------------------------------------------- UI: parts tree + properties
@@ -1325,7 +1351,30 @@ function toggles(host, caption, items, get, set) {
   for (const [v, label] of items) { const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', get() === v); b.onclick = () => edit(() => set(v), caption + ' ' + label); row.appendChild(b); }
   host.appendChild(row);
 }
-function section(title) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); return b; }
+// collapsible boxes and ADVANCED OPTIONS, remembered between visits (keyed by the box title)
+const UI = (() => { try { return JSON.parse(localStorage.getItem('ubForgeUI')) || {}; } catch (e) { return {}; } })();
+UI.closed = UI.closed || {}; UI.adv = UI.adv || {};
+function saveUI() { try { localStorage.setItem('ubForgeUI', JSON.stringify(UI)); } catch (e) {} }
+const SHUT = new Set(['// REFERENCE IMAGE', '// REPEAT']); // closed until opened once
+const boxKey = b => b.querySelector(':scope > .t').textContent;
+function initBox(b) {
+  const k = boxKey(b), t = b.querySelector(':scope > .t');
+  t.tabIndex = 0; t.setAttribute('role', 'button');
+  b.classList.toggle('closed', k in UI.closed ? UI.closed[k] : SHUT.has(k));
+  t.setAttribute('aria-expanded', String(!b.classList.contains('closed')));
+  for (const d of b.querySelectorAll('details.adv')) initAdv(d, k);
+}
+function initAdv(d, k) { d.open = !!UI.adv[k]; d.ontoggle = () => { UI.adv[k] = d.open; saveUI(); }; }
+function toggleBox(t) { const b = t.parentElement, shut = !b.classList.contains('closed'); b.classList.toggle('closed', shut); t.setAttribute('aria-expanded', String(!shut)); UI.closed[boxKey(b)] = shut; saveUI(); }
+document.addEventListener('click', e => { const t = e.target.closest('.side .box > .t'); if (t) toggleBox(t); });
+document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.side .box > .t'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleBox(t); } }, true);
+function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns where its rows go
+  const d = document.createElement('details'); d.className = 'adv'; d.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>';
+  host.appendChild(d); initAdv(d, boxKey(host)); return d.lastChild;
+}
+function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
+for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
+if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
 function renderProps() {
   propInputs.length = 0; $('props').innerHTML = '';
   const p = byId(S.sel);
@@ -1344,51 +1393,54 @@ function renderProps() {
   const chips = document.createElement('div'); chips.className = 'chips';
   for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 14)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.onclick = () => edit(() => { p.color = c; }, 'Colour ' + c); chips.appendChild(s); }
   cr.appendChild(chips); b.appendChild(cr);
-  toggles(b, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
-  toggles(b, 'MIRROR', [[true, 'ON'], [false, 'OFF']], () => p.mirror !== false, v => p.mirror = v);
   field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
-  field(b, 'POS', () => p.pos, v => p.pos = v, 0.05);
-  field(b, 'ROT', () => p.rot, v => p.rot = v, 5);
-  if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(b, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
-  if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
+  if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
+  const ba = adv(b);
+  toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
+  toggles(ba, 'MIRROR', [[true, 'ON'], [false, 'OFF']], () => p.mirror !== false, v => p.mirror = v);
+  field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
+  field(ba, 'ROT', () => p.rot, v => p.rot = v, 5);
+  if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(ba, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
   // shape
   const sh = section('SHAPE');
   const pr = document.createElement('div'); pr.className = 'row';
   for (const k of Object.keys(PRESETS)) { if (p.kind === 'chain' && !['box', 'bevel', 'round', 'oct', 'diamond'].includes(k)) continue; const x = document.createElement('button'); x.textContent = k.toUpperCase(); x.onclick = () => applyPreset(k); pr.appendChild(x); }
   sh.appendChild(pr);
-  field(sh, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
-  field(sh, 'END BEV', () => p.cap, v => p.cap = Math.max(0, v), 0.02, { min: 0 });
-  field(sh, 'SEGMENTS', () => p.seg, v => p.seg = Math.max(1, Math.min(12, Math.round(v))), 1, { min: 1 });
-  sh.insertAdjacentHTML('beforeend', '<div class="note">EDGE BEV rounds the long edges (big = octagon, max = diamond / oval), END BEV the two ends. SEGMENTS 1 = chamfer, more = round.</div>');
+  if (p.kind === 'block') field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
+  const sa = adv(sh);
+  field(sa, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
+  field(sa, 'END BEV', () => p.cap, v => p.cap = Math.max(0, v), 0.02, { min: 0 });
+  field(sa, 'SEGMENTS', () => p.seg, v => p.seg = Math.max(1, Math.min(12, Math.round(v))), 1, { min: 1 });
+  sa.insertAdjacentHTML('beforeend', '<div class="note">EDGE BEV rounds the long edges (big = octagon, max = diamond / oval), END BEV the two ends. SEGMENTS 1 = chamfer, more = round.</div>');
   if (p.kind === 'block') {
-    field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
-    field(sh, 'BEND DIR', () => p.bendDir, v => p.bendDir = v, 15);
-    field(sh, 'SMOOTH', () => p.sub, v => p.sub = Math.max(0, Math.min(16, Math.round(v))), 1, { min: 0 });
+    field(sa, 'BEND DIR', () => p.bendDir, v => p.bendDir = v, 15);
+    field(sa, 'SMOOTH', () => p.sub, v => p.sub = Math.max(0, Math.min(16, Math.round(v))), 1, { min: 0 });
   }
   if (p.kind === 'chain') {
     const c = section('CHAIN SEGMENTS');
     field(c, 'SECTIONS', () => p.chain.n, v => p.chain.n = Math.max(0, Math.round(v)), 1, { min: 0 });
-    c.insertAdjacentHTML('beforeend', '<div class="note">SECTIONS 0 = auto (as long as wide).</div>');
-    toggles(c, 'MODE', [['segments', 'SEGMENTS'], ['smooth', 'SMOOTH']], () => p.chain.mode, v => p.chain.mode = v);
-    field(c, 'GAP', () => p.chain.gap, v => p.chain.gap = Math.max(0, v), 0.02, { min: 0 });
     field(c, 'END SIZE', () => p.chain.end, v => p.chain.end = Math.max(0.01, v), 0.05);
-    field(c, 'BULGE', () => p.chain.bulge, v => p.chain.bulge = v, 0.05);
-    field(c, 'PINCH', () => p.chain.pinch || 0, v => p.chain.pinch = Math.min(0.9, Math.max(0, v)), 0.05);
-    field(c, 'CURVE', () => p.chain.curve, v => p.chain.curve = Math.max(0, v), 0.05);
-    toggles(c, 'END FITS', [[true, 'END BLOCK'], [false, 'OWN SIZE']], () => p.chain.match, v => p.chain.match = v);
+    const ca = adv(c);
+    ca.insertAdjacentHTML('beforeend', '<div class="note">SECTIONS 0 = auto (as long as wide).</div>');
+    toggles(ca, 'MODE', [['segments', 'SEGMENTS'], ['smooth', 'SMOOTH']], () => p.chain.mode, v => p.chain.mode = v);
+    field(ca, 'GAP', () => p.chain.gap, v => p.chain.gap = Math.max(0, v), 0.02, { min: 0 });
+    field(ca, 'BULGE', () => p.chain.bulge, v => p.chain.bulge = v, 0.05);
+    field(ca, 'PINCH', () => p.chain.pinch || 0, v => p.chain.pinch = Math.min(0.9, Math.max(0, v)), 0.05);
+    field(ca, 'CURVE', () => p.chain.curve, v => p.chain.curve = Math.max(0, v), 0.05);
+    toggles(ca, 'END FITS', [[true, 'END BLOCK'], [false, 'OWN SIZE']], () => p.chain.match, v => p.chain.match = v);
     const ar = document.createElement('div'); ar.className = 'row'; ar.innerHTML = '<span class="cap">ALT COLOR</span>';
     const ai = document.createElement('input'); ai.type = 'color'; ai.value = p.chain.alt || p.color;
     ai.onchange = () => edit(() => { p.chain.alt = ai.value; }, 'Alternate colour');
     const an = document.createElement('button'); an.textContent = 'NONE'; an.onclick = () => edit(() => { p.chain.alt = ''; }, 'No alternate colour');
-    ar.append(ai, an); c.appendChild(ar);
-    c.insertAdjacentHTML('beforeend', '<div class="note">The chain runs from its base to its END block: move that block and the chain follows. Parts parented to a chain sit ALONG its curve.</div>');
+    ar.append(ai, an); ca.appendChild(ar);
+    ca.insertAdjacentHTML('beforeend', '<div class="note">The chain runs from its base to its END block: move that block and the chain follows. Parts parented to a chain sit ALONG its curve.</div>');
   }
   if (p.kind === 'chain') {
-    const jb = section('JOINTS + LINK');
-    toggles(jb, 'LINK', [[true, 'ON'], [false, 'OFF']], () => p.chain.link !== false, v => p.chain.link = v);
+    const jb = section('JOINTS + LINK'), ja = document.createElement('div'); // ja: advanced rows, placed last
+    toggles(ja, 'LINK', [[true, 'ON'], [false, 'OFF']], () => p.chain.link !== false, v => p.chain.link = v);
     toggles(jb, 'KNEE IK', [[true, 'ON'], [false, 'OFF']], () => !!p.chain.ik, v => { p.chain.ik = v; if (v) { p.chain.bones = measureBones(p); p.chain.pole = poleFromPose(p); } });
     if (p.chain.ik) {
-      toggles(jb, 'LOCK LEN', [[true, 'ON'], [false, 'OFF']], () => !!p.chain.lock, v => { p.chain.lock = v; p.chain.bones = measureBones(p); });
+      toggles(ja, 'LOCK LEN', [[true, 'ON'], [false, 'OFF']], () => !!p.chain.lock, v => { p.chain.lock = v; p.chain.bones = measureBones(p); });
       const pr = document.createElement('div'); pr.className = 'row'; pr.innerHTML = '<span class="cap">BEND TO</span>';
       const side = () => Math.sign(new V3().setFromMatrixPosition(worldM(p)).x) || 1;
       for (const [label, f] of [['FRONT', () => [0, 0, -1]], ['BACK', () => [0, 0, 1]], ['UP', () => [0, 1, 0]], ['DOWN', () => [0, -1, 0]], ['OUT', () => [side(), 0, 0]], ['IN', () => [-side(), 0, 0]]]) {
@@ -1400,7 +1452,7 @@ function renderProps() {
       jb.appendChild(pr);
       const sr = document.createElement('div'); sr.className = 'row';
       const sb = document.createElement('button'); sb.textContent = 'SET BONES'; sb.onclick = () => edit(() => { p.chain.bones = measureBones(p); }, 'Bone lengths taken from the pose');
-      sr.appendChild(sb); sr.insertAdjacentHTML('beforeend', '<span class="note">bones = lengths now</span>'); jb.appendChild(sr);
+      sr.appendChild(sb); sr.insertAdjacentHTML('beforeend', '<span class="note">bones = lengths now</span>'); ja.appendChild(sr);
       if (!p.chain.joints.length) jb.insertAdjacentHTML('beforeend', '<div class="note">KNEE IK needs a joint: ADD JOINT.</div>');
     }
     const jr = document.createElement('div'); jr.className = 'row';
@@ -1409,11 +1461,15 @@ function renderProps() {
     jb.appendChild(jr);
     const br = document.createElement('div'); br.className = 'row';
     const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; br.appendChild(x); };
-    mk('ADD JOINT', addJoint); mk('REMOVE JOINT', removeJoint, 'warn'); mk('UNLINK', unlink, 'warn');
+    mk('ADD JOINT', addJoint, 'pri'); mk('REMOVE JOINT', removeJoint, 'warn');
     jb.appendChild(br);
     const j = p.chain.joints[S.joint];
-    if (j) { field(jb, 'J' + (S.joint + 1) + ' SIZE', () => j.s, v => j.s = Math.max(0.05, v), 0.05, { range: [0.1, 3] }); field(jb, 'J' + (S.joint + 1), () => j.p, v => j.p = v, 0.05, { range: [-8, 8] }); }
-    jb.insertAdjacentHTML('beforeend', '<div class="note">KNEE IK: move the end block and the joints bend like a knee toward BEND TO. LOCK LEN: bones keep their length, the end stops at full reach (off = the limb stretches). Drag a joint to aim the knee. LINK ON: the root slides over the parent to the spot closest to the first joint (or the end block), so the limb stays joined. Drag dots in the view to bend; SECTIONS / PINCH / SHAPE set the segments.</div>');
+    if (j) field(jb, 'J' + (S.joint + 1) + ' SIZE', () => j.s, v => j.s = Math.max(0.05, v), 0.05, { range: [0.1, 3] });
+    jb.insertAdjacentHTML('beforeend', '<div class="note">Move the end block: the limb bends. Drag the dots to shape it.</div>');
+    const jx = adv(jb); jx.append(...ja.childNodes);
+    const ur = document.createElement('div'); ur.className = 'row'; const ub = document.createElement('button'); ub.textContent = 'UNLINK'; ub.className = 'warn'; ub.onclick = unlink; ur.appendChild(ub); jx.appendChild(ur);
+    if (j) field(jx, 'J' + (S.joint + 1), () => j.p, v => j.p = v, 0.05, { range: [-8, 8] });
+    jx.insertAdjacentHTML('beforeend', '<div class="note">KNEE IK: move the end block and the joints bend like a knee toward BEND TO. LOCK LEN: bones keep their length, the end stops at full reach (off = the limb stretches). Drag a joint to aim the knee. LINK ON: the root slides over the parent to the spot closest to the first joint (or the end block), so the limb stays joined. Drag dots in the view to bend; SECTIONS / PINCH / SHAPE set the segments.</div>');
   }
   // repeat
   const rp = section('REPEAT');
@@ -1425,7 +1481,7 @@ function renderProps() {
   rp.insertAdjacentHTML('beforeend', '<div class="note">Copies for spines, fins, teeth, claws. On a chain: spread ALONG it from ALONG to TO.</div>');
   // rings
   if (p.kind === 'block') {
-    const rg = section('RINGS');
+    const rg = section('RINGS', S.mode === 'rings');
     const cr = document.createElement('div'); cr.className = 'row';
     [...p.rings].sort((a, b) => a.t - b.t).forEach((r, k, all) => {
       const i = p.rings.indexOf(r), x = document.createElement('button');
