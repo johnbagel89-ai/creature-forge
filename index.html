@@ -231,7 +231,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   </div>
   <div class="box" id="creBox"><div class="t">// CREATURE</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
-   <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
+   <div class="lbl">PROPORTIONS (parts with a BLOCK TYPE: body starters and library limbs have one)</div>
    <div id="propRows"></div>
    <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
    <div class="row"><button id="bRandom">RANDOM CREATURE</button><span class="note">a new one: random body, shape, colours (Ctrl+Z = back)</span></div>
@@ -699,6 +699,7 @@ function chainPieces(c) { // [{ geo, alt }]
 }
 function partGeos(p) {
   if (p.kind === 'point') { const g = new THREE.OctahedronGeometry(Math.max(0.04, p.w / 2)); g.translate(0, Math.max(0.04, p.w / 2), 0); return [{ geo: g.index ? g.toNonIndexed() : g, alt: false, col: '#ffd23f', marker: true }]; }
+  if (p.kind === 'chain' && p.chain.endId && !(p.chain.joints || []).length && chainCurve(p).total < 0.15) return []; // a link whose end block still sits on its root: nothing to draw yet
   const blob = p.smooth > 1, seg = p.smooth ? Math.max(p.seg, blob ? 4 : 3) : p.seg, cap = blob ? Math.min(p.w, p.d) / 2 : p.cap;
   const pcs = p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : p.kind === 'fin' ? finPieces(p) : [{ geo: loft(blockStations(p), cap, cap, seg, p.prof), alt: false }];
   if (p.scat && p.scat.n > 0 && (p.kind === 'block' || p.kind === 'chain')) { const g = scatterGeo(p, pcs); if (g) pcs.push({ geo: g, alt: false, col: p.scat.col || null, name: 'Scatter' }); }
@@ -1604,8 +1605,7 @@ function addPlan(h) {
   const shape = { bev: Math.min(par.bev, w / 2, d / 2), cap: Math.min(par.cap, w / 2, d / 2), seg: par.seg, color: par.color };
   const block = newPart({ name: 'Block', w, d, len: S.addLen, ...shape });
   const m = attachM(par, block, at).multiply(new M4().compose(base, new Q().setFromEuler(eul(rot)), new V3(1, 1, 1)));
-  let ghostM = m;
-  if (S.addGap > 0) ghostM = m.clone().multiply(new M4().makeTranslation(0, S.addGap, 0));
+  const ghostM = m; // with LINK on the block still lands on the spot: the link only shows once the block is pulled away
   return { par, at, base, rot, block, ghostM, w, d, m };
 }
 // limb presets: points in creature space from the attach spot. o = out (+1 right side, -1 left), H = drop to the ground.
@@ -1680,9 +1680,9 @@ function doAdd(h) {
     const par = a.par;
     if (S.addGap > 0) {
       const ch = newPart({ name: uniqueName(par.name + 'Link'), kind: 'chain', parent: par.id, at: a.at, pos: a.base.toArray().map(r3), rot: a.rot,
-        w: a.w, d: a.d, len: S.addGap, bev: a.block.bev, cap: a.block.cap, seg: a.block.seg, color: par.color });
+        w: a.w, d: a.d, len: 1, bev: a.block.bev, cap: a.block.cap, seg: a.block.seg, color: par.color });
       ch.chain.curve = 0.3;
-      const b = Object.assign(a.block, { name: uniqueName('Block'), parent: ch.id, pos: [0, r3(S.addGap), 0], rot: [0, 0, 0] });
+      const b = Object.assign(a.block, { name: uniqueName('Block'), parent: ch.id, pos: [0, 0, 0], rot: [0, 0, 0] });
       ch.chain.endId = b.id;
       doc.parts.push(ch, b); S.sel = b.id;
     } else {
@@ -2717,7 +2717,7 @@ for (const [role, label] of PROPS) {
   r.append(Object.assign(document.createElement('span'), { textContent: label }), sl, out);
   let cur = 1;
   sl.onpointerdown = sl.onfocus = () => { cur = (doc.props || {})[role] || 1; };
-  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role === role)) return say('No part has the ' + label + ' role (set ROLE in a part\'s ADVANCED OPTIONS)'); beginLive(); applyProp(role, v / cur); cur = v; doc.props = Object.assign({}, doc.props, { [role]: v }); out.textContent = v.toFixed(2); changed(true); };
+  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role === role)) return say('No part has the ' + label + ' role (set BLOCK TYPE in a part\'s panel)'); beginLive(); applyProp(role, v / cur); cur = v; doc.props = Object.assign({}, doc.props, { [role]: v }); out.textContent = v.toFixed(2); changed(true); };
   sl.onchange = () => { endLive(label + ' ' + parseFloat(sl.value).toFixed(2)); changed(); };
   $('propRows').appendChild(r);
   extraRefresh.push(() => { const v = (doc.props || {})[role] || 1; if (document.activeElement !== sl) sl.value = v; out.textContent = (+v).toFixed(2); r.style.opacity = doc.parts.some(p => p.role === role) ? 1 : 0.4; });
@@ -2732,7 +2732,7 @@ const AGE = [['body', -0.12], ['leg', -0.35], ['arm', -0.25], ['neck', -0.3], ['
   const word = a => a < 0.2 ? 'BABY' : a < 0.6 ? 'YOUNG' : a < 0.95 ? 'TEEN' : 'ADULT';
   let cur = 1;
   sl.onpointerdown = sl.onfocus = () => { cur = doc.age == null ? 1 : doc.age; };
-  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role)) return say('AGE needs parts with a ROLE (body starters have them)'); beginLive();
+  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role)) return say('AGE needs parts with a BLOCK TYPE (body starters have them)'); beginLive();
     for (const [role, k] of AGE) if (doc.parts.some(p => p.role === role)) applyProp(role, (1 + k * (1 - v)) / (1 + k * (1 - cur)));
     cur = v; doc.age = v; out.textContent = word(v); changed(true); };
   sl.onchange = () => { endLive('Age: ' + word(parseFloat(sl.value)).toLowerCase()); changed(); };
@@ -2863,7 +2863,7 @@ const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['pai
 const HELP = {
   select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, middle drag = move, left drag on empty space = box select (Shift = add; WIREFRAME shading selects through), Z = shading, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
-  add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
+  add: 'ADD: hover a part, click = new block grows out of that spot. LINK ON: drag the new block away and a link joins them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
   cut: 'LOOP CUT: hover a block, click = new ring (click an existing ring = edit it in RINGS). Rings shape the block (taper, bulge, droop, point).',
   rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
@@ -2874,7 +2874,10 @@ for (const k of ['local', 'world']) { const b = document.createElement('button')
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
 for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
 for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
-chipRow($('addAdv'), 'GAP', [0, 0.5, 1, 2], () => S.addGap, v => S.addGap = Math.max(0, v));
+{ const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="cap">LINK</span>';
+  const bs = [[1, 'ON'], [0, 'OFF']].map(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { S.addGap = v; refreshLeft(); }; r.appendChild(b); return [v, b]; });
+  r.insertAdjacentHTML('beforeend', '<span class="note">ON: the new block is linked, pull it away and the link shows</span>'); $('addAdv').appendChild(r);
+  leftRefresh.push(() => { for (const [v, b] of bs) b.classList.toggle('on', (S.addGap > 0) === !!v); }); }
 chipRow($('addAdv'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
 chipRow($('addAdv'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
 chipRow($('addRows'), 'SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
@@ -2896,7 +2899,7 @@ function refreshLeft() {
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
   for (const b of $('libGrid').children) b.classList.toggle('on', b.dataset.l === S.limb);
   const la = libAsset(S.limb);
-  $('addNote').textContent = la && GEN[S.limb] ? 'Hover a part, click: ' + la.name + ' grows out of the surface (fins: root runs front to back). SIZE scales it.' : la ? 'Hover a part, click: ' + la.name + ' grows out of the surface (its UP points out, mirror twin off the middle). SIZE scales it.' : S.limb.startsWith('a:') ? 'Pick a part in the library.' : S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. SIZE scales it.';
+  $('addNote').textContent = la && GEN[S.limb] ? 'Hover a part, click: ' + la.name + ' grows out of the surface (fins: root runs front to back). SIZE scales it.' : la ? 'Hover a part, click: ' + la.name + ' grows out of the surface (its UP points out, mirror twin off the middle). SIZE scales it.' : S.limb.startsWith('a:') ? 'Pick a part in the library.' : S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and LINK: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. SIZE scales it.';
   $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
   $('hint').textContent = HELP[S.mode];
   $('creatorBox').classList.toggle('hide', !S.creator); if (S.creator) renderCreator();
@@ -2914,7 +2917,14 @@ function refreshLeft() {
   for (const f of leftRefresh) f();
   for (const f of extraRefresh) f();
 }
-function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
+function modePane(m) { // the mode's own panel goes right under TOOLS (unless it floats) and flashes
+  const b = $({ add: 'addBox', cut: 'cutBox', paint: 'paintBox' }[m] || 'none'); if (!b) return;
+  const t = $('toolsBox');
+  if (b.parentElement.id !== 'floats' && t.parentElement.id !== 'floats' && !t.classList.contains('gone') && t.nextElementSibling !== b) t.after(b);
+  showPane(b); b.scrollIntoView({ block: 'nearest' });
+  b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+}
+function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } const was = S.mode; S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); if (m !== was) modePane(m); }
 function renderVbar() {
   $('vbar').innerHTML = '';
   for (const v of ['persp', 'front', 'side', 'back', 'top']) { const b = document.createElement('button'); b.textContent = v === 'persp' ? '3D' : v.toUpperCase(); b.classList.toggle('on', v === curView); b.onclick = () => setView(v); $('vbar').appendChild(b); }
@@ -3233,6 +3243,10 @@ function renderProps() {
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
   nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
   const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
+  if (p.kind !== 'point') { // sub-parts that had no type (or the old one) follow; eyes on a head keep EYE
+    toggles(b, p.kind === 'block' ? 'BLOCK TYPE' : 'TYPE', [[null, 'BASIC'], ['body', 'BODY'], ['head', 'HEAD'], ['neck', 'NECK'], ['leg', 'LEG'], ['arm', 'ARM'], ['tail', 'TAIL'], ['eye', 'EYE']], () => p.role || null,
+      v => { for (const r of [p, ...multiParts()]) { const old = r.role || null; for (const q of subtree(r)) if (q === r || (q.role || null) === old) q.role = v; } });
+    b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">PROPORTIONS, AGE, blinking and the starters treat it (and its sub-parts) as this</span>'); }
   if (multiParts().length) b.insertAdjacentHTML('beforeend', '<div class="note"><b>+ ' + multiParts().length + ' MORE SELECTED</b> (Shift + click adds / removes): every change in this panel, gizmo MOVE / ROTATE and DELETE act on all of them.</div>');
   // colour
   const cr = document.createElement('div'); cr.className = 'row'; cr.innerHTML = '<span class="cap">COLOR</span>';
@@ -3261,7 +3275,6 @@ function renderProps() {
   if (p.hinge || p.open) field(b, 'OPEN °', () => p.open, v => p.open = Math.max(-45, Math.min(150, v)), 1, { range: [0, 90] });
   const ba = adv(b);
   toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
-  toggles(ba, 'ROLE', [[null, 'NONE'], ['body', 'BODY'], ['head', 'HEAD'], ['neck', 'NECK'], ['leg', 'LEG'], ['arm', 'ARM'], ['tail', 'TAIL'], ['eye', 'EYE']], () => p.role || null, v => p.role = v);
   if (!p.hinge && !p.open) field(ba, 'HINGE °', () => p.open, v => p.open = v, 1, { range: [-90, 90] });
   field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
   field(ba, 'ROT', () => p.rot, v => p.rot = v, 5);
