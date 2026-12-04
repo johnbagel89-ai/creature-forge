@@ -106,8 +106,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 .tile img{width:100%;max-width:84px;aspect-ratio:1;display:block;background:var(--ink)}
 .tile.on img{background:var(--ink)}
 #libFolders button,#crFolders button{min-height:24px;padding:0 6px;font-size:11px}
-#app.creating #fileBox,#app.creating #creBox,#app.creating #patBox{display:none}
+#app.creating #fileBox,#app.creating #creBox,#app.creating #patBox,#app.creating #varRow,#app.creating #varActs{display:none}
 #creatorBox{border-color:var(--light)}
+#stats b{color:var(--red);font-weight:700}
+#palRow input[type=color]{width:30px;height:26px;padding:1px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -165,6 +167,14 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
    </div></details>
+  </div>
+  <div class="box" id="colBox"><div class="t">// COLORS + VARIANTS</div>
+   <div class="lbl">PALETTE: change one = every part with that colour</div>
+   <div id="palRow" class="row"></div>
+   <div class="lbl">VARIANTS</div>
+   <div id="varRow" class="row"></div>
+   <div id="varActs" class="row"></div>
+   <div class="note">A variant remembers every colour (parts, wings, patterns). Click one to put it on. EXPORT ZIP adds a _colors.json for each variant.</div>
   </div>
   <div class="box" id="patBox"><div class="t">// PATTERNS</div>
    <div class="row"><button id="bPatEd" class="pri">PATTERN EDITOR</button></div>
@@ -801,7 +811,8 @@ function mat(hex, glow, op) { // op: see-through amount for insect wing panes
   return mats.get(k);
 }
 const MIR = new M4().makeScale(-1, 1, 1);
-let meshList = [];
+let meshList = [], heavy = new Map();
+const TRI_LIMIT = 20000;
 function rebuild() {
   doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
   if (S.wedit && (S.sel !== S.wedit || !byId(S.wedit))) { S.wedit = null; S.wel = null; } // left EDIT AS SHAPES by picking something else
@@ -854,6 +865,9 @@ function rebuild() {
     }
   });
   $('stats').textContent = `${doc.parts.length} PARTS // ${meshList.length} MESHES // ${Math.round(tris)} TRIS`;
+  heavy = new Map(); // shortcut: 20,000 tris per MeshPart import = Roblox docs as of October 2026 (fwjelaa vault "Triangle Budget"); recheck before relying on it
+  for (const m of meshList) { const t = m.geometry.attributes.position.count / 3, nm = (byId(m.userData.pid) || {}).name; if (t > TRI_LIMIT && nm) heavy.set(nm, Math.max(heavy.get(nm) || 0, t)); }
+  if (heavy.size) $('stats').insertAdjacentHTML('beforeend', '<br><b>OVER 20K TRIS IN ONE MESH (Roblox import limit): ' + [...heavy].map(([n, t]) => esc(n) + ' ' + Math.round(t / 1000) + 'K').join(', ') + '</b><br><b>lower SEGMENTS / sections / pattern detail</b>');
   drawMarks();
 }
 
@@ -1405,18 +1419,27 @@ renderer.domElement.addEventListener('wheel', e => { // scroll over a dot: thick
 renderer.domElement.addEventListener('pointercancel', e => endDirect(e, false), true);
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
-renderer.domElement.addEventListener('pointermove', e => {
+function hoverAdd(e) { // ADD / LOOP CUT preview under the mouse (also while a library tile is dragged over the view)
   if (dragging) return;
-  if (S.mode !== 'add' && S.mode !== 'cut') return;
+  const add = S.mode === 'add' || e.type === 'dragover';
+  if (!add && S.mode !== 'cut') return;
   const h = pick(e);
   hoverMark = null;
-  const as = h && S.mode === 'add' && libAsset(S.limb);
+  const as = h && add && libAsset(S.limb);
   if (as) { const a = addPlan(h), M = a.m.clone().multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.m).x) > 0.05 }; }
-  else if (h && S.mode === 'add' && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
-  else if (h && S.mode === 'add' && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
-  else if (h && S.mode === 'add') { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
-  if (h && S.mode === 'cut') { const c = cutPlan(h); if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
+  else if (h && add && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
+  else if (h && add && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
+  else if (h && add) { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
+  if (h && !add && S.mode === 'cut') { const c = cutPlan(h); if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
   drawMarks();
+}
+renderer.domElement.addEventListener('pointermove', hoverAdd);
+renderer.domElement.addEventListener('dragover', e => { if (!libDrag) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; hoverAdd(e); });
+renderer.domElement.addEventListener('dragleave', () => { if (libDrag) { hoverMark = null; drawMarks(); } });
+renderer.domElement.addEventListener('drop', e => {
+  if (!libDrag) return; e.preventDefault();
+  const h = pick(e); hoverMark = null; drawMarks();
+  if (h) doAdd(h); else say('Drop it on a part');
 });
 renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || dragging || tc.axis) return; // was an orbit drag / gizmo
@@ -1579,12 +1602,21 @@ async function saveFile(filename, data) {
 }
 function safeName() { return (doc.name || 'Creature').replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }
 function doExport() {
+  if (walk) stopWalk();
   const { out, colors } = exportScene();
   if (!THREE.GLTFExporter) return say('Exporter did not load');
+  const nm = safeName(), note = 'MeshPart colours (sRGB hex). Made in UltiBuild Creature Forge. 1 unit = 1 stud, front = -Z.', keep = snap(), extra = [];
+  for (const v of doc.variants || []) { // one colours file per variant: same mesh names, its colours
+    applyVariant(v);
+    extra.push({ name: nm + '_' + (v.name.replace(/[^A-Za-z0-9_-]+/g, '') || 'Variant') + '_colors.json', data: JSON.stringify({ creature: nm, variant: v.name, note, parts: exportScene().colors }, null, 1) });
+    doc = JSON.parse(keep);
+  }
+  if (extra.length) rebuild();
+  const over = heavy.size;
   new THREE.GLTFExporter().parse(out, glb => {
-    const nm = safeName();
-    const cj = JSON.stringify({ creature: nm, note: 'MeshPart colours (sRGB hex). Made in UltiBuild Creature Forge. 1 unit = 1 stud, front = -Z.', parts: colors }, null, 1);
-    saveFile(nm + '.zip', zip([{ name: nm + '.glb', data: glb }, { name: nm + '_colors.json', data: cj }, { name: nm + '.forge.json', data: snap() }]));
+    const cj = JSON.stringify({ creature: nm, note, parts: colors }, null, 1);
+    saveFile(nm + '.zip', zip([{ name: nm + '.glb', data: glb }, { name: nm + '_colors.json', data: cj }, ...extra, { name: nm + '.forge.json', data: keep }]));
+    if (over) say('Exported, but ' + over + ' part(s) have a mesh over 20K tris: Roblox will refuse them (see top right)');
   }, err => say('Export failed: ' + err), { binary: true });
 }
 
@@ -1830,6 +1862,9 @@ function renderLib() {
     const name = bi ? builtinLabel(k) : libAsset(k).name.toUpperCase();
     t.title = name; t.innerHTML = `<img alt="" src="${thumbOf(k)}"><span>${esc(name)}</span>`;
     t.onclick = () => { S.limb = k; renderLib(); refreshLeft(); };
+    t.draggable = true; // drag a tile onto the creature = add it there
+    t.ondragstart = e => { libDrag = true; S.limb = k; e.dataTransfer.setData('text/plain', k); e.dataTransfer.effectAllowed = 'copy'; refreshLeft(); };
+    t.ondragend = () => { libDrag = false; hoverMark = null; drawMarks(); renderLib(); };
     g.appendChild(t);
   }
   if (!keys.length) g.innerHTML = '<div class="note" style="grid-column:1/-1">Empty folder. + NEW PART builds one, or EDIT ALONE on any part (PARTS panel) and save it here.</div>';
@@ -1848,7 +1883,7 @@ function renderLib() {
 // S.creator = { main, undo, redo, sel, name, folder, assetId, rep: { W, parent, at, ids } (EDIT ALONE: where it goes back), savedAt }
 function openCreator(o) {
   if (S.creator) return say('Already in the part creator');
-  S.creator = { main: doc, undo, redo, sel: S.sel, name: o.name, folder: o.folder, assetId: o.assetId || null, rep: o.rep || null, savedAt: 0 };
+  S.creator = { main: doc, undo, redo, sel: S.sel, name: o.name, folder: o.folder, assetId: o.assetId || null, rep: o.rep || null, savedAt: 0, cam: camState() };
   doc = { name: o.name, sym: false, autoLink: doc.autoLink, parts: o.parts, patterns: [], layers: [] };
   undo = []; redo = []; S.wedit = null; S.wel = null;
   const top = o.parts.find(p => !p.parent); S.sel = top ? top.id : null; S.ring = -1; S.joint = -1;
@@ -1871,7 +1906,7 @@ function closeCreator(apply) {
       S.sel = top ? top.id : null;
     }, 'Applied ' + C.name + ' to the creature');
   } else { changed(); say('Back to the creature'); }
-  setMode('select'); renderLib(); frameAll();
+  setMode('select'); renderLib(); setCam(C.cam);
 }
 function editAlone(p) { // the part + its children into the creator, root at the origin; APPLY puts it back where it was
   const parts = JSON.parse(JSON.stringify(subtree(p)));
@@ -1901,6 +1936,136 @@ $('crName').onchange = () => { S.creator.name = $('crName').value.replace(/[^A-Z
 $('crSave').onclick = saveAsset;
 $('crApply').onclick = () => closeCreator(true);
 $('crBack').onclick = () => closeCreator(false);
+
+// library file: EXPORT / IMPORT (ADD > ADVANCED OPTIONS)
+let libDrag = false;
+function exportLib() { saveFile('CreatureForge_library.json', JSON.stringify({ forgeLibrary: 1, folders: lib.folders, assets: lib.assets }, null, 1)); }
+function importLib(t) {
+  let d; try { d = JSON.parse(t); } catch (e) { return say('Not a library file: ' + e.message); }
+  if (!d || !Array.isArray(d.assets)) return say('Not a Creature Forge library file');
+  const fold = f => String(f || 'IMPORTED').toUpperCase().replace(/[^A-Z0-9 _-]+/g, '').trim().slice(0, 16) || 'IMPORTED';
+  const builtin = new Set(LIB_BUILTIN.map(f => f[0]));
+  let n = 0;
+  for (const f of d.folders || []) { const k = fold(f); if (!builtin.has(k) && !lib.folders.includes(k)) lib.folders.push(k); }
+  for (const a of d.assets) {
+    try {
+      const parts = norm({ parts: JSON.parse(JSON.stringify(a.parts)) }).parts; if (!parts.length) continue;
+      let folder = fold(a.folder); if (builtin.has(folder)) folder = 'IMPORTED';
+      if (!lib.folders.includes(folder)) lib.folders.push(folder);
+      const as = { id: typeof a.id === 'string' && /^[a-z0-9]{1,16}$/.test(a.id) ? a.id : uid(), name: String(a.name || 'Part').slice(0, 24), folder, parts };
+      const i = lib.assets.findIndex(x => x.id === as.id);
+      if (i >= 0) lib.assets[i] = as; else lib.assets.push(as);
+      forgetAsset(as.id); n++;
+    } catch (e) { console.error(e); }
+  }
+  saveLib(); renderLib(); say(`Library: ${n} part(s) imported (same part = replaced)`);
+}
+{
+  const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="cap">LIBRARY</span>';
+  const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.className = 'hide';
+  fi.onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importLib); e.target.value = ''; };
+  const ex = document.createElement('button'); ex.textContent = 'EXPORT'; ex.onclick = exportLib;
+  const im = document.createElement('button'); im.textContent = 'IMPORT'; im.onclick = () => fi.click();
+  r.append(ex, im, fi);
+  $('addAdv').after(Object.assign(document.createElement('div'), { className: 'note', textContent: 'LIBRARY EXPORT saves every saved part + folder to a file (keep it safe: the library lives in this browser). IMPORT adds a file\'s parts.' }));
+  $('addAdv').appendChild(r);
+}
+
+// camera: remember and put back (the part creator)
+function camState() { return { view: curView, p: persp.position.toArray(), t: orbit.target.toArray(), half: ortho.userData.half, zoom: ortho.zoom }; }
+function setCam(c) {
+  if (!c) return frameAll();
+  persp.position.fromArray(c.p); orbit.target.fromArray(c.t); ortho.userData.half = c.half; ortho.zoom = c.zoom || 1; ortho.updateProjectionMatrix();
+  setView(c.view);
+}
+
+// palette + colour variants: every colour slot in the creature
+function colorSlots() {
+  const out = [], add = (key, o, f) => { if (o && typeof o[f] === 'string' && o[f]) out.push({ key, o, f }); };
+  for (const p of doc.parts) { add(p.id, p, 'color'); add(p.id + '.alt', p.chain, 'alt'); if (p.wing) { add(p.id + '.c2', p.wing, 'c2'); (p.wing.layers || []).forEach((L, i) => add(p.id + '.L' + i, L, 'color')); } }
+  for (const L of doc.layers || []) add('layer.' + L.id, L, 'color');
+  return out;
+}
+function applyVariant(v) { for (const sl of colorSlots()) if (v.cols[sl.key]) sl.o[sl.f] = v.cols[sl.key]; }
+function renderColors() {
+  const pr = $('palRow');
+  if (!pr.contains(document.activeElement)) {
+    pr.innerHTML = '';
+    for (const c0 of [...new Set(colorSlots().map(x => x.o[x.f].toLowerCase()))].slice(0, 32)) {
+      let cur = c0; const ci = document.createElement('input'); ci.type = 'color'; ci.value = c0; ci.title = c0;
+      ci.oninput = () => { beginLive(); for (const sl of colorSlots()) if (sl.o[sl.f].toLowerCase() === cur) sl.o[sl.f] = ci.value; cur = ci.value.toLowerCase(); changed(true); };
+      ci.onchange = () => { endLive('Recoloured every ' + c0 + ' part'); changed(); };
+      pr.appendChild(ci);
+    }
+  }
+  const vs = doc.variants || [], vr = $('varRow'); vr.innerHTML = '';
+  if (!(S.variant < vs.length)) S.variant = -1;
+  vs.forEach((v, i) => { const b = document.createElement('button'); b.textContent = v.name.toUpperCase(); b.classList.toggle('on', i === S.variant);
+    b.onclick = () => { S.variant = i; edit(() => applyVariant(v), 'Variant ' + v.name); }; vr.appendChild(b); });
+  if (!vs.length) vr.innerHTML = '<span class="note">none yet: colour the creature, then + SAVE VARIANT</span>';
+  const va = $('varActs'); va.innerHTML = '';
+  const act = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; va.appendChild(b); };
+  act('+ SAVE VARIANT', () => {
+    const n = (prompt('Variant name (e.g. Ice, Lava, Night)') || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 20); if (!n) return;
+    edit(() => { doc.variants = doc.variants || []; const cols = {}; for (const sl of colorSlots()) cols[sl.key] = sl.o[sl.f]; doc.variants.push({ name: n, cols }); S.variant = doc.variants.length - 1; }, 'Variant ' + n + ' saved');
+  }, 'pri');
+  const v = vs[S.variant];
+  if (v) {
+    act('UPDATE', () => edit(() => { for (const sl of colorSlots()) v.cols[sl.key] = sl.o[sl.f]; }, 'Variant ' + v.name + ' = the colours now'));
+    act('DELETE', () => edit(() => { doc.variants.splice(S.variant, 1); S.variant = -1; }, 'Variant ' + v.name + ' deleted'), 'warn');
+  }
+}
+
+// WALK: preview only. Legs (KNEE IK + LOCK LEN) step in a trot; the mirror twin steps half a cycle later. Nothing is saved.
+let walk = null;
+const walkLegs = () => doc.parts.filter(c => c.kind === 'chain' && c.chain.ik && c.chain.lock && c.chain.endId && byId(c.chain.endId));
+const wy = p => new V3().setFromMatrixPosition(worldM(p)).y;
+function swingLegs() { // plain legs (no IK): the top part of a branch that hangs from high up down to the ground; it swings from its hip
+  const ik = new Set(walkLegs().flatMap(c => subtree(c).map(q => q.id)));
+  const ok = new Set(doc.parts.filter(p => p.parent && !ik.has(p.id) && wy(p) > 0.8 && Math.min(...subtree(p).map(wy)) < 0.6).map(p => p.id));
+  return doc.parts.filter(p => { if (!ok.has(p.id)) return false; for (let q = byId(p.parent); q; q = q.parent && byId(q.parent)) if (ok.has(q.id)) return false; return true; });
+}
+function toggleWalk() {
+  if (walk) return stopWalk();
+  if (!walkLegs().length && !swingLegs().length) return say('WALK needs legs: parts that hang down to the ground (ADD > LEGS makes them)');
+  walk = { doc, text: snap(), t0: performance.now(), last: 0 };
+  tc.detach(); hoverMark = null; renderVbar(); say('WALK preview: nothing changes. WALK again or any edit stops it.');
+}
+function stopWalk() { if (!walk) return; walk = null; /* doc is already the real one between frames */ renderVbar(); rebuild(); syncProxy(); }
+function walkFrame(now) {
+  if (now - walk.last < 33) return; walk.last = now;
+  const ph0 = (now - walk.t0) / 1000 * Math.PI * 2 * 0.8;
+  for (const m of partsGroup.children) m.geometry.dispose();
+  partsGroup.clear(); meshList = [];
+  try {
+    for (const side of [0, 1]) {
+      doc = JSON.parse(walk.text); chainCache.clear(); worldCache.clear();
+      const legs = walkLegs(), at = legs.map(c => new V3().setFromMatrixPosition(worldM(c)));
+      const zs = [...at, ...swingLegs().map(p => new V3().setFromMatrixPosition(worldM(p)))].map(v => v.z), zMid = (Math.min(...zs) + Math.max(...zs)) / 2;
+      const plan = legs.map((c, i) => {
+        const e = byId(c.chain.endId), W = worldM(e).clone(), L = (c.chain.bones || measureBones(c)).reduce((a, b) => a + b, 0);
+        const ph = ph0 + (side ? Math.PI : 0) + (at[i].x < -0.05 ? Math.PI : 0) + (at[i].z < zMid - 0.3 ? Math.PI : 0);
+        const foot = new V3().setFromMatrixPosition(W).y < L * 0.6; // near the ground = a leg (lifts); else an arm (swings)
+        return { e, W: W.premultiply(new M4().makeTranslation(0, foot ? Math.max(0, Math.cos(ph)) * L * 0.18 : 0, -Math.sin(ph) * L * 0.28)) };
+      });
+      const sw = swingLegs().map(p => { const W = worldM(p).clone(), o = new V3().setFromMatrixPosition(W), ph = ph0 + (side ? Math.PI : 0) + (o.x < -0.05 ? Math.PI : 0) + (o.z < zMid - 0.3 ? Math.PI : 0);
+        return { e: p, W: new M4().makeTranslation(o.x, o.y, o.z).multiply(new M4().makeRotationX(Math.sin(ph) * 0.4)).multiply(new M4().makeTranslation(-o.x, -o.y, -o.z)).multiply(W) }; });
+      for (const q of [...plan, ...sw]) setWorldOf(q.e, q.W);
+      relinkAll(); solveAllIK();
+      for (const p of doc.parts) {
+        const mir = mirrored(p); if (side && !mir) continue;
+        let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
+        for (const im of instances(p)) for (const pc of pcs) if (pc.geo) {
+          const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op));
+          mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
+          mesh.castShadow = !S.xray; mesh.receiveShadow = true; mesh.userData = { pid: p.id, inst: 0, piece: 0, mir: !!side };
+          partsGroup.add(mesh); meshList.push(mesh);
+        }
+      }
+    }
+  } catch (e) { console.error(e); doc = walk.doc; walk = null; renderVbar(); }
+  finally { if (walk) doc = walk.doc; chainCache.clear(); worldCache.clear(); }
+}
 
 // ---------------------------------------------------------------- UI: left panel
 function chipRow(host, caption, values, get, set, fmt, range) {
@@ -1959,6 +2124,7 @@ function refreshLeft() {
   $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
   $('hint').textContent = HELP[S.mode];
   $('creatorBox').classList.toggle('hide', !S.creator); if (S.creator) renderCreator();
+  renderColors();
   $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
   if (document.activeElement !== $('cName')) $('cName').value = doc.name;
   grid.visible = S.grid && !S.sil; ground.visible = !S.sil; dummy.visible = S.dummy;
@@ -1981,6 +2147,7 @@ function renderVbar() {
   const th = document.createElement('button'); th.textContent = 'THEME'; th.onclick = toggleTheme; $('vbar').appendChild(th);
   const sl = document.createElement('button'); sl.textContent = 'SILHOUETTE'; sl.className = S.sil ? 'on' : 'pri'; sl.title = 'Show only the outline: judge the shape';
   sl.onclick = () => { S.sil = !S.sil; changed(); renderVbar(); say(S.sil ? 'Silhouette: only the outline counts' : 'Colours back'); }; $('vbar').appendChild(sl);
+  const wk = document.createElement('button'); wk.textContent = 'WALK'; wk.className = walk ? 'on' : ''; wk.title = 'Preview: the IK legs walk in place'; wk.onclick = toggleWalk; $('vbar').appendChild(wk);
   const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
   for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
 }
@@ -2325,7 +2492,7 @@ function shapeProps(p) {
 function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
 
 // ---------------------------------------------------------------- wiring
-function changed(fromInput) { rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
+function changed(fromInput) { if (walk) stopWalk(); rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
 function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); }
 $('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
 $('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
@@ -2646,7 +2813,7 @@ function fly() {
   v.normalize().multiplyScalar((has('shift') ? 3 : 1) * (cam === persp ? 6 : 6 / ortho.zoom) * dt); // studs per second
   cam.position.add(v); (cam === persp ? orbit : orbitO).target.add(v);
 }
-(function loop() { requestAnimationFrame(loop); fly(); if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
+(function loop() { requestAnimationFrame(loop); fly(); if (walk) walkFrame(performance.now()); if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList };
 }
 </script>
