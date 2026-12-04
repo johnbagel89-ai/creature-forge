@@ -109,6 +109,11 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #app.creating #fileBox,#app.creating #creBox,#app.creating #patBox,#app.creating #varRow,#app.creating #varActs{display:none}
 #creatorBox{border-color:var(--light)}
 #stats b{color:var(--red);font-weight:700}
+#mutBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
+#mutBox>.box{width:min(760px,94vw);box-sizing:border-box;max-height:92vh;overflow:auto}
+#mutGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+#mutGrid button{padding:0;min-height:0}#mutGrid img{width:100%;aspect-ratio:1;display:block;background:var(--ink)}
+.propRow{display:grid;grid-template-columns:52px 1fr 40px;gap:6px;align-items:center;font-size:11px;color:var(--tdim)}
 #palRow input[type=color]{width:30px;height:26px;padding:1px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -127,10 +132,12 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   </div>
   <div class="box" id="fileBox"><div class="t">// FILE</div>
    <div class="row"><span class="cap">START</span><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
+   <div class="row"><span class="cap">BODY</span><span id="bodyRow" class="row"></span></div>
    <div class="row"><span class="cap">FILE</span><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport" class="pri">EXPORT ZIP</button></div>
    <input type="file" id="fOpen" accept=".json,application/json" class="hide">
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
-    <div class="row"><button id="bCopy">COPY JSON</button></div>
+    <div class="row"><button id="bCopy">COPY JSON</button><button id="bBones" title="Export a skeleton too">BONES IN GLB</button></div>
+    <div class="note">BONES IN GLB: a Root bone at the origin, one bone per part (+ one per chain joint), every mesh skinned to them (max 2 bones per vertex). Unverified in Roblox: test-import before you rely on it.</div>
     <div class="note">SAVE = project file (OPEN loads it). EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
    </div></details>
   </div>
@@ -163,6 +170,9 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   </div>
   <div class="box" id="creBox"><div class="t">// CREATURE</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
+   <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
+   <div id="propRows"></div>
+   <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
@@ -206,6 +216,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 </div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
  <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
+<div id="mutBox" class="hide"><div class="box"><div class="t">// MUTATE</div>
+ <div class="row"><span class="cap">AMOUNT</span><span id="mutAmt" class="row"></span></div>
+ <div class="row"><span class="cap">CHANGE</span><span id="mutWhat" class="row"></span><button id="mutAgain" class="pri">AGAIN</button><button id="mutClose">CLOSE</button></div>
+ <div id="mutGrid"></div><div class="note">Click one to use it (Ctrl+Z goes back). AGAIN = 6 new ones.</div></div></div>
 <div id="patEd" class="hide"><div class="box" id="peBox"><div class="t">// PATTERN EDITOR <button id="peClose" class="pri">DONE</button></div>
  <div id="peBody">
   <div class="pecol" id="peLeft"></div>
@@ -218,6 +232,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -233,11 +248,12 @@ const r3 = x => Math.round(x * 1000) / 1000;
 function ring(t, sx = 1, sz = 1, ox = 0, oz = 0) { return { t, sx, sz, ox, oz }; }
 function newPart(o = {}) {
   const p = {
-    id: uid(), name: 'Block', parent: null, kind: 'block', color: '#c27a45', glow: false, sym: null,
+    id: uid(), name: 'Block', parent: null, kind: 'block', color: '#c27a45', glow: false, sym: null, role: null, smooth: 0, prof: { n: 0, star: 0 }, open: 0, hinge: false,
+    scat: { n: 0, shape: 'spike', size: 0.25, len: 1, jit: 0.4, seed: 1, face: 'all', col: '' },
     pos: [0, 0, 0], rot: [0, 0, 0], at: 0, w: 1, len: 1, d: 1, bev: 0.12, cap: 0.12, seg: 1,
     bend: 0, bendDir: 0, sub: 0, rings: [ring(0), ring(1)],
-    rep: { n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1 },
-    chain: { n: 0, mode: 'segments', gap: 0.06, end: 1, bulge: 0, curve: 0.5, match: true, endId: null, alt: '', joints: [], link: true, pinch: 0, ik: false, lock: false, bones: null, pole: null },
+    rep: { n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1, around: '' },
+    chain: { n: 0, mode: 'segments', gap: 0.06, end: 1, bulge: 0, curve: 0.5, match: true, endId: null, alt: '', joints: [], link: true, pinch: 0, ik: false, lock: false, bones: null, pole: null, curl: 0, spiral: 0, curlDir: 0 },
   };
   return Object.assign(p, o);
 }
@@ -267,7 +283,8 @@ const eul = r => new THREE.Euler(r[0] * D2R, r[1] * D2R, r[2] * D2R, 'XYZ');
 function localM(p, extraPos, extraRot, sc) {
   const pos = new V3(...p.pos); if (extraPos) pos.add(extraPos);
   const r = extraRot ? [p.rot[0] + extraRot[0], p.rot[1] + extraRot[1], p.rot[2] + extraRot[2]] : p.rot;
-  return new M4().compose(pos, new Q().setFromEuler(eul(r)), new V3(sc || 1, sc || 1, sc || 1));
+  const m = new M4().compose(pos, new Q().setFromEuler(eul(r)), new V3(sc || 1, sc || 1, sc || 1));
+  return p.open ? m.multiply(new M4().makeRotationX(-p.open * D2R)) : m; // OPEN: a jaw swings down about its hinge
 }
 function basisToRot(X, Y, Z) { const e = new THREE.Euler().setFromRotationMatrix(new M4().makeBasis(X, Y, Z), 'XYZ'); return [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)]; }
 function rotFromDir(dir, hint) { // rotation whose +Y = dir, +X as close to hint as possible
@@ -288,12 +305,23 @@ function bendFrame(p, s) {
   const q = new Q().setFromAxisAngle(new V3(Math.sin(phi), 0, -Math.cos(phi)), a);
   return { c, X: new V3(1, 0, 0).applyQuaternion(q), T: new V3(0, 1, 0).applyQuaternion(q), Z: new V3(0, 0, 1).applyQuaternion(q) };
 }
+function lerpK(a, b, f) { // ring corner offsets [[dx, dz] x 4]
+  if (!a && !b) return null; const Z = [[0, 0], [0, 0], [0, 0], [0, 0]]; a = a || Z; b = b || Z;
+  return a.map((c, i) => [c[0] + (b[i][0] - c[0]) * f, c[1] + (b[i][1] - c[1]) * f]);
+}
 function ringAt(p, t) { // ring values at t (linear between neighbours)
   const rs = [...p.rings].sort((a, b) => a.t - b.t);
   if (t <= rs[0].t) return { ...rs[0], t };
   for (let i = 0; i < rs.length - 1; i++) {
     const a = rs[i], b = rs[i + 1];
-    if (t <= b.t) { const f = (t - a.t) / Math.max(1e-6, b.t - a.t); return { t, sx: a.sx + (b.sx - a.sx) * f, sz: a.sz + (b.sz - a.sz) * f, ox: a.ox + (b.ox - a.ox) * f, oz: a.oz + (b.oz - a.oz) * f }; }
+    if (t <= b.t) {
+      const f = (t - a.t) / Math.max(1e-6, b.t - a.t);
+      if (p.smooth) { // SOFT / BLOB: Catmull-Rom through the rings, no kinks
+        const a0 = rs[Math.max(0, i - 1)], b1 = rs[Math.min(rs.length - 1, i + 2)], cr = k => { const p0 = a0[k], p1 = a[k], p2 = b[k], p3 = b1[k], f2 = f * f, f3 = f2 * f; return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3); };
+        return { t, sx: Math.max(0, cr('sx')), sz: Math.max(0, cr('sz')), ox: cr('ox'), oz: cr('oz'), k: lerpK(a.k, b.k, f) };
+      }
+      return { t, sx: a.sx + (b.sx - a.sx) * f, sz: a.sz + (b.sz - a.sz) * f, ox: a.ox + (b.ox - a.ox) * f, oz: a.oz + (b.oz - a.oz) * f, k: lerpK(a.k, b.k, f) };
+    }
   }
   return { ...rs[rs.length - 1], t };
 }
@@ -320,6 +348,16 @@ function chainCurve(c) {
     const t = k / K, t2 = t * t, t3 = t2 * t;
     pts.push(P[s].clone().multiplyScalar(2 * t3 - 3 * t2 + 1).addScaledVector(M[s], t3 - 2 * t2 + t).addScaledVector(P[s + 1], -2 * t3 + 3 * t2).addScaledVector(M[s + 1], t3 - t2));
   }
+  let endDelta = new M4();
+  if (c.chain.curl) { // CURL: each step turns a little more toward CURL DIR; SPIRAL tightens it at the tip (tentacles, horns, shells)
+    const n0 = pts.length - 1, L0 = []; let tot = 0; for (let i = 1; i <= n0; i++) { tot += pts[i].distanceTo(pts[i - 1]); L0.push(tot); }
+    const ph = (c.chain.curlDir || 0) * D2R, ax = new V3(Math.sin(ph), 0, -Math.cos(ph)), ex = 1 + 2.5 * (c.chain.spiral || 0), C = c.chain.curl * D2R;
+    const T0 = pts[n0].clone().sub(pts[n0 - 1]).normalize(), E0 = pts[n0].clone(), np = [pts[0].clone()];
+    for (let i = 1; i <= n0; i++) np.push(np[i - 1].clone().add(pts[i].clone().sub(pts[i - 1]).applyAxisAngle(ax, C * (L0[i - 1] / Math.max(tot, 1e-6)) ** ex)));
+    const T1 = np[n0].clone().sub(np[n0 - 1]).normalize();
+    endDelta = new M4().makeTranslation(np[n0].x, np[n0].y, np[n0].z).multiply(new M4().makeRotationFromQuaternion(new Q().setFromUnitVectors(T0, T1))).multiply(new M4().makeTranslation(-E0.x, -E0.y, -E0.z));
+    pts.length = 0; pts.push(...np);
+  }
   const N = pts.length - 1, cum = [0];
   for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
   const tans = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)]; const v = b.clone().sub(a); return v.length() > 1e-6 ? v.normalize() : new V3(0, 1, 0); });
@@ -340,7 +378,7 @@ function chainCurve(c) {
     for (let i = 0; i < ns; i++) if (t <= jt[i + 1] || i === ns - 1) { const f = Math.min(1, Math.max(0, (t - jt[i]) / Math.max(1e-6, jt[i + 1] - jt[i]))); return js[i] + (js[i + 1] - js[i]) * f; }
     return 1;
   }
-  const out = { frame, total, end, jt, scale };
+  const out = { frame, total, end, jt, scale, endDelta };
   chainCache.set(c.id, out);
   return out;
 }
@@ -358,6 +396,7 @@ const worldCache = new Map();
 function attachM(parent, child, at) {
   const pw = worldM(parent);
   if (parent.kind === 'chain' && parent.chain.endId !== child.id) return pw.clone().multiply(chainFrameM(parent, at === undefined ? child.at : at));
+  if (parent.kind === 'chain' && parent.chain.curl) return pw.clone().multiply(chainCurve(parent).endDelta); // the end block rides the curled tip
   return pw.clone();
 }
 function worldM(p) {
@@ -373,7 +412,8 @@ function instances(p) { // repeat copies: list of world matrices
   const par = p.parent && byId(p.parent), out = [];
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1), sc = 1 + (p.rep.sc - 1) * f;
-    if (p.rep.along && par && par.kind === 'chain') out.push(attachM(par, p, p.at + (p.rep.to - p.at) * f).multiply(localM(p, null, null, sc)));
+    if (p.rep.around) out.push((par ? attachM(par, p) : new M4()).multiply(new M4().makeRotationAxis(new V3(...{ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[p.rep.around]), i / n * Math.PI * 2)).multiply(localM(p, null, null, 1 + (p.rep.sc - 1) * i / n)));
+    else if (p.rep.along && par && par.kind === 'chain') out.push(attachM(par, p, p.at + (p.rep.to - p.at) * f).multiply(localM(p, null, null, sc)));
     else {
       const st = new V3(...p.rep.step).multiplyScalar(i), rs = p.rep.rstep.map(x => x * i);
       out.push((par ? attachM(par, p) : new M4()).multiply(localM(p, st, rs, sc)));
@@ -398,11 +438,16 @@ function pinMiddle(p) { // before a drag: parts on the middle line stay single w
 }
 
 // ---------------------------------------------------------------- maths: meshes
-function profile(hx, hz, r, seg) { // rounded / chamfered rectangle, from +X toward +Z
+function profile(hx, hz, r, seg, k, pf) { // rounded / chamfered rectangle, from +X toward +Z; k = corner offsets; pf = { n, star } other cross-sections
   const n = Math.max(1, seg | 0), out = [];
+  if (pf && pf.n >= 3) { // n-sided (3 = triangle, 16+ = round) or a star
+    const m = pf.star > 0 ? pf.n * 2 : pf.n;
+    for (let i = 0; i < m; i++) { const a = Math.PI / 2 + i / m * Math.PI * 2, rr = pf.star > 0 && i % 2 ? 1 - pf.star : 1; out.push([Math.cos(a) * hx * rr, Math.sin(a) * hz * rr]); }
+    return out;
+  }
   r = Math.max(0, Math.min(r, hx, hz));
-  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) {
-    const cx = sx * (hx - r), cz = sz * (hz - r);
+  for (const [sx, sz, a0, ci] of [[1, 1, 0, 0], [-1, 1, 90, 1], [-1, -1, 180, 2], [1, -1, 270, 3]]) {
+    const cx = sx * (hx - r) + (k ? k[ci][0] : 0), cz = sz * (hz - r) + (k ? k[ci][1] : 0);
     for (let k = 0; k <= n; k++) { const a = (a0 + 90 * k / n) * D2R; out.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); }
   }
   return out;
@@ -417,13 +462,13 @@ function capRings(s, b, seg, dir, room) { // bevel the end of a loft: rings from
   }
   return out;
 }
-function loft(st, cap0, cap1, seg) { // stations { c, X, Z, T, hx, hz, r } -> BufferGeometry (flat shaded)
+function loft(st, cap0, cap1, seg, pf) { // stations { c, X, Z, T, hx, hz, r, k } -> BufferGeometry (flat shaded); pf: cross-section shape
   if (st.length < 2) return null;
   let rings = st;
   const room0 = st[0].c.distanceTo(st[1].c) * 0.45, room1 = st[st.length - 1].c.distanceTo(st[st.length - 2].c) * 0.45;
   if (cap0 > 0) rings = capRings(st[0], cap0, seg, -1, room0).reverse().concat(rings.slice(1));
   if (cap1 > 0) rings = rings.slice(0, -1).concat(capRings(st[st.length - 1], cap1, seg, 1, room1));
-  const P = rings.map(s => profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, seg).map(([x, z]) => s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z)));
+  const P = rings.map(s => profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, seg, s.k, pf).map(([x, z]) => s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z)));
   const pos = [];
   const tri = (a, b, c) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   const m = P[0].length;
@@ -443,32 +488,117 @@ function blockStations(p) {
   const rs = [...p.rings].sort((a, b) => a.t - b.t), all = [];
   for (let i = 0; i < rs.length; i++) {
     all.push(rs[i]);
-    if (i < rs.length - 1) for (let k = 1; k <= (p.sub | 0); k++) all.push(ringAt(p, rs[i].t + (rs[i + 1].t - rs[i].t) * k / ((p.sub | 0) + 1)));
+    const sub = p.smooth ? Math.max(p.sub | 0, 5) : p.sub | 0;
+    if (i < rs.length - 1) for (let k = 1; k <= sub; k++) all.push(ringAt(p, rs[i].t + (rs[i + 1].t - rs[i].t) * k / (sub + 1)));
   }
   return all.map(r => {
     const f = bendFrame(p, r.t * p.len);
     return { c: f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz), X: f.X, Z: f.Z, T: f.T,
-      hx: p.w / 2 * r.sx, hz: p.d / 2 * r.sz, r: p.bev * Math.min(r.sx, r.sz), t: r.t };
+      hx: p.w / 2 * r.sx, hz: p.d / 2 * r.sz, r: (p.smooth > 1 ? Math.min(p.w, p.d) / 2 : p.bev) * Math.min(r.sx, r.sz), t: r.t, k: r.k };
   });
 }
 function chainPieces(c) { // [{ geo, alt }]
   const cv = chainCurve(c);
   const n = c.chain.n > 0 ? Math.floor(c.chain.n) : Math.max(1, Math.round(cv.total / Math.max(c.w, c.d, 0.2)));
-  const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.bev * Math.min(w / c.w, d / c.d) }; };
+  const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.smooth > 1 ? Math.min(w, d) / 2 : c.bev * Math.min(w / c.w, d / c.d) }; };
   if (c.chain.mode === 'smooth') {
     const list = []; const m = Math.max(n, 2) * 2;
     for (let i = 0; i <= m; i++) list.push(st(i / m));
-    return [{ geo: loft(list, c.cap, c.cap, c.seg), alt: false }];
+    return [{ geo: loft(list, c.cap, c.cap, c.seg, c.prof), alt: false }];
   }
   const out = [], g = Math.min(c.chain.gap, cv.total / n * 0.6) / cv.total;
   for (let i = 0; i < n; i++) {
     const ta = i / n + (i ? g / 2 : 0), tb = (i + 1) / n - (i < n - 1 ? g / 2 : 0);
-    const pin = 1 - (c.chain.pinch || 0), geo = loft([st(ta, pin), st(ta + (tb - ta) * 0.3), st(ta + (tb - ta) * 0.7), st(tb, pin)], c.cap, c.cap, c.seg);
+    const pin = 1 - (c.chain.pinch || 0), geo = loft([st(ta, pin), st(ta + (tb - ta) * 0.3), st(ta + (tb - ta) * 0.7), st(tb, pin)], c.cap, c.cap, c.seg, c.prof);
     if (geo) out.push({ geo, alt: i % 2 === 1 });
   }
   return out;
 }
-function partGeos(p) { return p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : [{ geo: loft(blockStations(p), p.cap, p.cap, p.seg), alt: false }]; }
+function partGeos(p) {
+  const blob = p.smooth > 1, seg = p.smooth ? Math.max(p.seg, blob ? 4 : 3) : p.seg, cap = blob ? Math.min(p.w, p.d) / 2 : p.cap;
+  const pcs = p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : p.kind === 'fin' ? finPieces(p) : [{ geo: loft(blockStations(p), cap, cap, seg, p.prof), alt: false }];
+  if (p.scat && p.scat.n > 0 && (p.kind === 'block' || p.kind === 'chain')) { const g = scatterGeo(p, pcs); if (g) pcs.push({ geo: g, alt: false, col: p.scat.col || null, name: 'Scatter' }); }
+  if (p.smooth && THREE.BufferGeometryUtils) for (const pc of pcs) if (pc.geo) { pc.geo.deleteAttribute('normal'); const g = THREE.BufferGeometryUtils.mergeVertices(pc.geo, 1e-4); pc.geo.dispose(); g.computeVertexNormals(); pc.geo = g.toNonIndexed(); g.dispose(); } // back to plain triangles: patterns, scatter and export read them that way
+  return pcs;
+}
+// ---------------------------------------------------------------- scatter: small shapes spread over a part's surface (spikes, scales, crystals...)
+const SCAT_SHAPES = { spike: 'SPIKES', crystal: 'CRYSTALS', scale: 'SCALES', bump: 'BUMPS', tuft: 'TUFTS' };
+const scatTpl = new Map();
+function scatTemplate(k) { // unit shape: base at 0, out along +Y, about 1 wide and 1 long
+  if (scatTpl.has(k)) return scatTpl.get(k);
+  const S0 = (y, h, r = 0) => ({ c: new V3(0, y, 0), X: new V3(1, 0, 0), Z: new V3(0, 0, 1), T: new V3(0, 1, 0), hx: h, hz: h, r });
+  let g;
+  if (k === 'crystal') g = loft([S0(0, 0.3, 0.3), S0(0.65, 0.42, 0.42), S0(1, 0)], 0, 0, 1);
+  else if (k === 'scale') { g = loft([S0(0, 0.5, 0.18), S0(0.7, 0.45, 0.25), S0(1, 0.02)], 0, 0, 2); g.scale(1, 1, 0.22); g.rotateX(-1.1); }
+  else if (k === 'bump') g = loft([S0(-0.1, 0.5, 0.5), S0(0.25, 0.42, 0.42)], 0, 0.3, 3);
+  else if (k === 'tuft') { const one = () => loft([S0(0, 0.12), S0(1, 0)], 0, 0, 1); const a = one(), b = one().rotateZ(0.45), c = one().rotateZ(-0.45); g = THREE.BufferGeometryUtils.mergeBufferGeometries([a, b, c]); }
+  else g = loft([S0(0, 0.3), S0(1, 0)], 0, 0, 1);
+  if (g.index) g = g.toNonIndexed();
+  scatTpl.set(k, g); return g;
+}
+function rng(seed) { let a = (seed * 2654435761) >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function scatterGeo(p, pcs) {
+  const sc = p.scat, tris = [], R = new M4().extractRotation(worldM(p)).invert();
+  const want = { all: null, top: [0, 1, 0], bottom: [0, -1, 0], front: [0, 0, -1], back: [0, 0, 1], sides: 'x' }[sc.face];
+  const up = Array.isArray(want) ? new V3(...want).applyMatrix4(R) : null, X = want === 'x' ? new V3(1, 0, 0).applyMatrix4(R) : null;
+  let total = 0;
+  for (const pc of pcs) { if (!pc.geo) continue; const a = pc.geo.attributes.position.array;
+    for (let i = 0; i < a.length; i += 9) {
+      const A = new V3(a[i], a[i + 1], a[i + 2]), B = new V3(a[i + 3], a[i + 4], a[i + 5]), C = new V3(a[i + 6], a[i + 7], a[i + 8]);
+      const n = new V3().crossVectors(B.clone().sub(A), C.clone().sub(A)), ar = n.length() / 2; if (ar < 1e-7) continue; n.normalize();
+      if (up && n.dot(up) < 0.35) continue; if (X && Math.abs(n.dot(X)) < 0.5) continue;
+      total += ar; tris.push({ A, B, C, n, cum: total });
+    } }
+  if (!tris.length) return null;
+  const r = rng(sc.seed || 1), tpl = scatTemplate(sc.shape).attributes.position.array, out = new Float32Array(tpl.length * Math.min(600, sc.n | 0));
+  let o = 0;
+  for (let k = 0; k < Math.min(600, sc.n | 0); k++) {
+    const x = r() * total; let lo = 0, hi = tris.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tris[m].cum < x) lo = m + 1; else hi = m; }
+    const t = tris[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    const P = t.A.clone().addScaledVector(t.B.clone().sub(t.A), u).addScaledVector(t.C.clone().sub(t.A), v);
+    const Y = t.n, h = Math.abs(Y.y) < 0.9 ? new V3(0, 1, 0) : new V3(1, 0, 0), Xa = new V3().crossVectors(h, Y).normalize(), Za = new V3().crossVectors(Xa, Y);
+    const z = sc.size * Math.max(0.1, 1 + (r() * 2 - 1) * sc.jit), M = new M4().makeBasis(Xa, Y, Za).multiply(new M4().makeRotationY(r() * Math.PI * 2)).scale(new V3(z, z * sc.len, z)).setPosition(P.addScaledVector(Y, -0.02 * z));
+    const e = M.elements;
+    for (let i = 0; i < tpl.length; i += 3) { const a = tpl[i], b = tpl[i + 1], c = tpl[i + 2]; out[o++] = e[0] * a + e[4] * b + e[8] * c + e[12]; out[o++] = e[1] * a + e[5] * b + e[9] * c + e[13]; out[o++] = e[2] * a + e[6] * b + e[10] * c + e[14]; }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3)); g.computeVertexNormals(); return g;
+}
+// ---------------------------------------------------------------- fins: rays fanning out of a root line, skin in between (fish fins, sails, frills, webbing)
+// fin: { shape: sail | tri | tail | fan, root (studs along local Z), h (out along +Y), sweep (tips pushed back), ribs, scallop, spread (fan, deg), thick, rib (ray width), c2 (skin), op }
+const FIN_BASE = { shape: 'sail', root: 2, h: 1.2, sweep: 0.4, ribs: 7, scallop: 0.2, spread: 140, thick: 0.04, rib: 0.07, c2: '#e0a080', op: 0.9 };
+const FINS = {
+  dorsal: { label: 'DORSAL', f: { shape: 'sail', root: 2.4, h: 1.2, sweep: 0.5, ribs: 8, scallop: 0.2 } },
+  crest: { label: 'CREST', f: { shape: 'sail', root: 2, h: 0.9, sweep: 0.3, ribs: 7, scallop: 0.6 } },
+  side: { label: 'SIDE FIN', f: { shape: 'tri', root: 0.9, h: 1.2, sweep: 0.8, ribs: 5, scallop: 0.15 } },
+  tail: { label: 'FISH TAIL', f: { shape: 'tail', root: 1.6, h: 1.4, sweep: 0, ribs: 9, scallop: 0.15 } },
+  frill: { label: 'FRILL', f: { shape: 'fan', root: 0.3, h: 1.4, spread: 160, ribs: 9, scallop: 0.35 } },
+  web: { label: 'WEBBING', f: { shape: 'fan', root: 0.2, h: 0.9, spread: 70, ribs: 4, scallop: 0.3 } },
+};
+function finPieces(p) {
+  const f = p.fin, n = Math.max(2, Math.min(40, f.ribs | 0)), H = Math.max(0.05, f.h), R = Math.max(0, f.root), th = Math.max(0.004, f.thick) / 2;
+  const base = [], tip = [];
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    if (f.shape === 'fan') { const a = (-f.spread / 2 + f.spread * u) * D2R; base.push(new V3(0, 0, (u - 0.5) * R)); tip.push(new V3(0, H * Math.cos(a), (u - 0.5) * R + H * Math.sin(a) + f.sweep * Math.cos(a))); continue; }
+    const hu = f.shape === 'tri' ? 1 - u * 0.85 : f.shape === 'tail' ? 0.3 + 0.7 * Math.abs(2 * u - 1) ** 0.7 : Math.max(0.08, Math.sin(Math.PI * Math.min(1, u * 0.92 + 0.04)) ** 0.7);
+    const z = (u - 0.5) * R;
+    base.push(new V3(0, 0, f.shape === 'tail' ? z * 0.25 : z));
+    tip.push(new V3(0, H * hu, (f.shape === 'tail' ? z * 1.3 : z) + f.sweep * hu));
+  }
+  const pos = [], tri = (A, B, C) => { if (new V3().crossVectors(B.clone().sub(A), C.clone().sub(A)).lengthSq() < 1e-12) return;
+    for (const s of [1, -1]) { const a = A.clone().setX(th * s), b = B.clone().setX(th * s), c = C.clone().setX(th * s); if (s > 0) pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); else pos.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z); } };
+  for (let i = 0; i < n - 1; i++) {
+    const m = tip[i].clone().lerp(tip[i + 1], 0.5), bm = base[i].clone().lerp(base[i + 1], 0.5); m.lerp(bm, Math.min(0.9, Math.max(0, f.scallop)));
+    tri(base[i], base[i + 1], m); tri(base[i], m, tip[i]); tri(base[i + 1], tip[i + 1], m);
+  }
+  const skin = new THREE.BufferGeometry(); skin.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); skin.computeVertexNormals();
+  const rods = base.map((b, i) => { const T = tip[i].clone().sub(b); const L = T.length(); if (L < 1e-4) return null; T.normalize(); const Xa = new V3(1, 0, 0), Za = new V3().crossVectors(Xa, T).normalize();
+    return loft([{ c: b, X: Xa, Z: Za, T, hx: f.rib / 2, hz: f.rib / 2, r: 0 }, { c: tip[i], X: Xa, Z: Za, T, hx: f.rib * 0.18, hz: f.rib * 0.18, r: 0 }], 0, 0, 1); }).filter(Boolean);
+  const out = [{ geo: skin, alt: false, col: f.c2, op: f.op < 1 ? f.op : undefined, name: 'Skin' }];
+  if (rods.length && THREE.BufferGeometryUtils) out.push({ geo: THREE.BufferGeometryUtils.mergeBufferGeometries(rods), alt: false, name: 'Rays' });
+  return out;
+}
+function newFin(k, scale = 1) { const f = JSON.parse(JSON.stringify(Object.assign({}, FIN_BASE, FINS[k].f))); for (const x of ['root', 'h', 'sweep', 'thick', 'rib']) f[x] = r3(f[x] * scale); return f; }
 
 // ---------------------------------------------------------------- wings: laid out flat (x = out along the span, z = back, front is -Z), then made solid
 // wing: { type: feather | membrane | insect, span, chord, sweep (deg, tip back), arch (tip drop, studs), thick, bone (arm radius), flip (left side), c2 (skin / pane colour), op (pane opacity),
@@ -604,6 +734,7 @@ function wingElM(p, key) { // world matrix of one wing element's gizmo (no size)
 
 // ---------------------------------------------------------------- link: a chain's root slides over its parent to the spot closest to its first joint
 function setLM(p, L) { // part's local matrix -> pos / rot
+  if (p.open) L = L.clone().multiply(new M4().makeRotationX(p.open * D2R)); // keep OPEN out of rot
   const pos = new V3(), q = new Q(); L.decompose(pos, q, new V3());
   const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
   p.pos = pos.toArray().map(x => Math.round(x * 1e5) / 1e5); p.rot = [e.x, e.y, e.z].map(x => Math.round(x / D2R * 1e4) / 1e4);
@@ -803,10 +934,10 @@ new ResizeObserver(resize).observe(view);
 // materials: one per colour (+ glow), shared
 const mats = new Map();
 const SIL = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); // SILHOUETTE: every part flat black
-function mat(hex, glow, op) { // op: see-through amount for insect wing panes
+function mat(hex, glow, op, smooth) { // op: see-through amount for insect wing panes; smooth: SOFT / BLOB parts
   if (S.sil) return SIL;
-  const o = Math.min(S.xray ? 0.45 : 1, op || 1), k = hex + (glow ? 'g' : '') + o;
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+  const o = Math.min(S.xray ? 0.45 : 1, op || 1), k = hex + (glow ? 'g' : '') + o + (smooth ? 's' : '');
+  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0, flatShading: !smooth, side: THREE.DoubleSide,
     emissive: glow ? hex : 0x000000, emissiveIntensity: glow ? 0.65 : 0, transparent: o < 1, opacity: o, depthWrite: o === 1 }));
   return mats.get(k);
 }
@@ -832,7 +963,7 @@ function rebuild() {
       inst.forEach((im, i) => {
         for (const side of mir ? [0, 1] : [0]) {
           const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = S.wedit && p.id !== S.wedit; // EDIT AS SHAPES: the rest is see-through
-          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op));
+          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op, p.smooth > 0));
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
           mesh.castShadow = !S.xray; mesh.receiveShadow = true;
@@ -1039,10 +1170,17 @@ const lineMat = c => new THREE.LineBasicMaterial({ color: c, depthTest: false, t
 function ringLoop(p, m, r, color) {
   const f = bendFrame(p, r.t * p.len);
   const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
-  const pts = profile(p.w / 2 * r.sx, p.d / 2 * r.sz, p.bev * Math.min(r.sx, r.sz), p.seg).map(([x, z]) => c.clone().addScaledVector(f.X, x).addScaledVector(f.Z, z).applyMatrix4(m));
+  const pts = profile(p.w / 2 * r.sx, p.d / 2 * r.sz, p.bev * Math.min(r.sx, r.sz), p.seg, r.k, p.prof).map(([x, z]) => c.clone().addScaledVector(f.X, x).addScaledVector(f.Z, z).applyMatrix4(m));
   const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat(color)); l.renderOrder = 10; marks.add(l);
 }
 let hoverMark = null; // { kind: 'ghost'|'loop', ... }
+const cornerDots = [], CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+function ringM(p, r) { const f = bendFrame(p, r.t * p.len), c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)); }
+function cornerDrag(d) {
+  const pt = ray.ray.intersectPlane(d.plane, new V3()), p = d.p, r = p.rings[d.ri]; if (!pt || !r) return;
+  const L = pt.applyMatrix4(d.inv), [sx, sz] = CORN[d.i];
+  r.k = r.k || [[0, 0], [0, 0], [0, 0], [0, 0]]; r.k[d.i] = [r3(L.x - sx * p.w / 2 * r.sx), r3(L.z - sz * p.d / 2 * r.sz)];
+}
 function drawMarks() {
   for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo && !o.userData.keep) o.geometry.dispose(); // keep: cached library ghosts
   marks.clear();
@@ -1068,7 +1206,14 @@ function drawMarks() {
     const mesh = new THREE.Mesh(g.geo, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
     const M = hoverMark.m.clone().multiply(g.m); mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(M) : M); mesh.renderOrder = 11; mesh.userData.keep = true; marks.add(mesh);
   }
-  dots.length = 0; wheelDots.length = 0;
+  dots.length = 0; wheelDots.length = 0; cornerDots.length = 0;
+  const cr = p && p.kind === 'block' && S.mode === 'rings' && !(p.prof && p.prof.n) && p.rings[S.ring];
+  if (cr) { const M = ringM(p, cr); CORN.forEach(([sx, sz], i) => { // drag a corner = shape this ring
+    const k = cr.k ? cr.k[i] : [0, 0], w = new V3(sx * p.w / 2 * cr.sx + k[0], 0, sz * p.d / 2 * cr.sz + k[1]).applyMatrix4(M);
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x62ffb0, depthTest: false, transparent: true }));
+    const size = cam === persp ? persp.position.distanceTo(w) * 0.012 : (ortho.top - ortho.bottom) / ortho.zoom * 0.01;
+    dot.position.copy(w); dot.scale.setScalar(size * 0.8); dot.renderOrder = 13; dot.updateMatrixWorld(); dot.userData = { corner: i }; marks.add(dot); cornerDots.push(dot);
+  }); }
   const pp = p && p.parent && byId(p.parent);
   const jc = p && (p.kind === 'chain' ? p : (pp && pp.kind === 'chain' && pp.chain.endId === p.id ? pp : null));
   if (jc && (S.mode === 'select' || S.mode === 'joints')) {
@@ -1173,6 +1318,8 @@ function onDrag() {
       r.ox = r3(r0.ox + d.x); r.oz = r3(r0.oz + d.z);
       if (r0.t > 0 && r0.t < 1) r.t = r3(Math.min(0.999, Math.max(0.001, r0.t + d.y / p.len)));
     } else if (S.gizmo === 'scale') { r.sx = r3(Math.max(0, r0.sx * proxy.scale.x)); r.sz = r3(Math.max(0, r0.sz * proxy.scale.z)); }
+  } else if (S.gizmo === 'scale' && p.kind === 'fin') {
+    p.fin.h = r3(Math.max(0.05, drag0.p.fin.h * proxy.scale.y)); p.fin.root = r3(Math.max(0, drag0.p.fin.root * proxy.scale.z));
   } else if (S.gizmo === 'scale' && p.kind === 'wing') {
     p.wing.span = r3(Math.max(0.1, drag0.p.wing.span * proxy.scale.x)); p.wing.chord = r3(Math.max(0.05, drag0.p.wing.chord * proxy.scale.z));
   } else if (S.gizmo === 'scale') {
@@ -1261,7 +1408,7 @@ function addLimb(h, a) {
   const { L, k } = pl, par = a.par;
   edit(() => {
     const nm = L.label[0] + L.label.slice(1).toLowerCase();
-    const ch = newPart({ name: uniqueName(nm), kind: 'chain', parent: par.id, at: a.at, w: r3(L.w * k), d: r3(L.w * k), len: 1, bev: r3(L.w * k * 0.22), cap: r3(L.w * k * 0.12), seg: 1, color: par.color });
+    const ch = newPart({ name: uniqueName(nm), role: { walker: 'leg', runner: 'leg', pillar: 'leg', spider: 'leg', arm: 'arm', neck: 'neck', tail: 'tail' }[S.limb] || null, kind: 'chain', parent: par.id, at: a.at, w: r3(L.w * k), d: r3(L.w * k), len: 1, bev: r3(L.w * k * 0.22), cap: r3(L.w * k * 0.12), seg: 1, color: par.color });
     Object.assign(ch.chain, { n: 0, gap: 0.05, end: L.endK, curve: 0.5, match: false });
     const [fw, fl, fd] = L.foot.map(x => r3(x * k));
     const end = newPart({ name: uniqueName(nm + 'End'), parent: ch.id, w: fw, len: fl, d: fd, bev: r3(Math.min(fw, fd) * 0.15), cap: r3(Math.min(fw, fd) * 0.12), seg: 1, color: par.color });
@@ -1297,7 +1444,7 @@ function addWing(h, a) {
   }, `Added ${L.label} wing to ${par.name}: shape it in the WING panel`);
 }
 function doAdd(h) {
-  if (S.limb.startsWith('a:')) return addAsset(addPlan(h));
+  if (libAsset(S.limb)) return addAsset(addPlan(h));
   if (S.limb.startsWith('w:')) return addWing(h, addPlan(h));
   if (S.limb !== 'block') return addLimb(h, addPlan(h));
   const a = addPlan(h);
@@ -1347,7 +1494,7 @@ function surfaceDrag(d) {
   snapWorld(pt, p);
   if (par.kind === 'chain') { const cv = chainCurve(par), lp = pt.clone().applyMatrix4(worldM(par).clone().invert()); let bt = 0, bd = Infinity; for (let i = 0; i <= 80; i++) { const dd = cv.frame(i / 80).c.distanceToSquared(lp); if (dd < bd) { bd = dd; bt = i / 80; } } p.at = r3(bt); chainCache.clear(); worldCache.clear(); }
   const base = pt.clone().addScaledVector(n, -0.04);
-  if (p.kind === 'chain' || p.kind === 'wing') return setWorldOf(p, worldM(p).clone().setPosition(base)); // a limb or wing moves whole, keeps its turn
+  if (p.kind === 'chain' || p.kind === 'wing' || p.kind === 'fin') return setWorldOf(p, worldM(p).clone().setPosition(base)); // a limb, wing or fin moves whole, keeps its turn
   const hint = new V3().setFromMatrixColumn(worldM(p), 0);
   let X = hint.clone().addScaledVector(n, -hint.dot(n)); if (X.lengthSq() < 1e-6) X = new V3(0, 0, 1).addScaledVector(n, -n.z); X.normalize();
   setWorldOf(p, new M4().makeBasis(X, n, new V3().crossVectors(X, n).normalize()).setPosition(base));
@@ -1355,11 +1502,14 @@ function surfaceDrag(d) {
 function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.x = -pt.x; snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
 function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints') || S.wedit) return;
+  if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints' && S.mode !== 'rings') || S.wedit) return;
   setRay(e);
-  const hd = ray.intersectObjects(dots, false)[0];
+  const hcn = S.mode === 'rings' && ray.intersectObjects(cornerDots, false)[0];
+  if (hcn) { const cp = byId(S.sel); cdrag = { kind: 'corner', p: cp, ri: S.ring, i: hcn.object.userData.corner, inv: ringM(cp, cp.rings[S.ring]).invert(), plane: camPlane(hcn.object.position.clone()) }; }
+  else if (S.mode === 'rings') return;
+  const hd = !cdrag && ray.intersectObjects(dots, false)[0];
   if (hd) cdrag = { kind: 'joint', c: byId(hd.object.userData.pid), j: hd.object.userData.j, plane: camPlane(hd.object.position.clone()) };
-  else if (S.mode === 'select') {
+  else if (!cdrag && S.mode === 'select') {
     const h = pick(e), par = h && h.p.parent && byId(h.p.parent);
     if (par) {
       const isEnd = par.kind === 'chain' && par.chain.endId === h.p.id, at = new V3().setFromMatrixPosition(worldM(h.p));
@@ -1378,7 +1528,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (!cdrag.moved) {
     if (Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) < 4) return;
     cdrag.moved = true; beginLive();
-    if (cdrag.kind !== 'joint' && !cdrag.alt) pinMiddle(cdrag.p);
+    if (cdrag.kind !== 'joint' && cdrag.kind !== 'corner' && !cdrag.alt) pinMiddle(cdrag.p);
     if (cdrag.alt) { // Alt + drag: copy in place, then drag the copy (an end block copies its whole limb). One undo step.
       const src = cdrag.end ? byId(cdrag.p.parent) : cdrag.p;
       S.sel = src.id; dup(); undo.pop();
@@ -1387,15 +1537,15 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (cdrag.kind === 'joint') { S.sel = cdrag.c.id; S.joint = cdrag.j; } else S.sel = cdrag.p.id;
   }
   setRay(e);
-  ({ surface: surfaceDrag, plane: planeDrag, joint: jointDrag })[cdrag.kind](cdrag);
+  ({ surface: surfaceDrag, plane: planeDrag, joint: jointDrag, corner: cornerDrag })[cdrag.kind](cdrag);
   rebuild(); syncProxy(); renderPropsValues();
 }, true);
 function endDirect(e, click) {
   if (!cdrag) return;
   e.stopImmediatePropagation(); const d = cdrag; cdrag = null; downAt = null;
   orbit.enabled = cam === persp; orbitO.enabled = cam === ortho;
-  if (d.moved) { endLive(d.kind === 'joint' ? 'Joint moved' : 'Moved ' + d.p.name); changed(); return; }
-  if (!click) return;
+  if (d.moved) { endLive(d.kind === 'joint' ? 'Joint moved' : d.kind === 'corner' ? 'Ring corner moved' : 'Moved ' + d.p.name); changed(); return; }
+  if (!click || d.kind === 'corner') return;
   if (d.kind === 'joint') { S.sel = d.c.id; S.joint = d.j; if (S.mode !== 'joints') return setMode('joints'); changedSel(); return; }
   S.sel = d.p.id; S.ring = -1; S.joint = -1; changedSel();
 }
@@ -1426,7 +1576,7 @@ function hoverAdd(e) { // ADD / LOOP CUT preview under the mouse (also while a l
   const h = pick(e);
   hoverMark = null;
   const as = h && add && libAsset(S.limb);
-  if (as) { const a = addPlan(h), M = a.m.clone().multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.m).x) > 0.05 }; }
+  if (as) { const a = addPlan(h), M = assetFrame(a).multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.m).x) > 0.05 }; }
   else if (h && add && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && add && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && add) { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
@@ -1564,9 +1714,9 @@ function zip(files) { // stored (no compression) zip
   [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, cdSize, 4], [16, off, 4]].forEach(([o, v, s]) => s === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
   return new Blob([...chunks, ...central, new Uint8Array(e.buffer)]);
 }
-function exportScene() { // flat list of named meshes, geometry baked in world space (1 unit = 1 stud)
+function exportScene(skin) { // flat list of named meshes, geometry baked in world space (1 unit = 1 stud); skin: + a skeleton
   rebuild();
-  const out = new THREE.Scene(), colors = {}, used = new Set();
+  const out = new THREE.Scene(), colors = {}, used = new Set(), recs = [];
   for (const mesh of meshList) {
     const p = byId(mesh.userData.pid), ud = mesh.userData;
     const x = new V3().setFromMatrixPosition(mesh.matrix).x;
@@ -1580,15 +1730,60 @@ function exportScene() { // flat list of named meshes, geometry baked in world s
     while (used.has(name)) name += 'x';
     used.add(name);
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
-    if (mesh.matrix.determinant() < 0) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } g.computeVertexNormals(); }
+    if (mesh.matrix.determinant() < 0) for (const at of [g.attributes.position, g.attributes.normal]) if (at) { const a = at.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } } // mirrored: fix the winding, keep the (smooth) normals
     const col = L ? L.color : ud.col || p.color, glow = !L && p.glow, op = !L && ud.op < 1 ? ud.op : 1;
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, emissive: glow ? col : 0x000000, name: col.replace('#', '') + (op < 1 ? '_clear' : ''), transparent: op < 1, opacity: op }));
-    m.name = name; out.add(m);
+    m.name = name; out.add(m); recs.push({ m, src: mesh, p, side: ud.mir ? 1 : 0, layer: !!L });
     const par = p.parent && byId(p.parent);
     colors[name] = { color: col.toUpperCase(), keep: false, glow: !!glow, joint: p.name, parent: L ? p.name : par ? par.name : null };
     if (op < 1) colors[name].transparency = r3(1 - op);
   }
+  if (skin) addSkeleton(out, recs);
   return { out, colors };
+}
+// BONES IN GLB: Root at the origin (no weights), a bone per part (mirror twins get their own), chain joints in between; chains blend 2 bones per vertex
+function addSkeleton(out, recs) {
+  const bones = [], at = new Map(), byKey = new Map(), names = new Set();
+  const mk = (name, pos, parent) => { let n = name, i = 2; while (names.has(n)) n = name + i++; names.add(n); const b = new THREE.Bone(); b.name = n; b.position.copy(pos).sub(parent ? at.get(parent) : new V3()); (parent || out).add(b); at.set(b, pos.clone()); b.userData.i = bones.length; bones.push(b); return b; };
+  const root = mk('Root', new V3(), null);
+  const sfx = (p, pos) => mirrored(p) ? (pos.x < 0 ? '_L' : '_R') : '';
+  function partBone(p, side) {
+    const key = p.id + ':' + side; if (byKey.has(key)) return byKey.get(key);
+    const par = p.parent && byId(p.parent); let pb = root;
+    if (par) { const ps = mirrored(par) ? side : 0; pb = partBone(par, ps);
+      if (par.kind === 'chain') { const cb = chainBones(par, ps); if (par.chain.endId === p.id) pb = cb[cb.length - 1]; else { let k = 0; cb.jt.forEach((t, i) => { if (t <= p.at + 1e-6) k = i; }); pb = cb[k]; } } }
+    const pos = new V3().setFromMatrixPosition(worldM(p)); if (side) pos.x = -pos.x;
+    const b = mk(p.name + sfx(p, pos), pos, pb); byKey.set(key, b); return b;
+  }
+  function chainBones(c, side) { // [chain bone, J1..Jn] + .jt (share of the length at each)
+    const key = c.id + ':j' + side; if (byKey.has(key)) return byKey.get(key);
+    const cb = partBone(c, side), Wc = worldM(c), cv = chainCurve(c), nj = (c.chain.joints || []).length, list = [cb]; let prev = cb;
+    for (let i = 1; i <= nj; i++) { const pos = cv.frame(cv.jt[i]).c.applyMatrix4(Wc); if (side) pos.x = -pos.x; prev = mk(c.name + '_J' + i + sfx(c, pos), pos, prev); list.push(prev); }
+    list.jt = cv.jt.slice(0, nj + 1); byKey.set(key, list); return list;
+  }
+  const weights = [];
+  for (const r of recs) {
+    const n = r.m.geometry.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    if (r.p.kind === 'chain' && !r.layer) {
+      const cb = chainBones(r.p, r.side), end = r.p.chain.endId && byId(r.p.chain.endId), cv = chainCurve(r.p);
+      const bl = [...cb], ts = [...cb.jt]; if (end) { bl.push(partBone(end, mirrored(end) ? r.side : 0)); ts.push(1); }
+      const samp = []; for (let i = 0; i <= 48; i++) samp.push(cv.frame(i / 48).c);
+      const la = r.src.geometry.attributes.position, v = new V3();
+      for (let q = 0; q < n; q++) {
+        v.fromBufferAttribute(la, q); let bi = 0, bd = Infinity; samp.forEach((c, i) => { const dd = c.distanceToSquared(v); if (dd < bd) { bd = dd; bi = i; } });
+        const t = bi / 48; let k = 0; while (k < ts.length - 2 && t > ts[k + 1]) k++;
+        const f = ts.length < 2 ? 0 : Math.min(1, Math.max(0, (t - ts[k]) / Math.max(1e-6, ts[k + 1] - ts[k])));
+        si[q * 4] = bl[k].userData.i; sw[q * 4] = 1 - f; if (ts.length > 1) { si[q * 4 + 1] = bl[k + 1].userData.i; sw[q * 4 + 1] = f; }
+      }
+    } else { const b = partBone(r.p, mirrored(r.p) ? r.side : 0); for (let q = 0; q < n; q++) { si[q * 4] = b.userData.i; sw[q * 4] = 1; } }
+    weights.push([si, sw]);
+  }
+  out.updateMatrixWorld(true);
+  const skel = new THREE.Skeleton(bones);
+  recs.forEach((r, i) => {
+    const g = r.m.geometry; g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(weights[i][0], 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights[i][1], 4));
+    const sm = new THREE.SkinnedMesh(g, r.m.material); sm.name = r.m.name; out.remove(r.m); out.add(sm); sm.bind(skel, new M4());
+  });
 }
 let dlCap = null; (window.claude && window.claude.use ? window.claude.use('downloads') : Promise.resolve(null)).then(d => { dlCap = d; }, () => {});
 async function saveFile(filename, data) {
@@ -1603,7 +1798,7 @@ async function saveFile(filename, data) {
 function safeName() { return (doc.name || 'Creature').replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }
 function doExport() {
   if (walk) stopWalk();
-  const { out, colors } = exportScene();
+  const { out, colors } = exportScene(!!UI.bones);
   if (!THREE.GLTFExporter) return say('Exporter did not load');
   const nm = safeName(), note = 'MeshPart colours (sRGB hex). Made in UltiBuild Creature Forge. 1 unit = 1 stud, front = -Z.', keep = snap(), extra = [];
   for (const v of doc.variants || []) { // one colours file per variant: same mesh names, its colours
@@ -1723,8 +1918,43 @@ function loadStarter(fn, label) { const keep = doc.patterns; edit(() => { fn(); 
 // ---------------------------------------------------------------- asset library: built-in parts (made by code) + saved parts, in folders
 // saved asset: { id, name, folder, parts } - parts as in a creature; a part with no parent sits at the creator origin, UP (+Y) = out of the surface it is added to
 const LIB_DEFAULT = ['NOSE', 'EARS', 'EYES', 'HANDS', 'FEET'];
-const LIB_BUILTIN = [['BASIC', ['block']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)]];
-const builtinLabel = k => k === 'block' ? 'BLOCK' : k.startsWith('w:') ? WINGS[k.slice(2)].label : LIMBS[k].label;
+// generated built-ins: placed like saved parts (fins: root runs front to back)
+const GEN = {}, genCache = new Map();
+for (const [k, F] of Object.entries(FINS)) GEN['f:' + k] = { name: F.label, fin: true, make: () => [newPart({ name: F.label.replace(/ /g, '')[0] + F.label.replace(/ /g, '').slice(1).toLowerCase(), kind: 'fin', color: '#c27a45', fin: newFin(k) })] };
+function jawParts(o) { // upper jaw, hinged lower jaw (OPEN), dark mouth, teeth
+  const C = o.color || '#c27a45', w = o.w, L = o.len, d = o.d;
+  const up = newPart({ name: 'UpperJaw', role: 'head', w, len: L, d, color: C, bev: Math.min(w, d) * 0.2, cap: Math.min(w, d) * 0.15, seg: 2, rings: o.beak ? [ring(0), ring(0.7, 0.6, 0.75), ring(1, 0.05, 0.12, 0, -d * 0.35)] : [ring(0), ring(1, 0.85, 0.85)] });
+  const low = newPart({ name: 'LowerJaw', parent: up.id, hinge: true, open: o.open, w: w * 0.9, len: L * (o.beak ? 0.8 : 0.95), d: d * 0.36, color: o.c2 || C, bev: Math.min(w, d) * 0.1, cap: 0.05, seg: 2, pos: [0, 0.02, -d / 2 - d * 0.16], rings: o.beak ? [ring(0), ring(1, 0.05, 0.3)] : [ring(0), ring(1, 0.85, 1)] });
+  const ps = [up, low];
+  if (!o.beak) ps.push(newPart({ name: 'Mouth', parent: up.id, w: w * 0.8, len: L * 0.85, d: d * 0.4, color: '#3a1418', bev: 0.05, cap: 0.05, pos: [0, 0.02, -d * 0.28] }));
+  const tooth = (name, par, pos, rot, sz, rp) => newPart({ name, parent: par.id, w: sz, len: sz * 1.8, d: sz, color: '#f2efe6', bev: 0.01, cap: 0.01, rings: [ring(0), ring(1, 0.05, 0.05)], pos, rot, rep: Object.assign({ n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1, around: '' }, rp) });
+  if (o.teeth === 'front') { ps.push(tooth('Teeth', up, [-w * 0.3, L * 0.9, -d / 2 + 0.02], [-90, 0, 0], w * 0.11, { n: 4, step: [w * 0.2, 0, 0] }), tooth('Fang', up, [w * 0.36, L * 0.78, -d / 2 + 0.02], [-90, 0, 0], w * 0.16), tooth('LowTeeth', low, [-w * 0.27, L * 0.85, d * 0.18 - 0.02], [90, 0, 0], w * 0.1, { n: 4, step: [w * 0.18, 0, 0] })); }
+  if (o.teeth === 'side') { ps.push(tooth('Teeth', up, [w * 0.4, L * 0.92, -d / 2 + 0.02], [-90, 0, 0], w * 0.12, { n: 7, step: [0, -L * 0.12, 0] }), tooth('LowTeeth', low, [w * 0.36, L * 0.85, d * 0.18 - 0.02], [90, 0, 0], w * 0.11, { n: 7, step: [0, -L * 0.11, 0] })); }
+  return ps;
+}
+Object.assign(GEN, {
+  'j:beast': { name: 'BEAST JAW', make: () => jawParts({ w: 1.2, len: 1.2, d: 0.9, teeth: 'front', open: 28 }) },
+  'j:croc': { name: 'CROC JAW', make: () => jawParts({ w: 1, len: 2.6, d: 0.6, teeth: 'side', open: 22, color: '#5d7a45' }) },
+  'j:beak': { name: 'BEAK', make: () => jawParts({ w: 0.7, len: 1.1, d: 0.6, beak: true, open: 18, color: '#e0a83a' }) },
+});
+function curlChain(name, o, extra) { const c = newPart(Object.assign({ name, kind: 'chain', bev: 0.12, cap: 0.08, seg: 2 }, o)); Object.assign(c.chain, { match: false, link: false, gap: 0.02 }, extra); return c; }
+Object.assign(GEN, {
+  'g:tentacle': { name: 'TENTACLE', make: () => { const c = curlChain('Tentacle', { w: 0.5, d: 0.5, len: 3, color: '#b0607a', smooth: 1, role: 'tail' }, { n: 14, mode: 'smooth', end: 0.18, curl: 260, spiral: 0.6 });
+    return [c, newPart({ name: 'Suckers', parent: c.id, w: 0.15, len: 0.07, d: 0.15, color: '#f0c8c8', smooth: 2, pos: [0.18, 0, 0], rot: [0, 0, -90], at: 0.08, rep: { n: 9, along: true, to: 0.65, step: [0, 0, 0], rstep: [0, 0, 0], sc: 0.5, around: '' } })]; } },
+  'g:horn': { name: 'RAM HORN', make: () => [curlChain('Horn', { w: 0.55, d: 0.55, len: 2.6, color: '#d8cdb5' }, { n: 10, end: 0.15, curl: 300, spiral: 0.35, curlDir: 90, alt: '#c4b89c' })] },
+  'g:curltail': { name: 'CURLY TAIL', make: () => [curlChain('CurlyTail', { w: 0.35, d: 0.35, len: 2.4, color: '#e3a0a0', smooth: 1, role: 'tail' }, { n: 10, mode: 'smooth', end: 0.5, curl: 420, spiral: 0.7, curlDir: 90 })] },
+  'g:shell': { name: 'SHELL', make: () => [curlChain('Shell', { w: 1.1, d: 1, len: 8, color: '#c98f5a', smooth: 1 }, { n: 18, mode: 'smooth', end: 0.12, curl: 540, spiral: 0.5, curlDir: 90 })] },
+  'g:antenna': { name: 'ANTENNA', make: () => [curlChain('Antenna', { w: 0.08, d: 0.08, len: 1.4, color: '#2c2a24' }, { n: 6, mode: 'smooth', end: 0.9, curl: 70, spiral: 0.3, curlDir: 90 })] },
+});
+const LIB_BUILTIN = [['BASIC', ['block']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)],
+  ['FINS', Object.keys(FINS).map(k => 'f:' + k)], ['MOUTHS', ['j:beast', 'j:croc', 'j:beak']], ['CURLS', ['g:tentacle', 'g:horn', 'g:curltail', 'g:shell', 'g:antenna']]];
+const builtinLabel = k => k === 'block' ? 'BLOCK' : GEN[k] ? GEN[k].name : k.startsWith('w:') ? WINGS[k.slice(2)].label : LIMBS[k].label;
+function finFrame(m) { // the surface frame turned so +Z (a fin's root) runs front to back where it can
+  const Y = new V3().setFromMatrixColumn(m, 1).normalize(); let Z = null;
+  for (const h of [[0, 0, 1], [0, 1, 0], [1, 0, 0]]) { const v = new V3(...h); v.addScaledVector(Y, -Y.dot(v)); if (v.length() > 0.3) { Z = v.normalize(); break; } }
+  return new M4().makeBasis(new V3().crossVectors(Y, Z), Y, Z).setPosition(new V3().setFromMatrixPosition(m));
+}
+const assetFrame = a => GEN[S.limb] && GEN[S.limb].fin ? finFrame(a.m) : a.m.clone();
 function seedAssets() {
   const A = (name, folder, ...ps) => { ps.forEach((x, i) => { if (i && !x.parent) x.parent = ps[0].id; }); return { id: uid(), name, folder, parts: ps }; };
   const rnd = (o, k = 0.3) => newPart(Object.assign({ bev: Math.min(o.w, o.d) * k, cap: Math.min(o.w, o.d) * k, seg: 3 }, o));
@@ -1746,7 +1976,10 @@ function seedAssets() {
 }
 const lib = (() => { try { const l = JSON.parse(localStorage.getItem(LS + 'Lib')); if (l && Array.isArray(l.assets)) return l; } catch (e) {} return { folders: [...LIB_DEFAULT], assets: seedAssets() }; })();
 function saveLib() { try { localStorage.setItem(LS + 'Lib', JSON.stringify(lib)); } catch (e) { say('Library too big to remember between visits: delete some parts'); } }
-const libAsset = k => k && k.startsWith('a:') ? lib.assets.find(a => a.id === k.slice(2)) || null : null;
+const libAsset = k => {
+  if (k && GEN[k]) { if (!genCache.has(k)) genCache.set(k, { id: k, name: GEN[k].name, folder: '', parts: GEN[k].make() }); return genCache.get(k); }
+  return k && k.startsWith('a:') ? lib.assets.find(a => a.id === k.slice(2)) || null : null;
+};
 const libFolders = () => [...LIB_BUILTIN.map(f => f[0]), ...lib.folders];
 
 // scratch documents: build or measure parts without touching the creature, undo or the screen
@@ -1761,7 +1994,7 @@ function buildGeos(parts, skip) { // parts -> [{ geo, m, col, op }] (call inside
   for (const p of doc.parts) {
     if (p.id === skip) continue;
     let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
-    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) out.push({ geo: pc.geo, m: im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op });
+    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) out.push({ geo: pc.geo, m: im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op, smooth: p.smooth > 0 });
   }
   return out;
 }
@@ -1783,11 +2016,12 @@ let thumbR = null;
 const thumbScene = new THREE.Scene(), thumbCam = new THREE.PerspectiveCamera(30, 1, 0.01, 1000), thumbs = new Map(), ghostCache = new Map();
 thumbScene.add(new THREE.HemisphereLight(0xdfe6ff, 0x262a40, 1));
 { const l = new THREE.DirectionalLight(0xffffff, 0.9); l.position.set(4, 7, -5); thumbScene.add(l); const f = new THREE.DirectionalLight(0x9fb4ff, 0.3); f.position.set(-6, 2, 4); thumbScene.add(f); }
-function renderThumb(d, skip) {
-  if (!thumbR) { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setPixelRatio(1); thumbR.setSize(128, 128); }
+function renderThumb(d, skip, size = 128) {
+  if (!thumbR) { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setPixelRatio(1); }
+  if (thumbR.domElement.width !== size) thumbR.setSize(size, size);
   const gs = withDoc(d, () => buildGeos(null, skip)), box = new THREE.Box3(), ms = [];
   for (const g of gs) {
-    const m = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ color: g.col, roughness: 0.78, flatShading: true, side: THREE.DoubleSide, transparent: (g.op || 1) < 1, opacity: g.op || 1 }));
+    const m = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ color: g.col, roughness: 0.78, flatShading: !g.smooth, side: THREE.DoubleSide, transparent: (g.op || 1) < 1, opacity: g.op || 1 }));
     m.matrixAutoUpdate = false; m.matrix.copy(g.m); m.matrixWorld.copy(g.m); thumbScene.add(m); ms.push(m);
     g.geo.computeBoundingBox(); box.union(g.geo.boundingBox.clone().applyMatrix4(g.m));
   }
@@ -1822,6 +2056,9 @@ function scalePart(p, k) {
   for (const r of p.rings) { r.ox = r3(r.ox * k); r.oz = r3(r.oz * k); }
   for (const j of p.chain.joints) j.p = j.p.map(x => r3(x * k));
   if (p.chain.bones) p.chain.bones = p.chain.bones.map(x => r3(x * k));
+  if (p.fin) for (const f of ['root', 'h', 'sweep', 'thick', 'rib']) p.fin[f] = r3(p.fin[f] * k);
+  if (p.scat) p.scat.size = r3(p.scat.size * k);
+  for (const r of p.rings) if (r.k) r.k = r.k.map(c => c.map(x => r3(x * k)));
   if (p.wing) { for (const f of ['span', 'chord', 'arch', 'thick', 'bone']) p.wing[f] = r3(p.wing[f] * k); for (const o of Object.values(p.wing.ov || {})) o.t = o.t.map(x => r3(x * k)); }
 }
 function insertParts(src, W, par, at, k, keepIds) {
@@ -1841,7 +2078,7 @@ function insertParts(src, W, par, at, k, keepIds) {
 }
 function addAsset(a) {
   const as = libAsset(S.limb); if (!as) return;
-  edit(() => { const top = insertParts(as.parts, a.m, a.par, a.at, S.limbSize, false); S.sel = top.id; S.ring = -1; S.joint = -1; }, `Added ${as.name} to ${a.par.name}`);
+  edit(() => { const top = insertParts(as.parts, assetFrame(a), a.par, a.at, S.limbSize, false); S.sel = top.id; S.ring = -1; S.joint = -1; }, `Added ${as.name} to ${a.par.name}`);
 }
 
 // ADD box: folders, thumbnail tiles, actions
@@ -1872,7 +2109,7 @@ function renderLib() {
   const act = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; ar.appendChild(b); };
   if (!S.creator) act('+ NEW PART', () => openCreator({ parts: [newPart({ name: 'Part', w: 1, len: 1, d: 1 })], name: 'Part', folder: bi ? (lib.folders[0] || 'NOSE') : UI.folder }), 'pri');
   const as = libAsset(S.limb);
-  if (as && as.folder === UI.folder) {
+  if (as && S.limb.startsWith('a:') && as.folder === UI.folder) {
     if (!S.creator) act('EDIT', () => openCreator({ parts: JSON.parse(JSON.stringify(as.parts)), name: as.name, folder: as.folder, assetId: as.id }));
     act('DELETE', () => { if (!confirm('Delete "' + as.name + '" from the library? This cannot be undone.')) return; lib.assets = lib.assets.filter(a => a !== as); forgetAsset(as.id); S.limb = 'block'; saveLib(); renderLib(); refreshLeft(); say('Deleted ' + as.name + ' from the library'); }, 'warn');
   }
@@ -1980,10 +2217,10 @@ function setCam(c) {
 }
 
 // palette + colour variants: every colour slot in the creature
-function colorSlots() {
+function colorSlots(d = doc) {
   const out = [], add = (key, o, f) => { if (o && typeof o[f] === 'string' && o[f]) out.push({ key, o, f }); };
-  for (const p of doc.parts) { add(p.id, p, 'color'); add(p.id + '.alt', p.chain, 'alt'); if (p.wing) { add(p.id + '.c2', p.wing, 'c2'); (p.wing.layers || []).forEach((L, i) => add(p.id + '.L' + i, L, 'color')); } }
-  for (const L of doc.layers || []) add('layer.' + L.id, L, 'color');
+  for (const p of d.parts) { add(p.id, p, 'color'); add(p.id + '.alt', p.chain, 'alt'); add(p.id + '.f2', p.fin, 'c2'); add(p.id + '.sc', p.scat, 'col'); if (p.wing) { add(p.id + '.c2', p.wing, 'c2'); (p.wing.layers || []).forEach((L, i) => add(p.id + '.L' + i, L, 'color')); } }
+  for (const L of d.layers || []) add('layer.' + L.id, L, 'color');
   return out;
 }
 function applyVariant(v) { for (const sl of colorSlots()) if (v.cols[sl.key]) sl.o[sl.f] = v.cols[sl.key]; }
@@ -2056,7 +2293,7 @@ function walkFrame(now) {
         const mir = mirrored(p); if (side && !mir) continue;
         let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
         for (const im of instances(p)) for (const pc of pcs) if (pc.geo) {
-          const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op));
+          const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op, p.smooth > 0));
           mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
           mesh.castShadow = !S.xray; mesh.receiveShadow = true; mesh.userData = { pid: p.id, inst: 0, piece: 0, mir: !!side };
           partsGroup.add(mesh); meshList.push(mesh);
@@ -2065,6 +2302,173 @@ function walkFrame(now) {
     }
   } catch (e) { console.error(e); doc = walk.doc; walk = null; renderVbar(); }
   finally { if (walk) doc = walk.doc; chainCache.clear(); worldCache.clear(); }
+}
+
+// ---------------------------------------------------------------- body starters: grow library parts onto a body, the way a click would
+function grow(k, parName, wpos, wn, size = 1) {
+  const par = doc.parts.find(x => x.name === parName); chainCache.clear(); worldCache.clear();
+  const W = worldM(par).clone(), inv = W.clone().invert(), n = new V3(...wn).normalize();
+  const keep = { limb: S.limb, size: S.limbSize, q: quiet, dir: ray.ray.direction.clone(), sel: S.sel };
+  S.limb = k; S.limbSize = size; quiet = true; ray.ray.direction.copy(n).negate();
+  try { doAdd({ p: par, local: new V3(...wpos).applyMatrix4(inv), n: n.clone().transformDirection(inv), mesh: { matrix: W }, ud: {} }); chainCache.clear(); worldCache.clear(); return byId(S.sel); }
+  finally { S.limb = keep.limb; S.limbSize = keep.size; quiet = keep.q; ray.ray.direction.copy(keep.dir); S.sel = keep.sel; }
+}
+function headOf(ch, name = 'Head') { const e = ch && byId(ch.chain.endId); if (e) { e.name = name; e.role = 'head'; } return e; }
+function faceSpot(name, f, r, u) { // a point on a part's surface: f / r / u = how far to the front / right / up (0..1 of its size that way)
+  const h = doc.parts.find(x => x.name === name); chainCache.clear(); worldCache.clear();
+  const M = worldM(h), X = new V3().setFromMatrixColumn(M, 0), Y = new V3().setFromMatrixColumn(M, 1), Z = new V3().setFromMatrixColumn(M, 2);
+  const ext = a => Math.abs(a.dot(X)) * h.w / 2 + Math.abs(a.dot(Y)) * h.len / 2 + Math.abs(a.dot(Z)) * h.d / 2;
+  const F = new V3(0, 0, -1), R = new V3(1, 0, 0), U = new V3(0, 1, 0);
+  return new V3(0, h.len / 2, 0).applyMatrix4(M).addScaledVector(F, ext(F) * f).addScaledVector(R, ext(R) * r).addScaledVector(U, ext(U) * u).toArray();
+}
+function eyesOn(name, s = 1, nm = 'Eye', f = 0.85, r = 0.5, u = 0.3) {
+  P({ name: nm, parentName: name, w: 0.45 * s, len: 0.16 * s, d: 0.45 * s, smooth: 2, color: '#f2efe6' }, faceSpot(name, f, r, u), [0.5, 0.15, -1]);
+  P({ name: nm + 'Pupil', parentName: nm, w: 0.24 * s, len: 0.08 * s, d: 0.24 * s, smooth: 2, color: '#15161a', pos: [0, 0.12 * s, 0] });
+}
+const STARTERS = {
+  QUAD: () => { doc = { name: 'Quadruped', sym: true, parts: [] }; const C = '#b07a4f';
+    P({ name: 'Body', role: 'body', w: 2.2, len: 3.6, d: 1.9, color: C, bev: 0.4, cap: 0.35, seg: 2 }, [0, 2.5, 1.8], [0, 0, -1]);
+    for (const z of [-1.15, 1.1]) grow('walker', 'Body', [0.6, 1.56, z], [0, -1, 0]);
+    headOf(grow('neck', 'Body', [0, 3.4, -1.45], [0, 1, 0], 0.8)); grow('tail', 'Body', [0, 2.9, 1.8], [0, 0, 1], 0.6); eyesOn('Head', 0.8); },
+  BIPED: () => { doc = { name: 'Biped', sym: true, parts: [] }; const C = '#7a8c5a';
+    P({ name: 'Body', role: 'body', w: 2, len: 2.4, d: 1.3, color: C, bev: 0.3, cap: 0.25, seg: 2 }, [0, 2.7, 0], [0, 1, 0]);
+    grow('walker', 'Body', [0.5, 2.7, 0], [0, -1, 0]); grow('arm', 'Body', [1, 4.6, 0], [1, 0, 0]);
+    P({ name: 'Head', role: 'head', parentName: 'Body', w: 1.5, len: 1.4, d: 1.4, color: C, bev: 0.3, cap: 0.3, seg: 2 }, [0, 5.1, 0], [0, 1, 0]); eyesOn('Head'); },
+  SERPENT: () => { doc = { name: 'Serpent', sym: true, parts: [] }; const C = '#5f8a4a';
+    P({ name: 'Head', role: 'head', w: 1.3, len: 1.6, d: 1, color: C, bev: 0.3, cap: 0.3, seg: 2, rings: [ring(0), ring(1, 0.8, 0.7)] }, [0, 0.6, -4], [0, 0, -1]);
+    P({ name: 'Body', role: 'body', parentName: 'Head', kind: 'chain', w: 1.1, d: 0.9, len: 9, color: C, bev: 0.3, cap: 0.2, seg: 2 }, [0, 0.6, -4], [0, 0, 1]);
+    Object.assign(doc.parts.find(x => x.name === 'Body').chain, { n: 14, end: 0.2, match: false, link: false, curve: 0.6, alt: '#77a35e', joints: [{ p: [1.4, 3, 0], s: 1.05 }, { p: [-1.4, 6, 0], s: 0.8 }] });
+    eyesOn('Head', 0.8, 'Eye', 0.7, 0.55, 0.45); },
+  BIRD: () => { doc = { name: 'Bird', sym: true, parts: [] }; const C = '#7c8fa8';
+    P({ name: 'Body', role: 'body', w: 1.5, len: 2.2, d: 1.6, color: C, smooth: 2 }, [0, 2.3, 1.1], [0, 0, -1]);
+    grow('runner', 'Body', [0.4, 1.55, 0.1], [0, -1, 0], 0.6); headOf(grow('neck', 'Body', [0, 3, -0.7], [0, 1, 0], 0.45));
+    grow('w:bird', 'Body', [0.7, 2.9, 0.1], [0, 1, 0], 0.7); grow('f:frill', 'Body', [0, 2.5, 1.05], [0, 0, 1], 0.7);
+    P({ name: 'Beak', parentName: 'Head', w: 0.3, len: 0.55, d: 0.28, color: '#e0a83a', rings: [ring(0), ring(1, 0.05, 0.05, 0, -0.06)] }, faceSpot('Head', 0.9, 0, 0), [0, -0.25, -1]); eyesOn('Head', 0.5, 'Eye', 0.5, 0.75, 0.3); },
+  FISH: () => { doc = { name: 'Fish', sym: true, parts: [] }; const C = '#4f8fb8';
+    P({ name: 'Body', role: 'body', w: 1.1, len: 3.4, d: 1.8, color: C, smooth: 2, rings: [ring(0, 0.7, 0.65), ring(0.35, 1, 1), ring(1, 0.25, 0.3)] }, [0, 2.2, -1.7], [0, 0, 1]);
+    grow('f:tail', 'Body', [0, 2.2, 1.66], [0, 0, 1], 0.9); grow('f:dorsal', 'Body', [0, 3.08, -0.2], [0, 1, 0], 0.6); grow('f:side', 'Body', [0.5, 1.9, -0.8], [1, 0, 0], 0.6);
+    eyesOn('Body', 0.6, 'Eye', 0.75, 0.75, 0.25); },
+  INSECT: () => { doc = { name: 'Insect', sym: true, parts: [] }; const C = '#3d4a2e';
+    P({ name: 'Body', role: 'body', w: 1.1, len: 1.3, d: 0.9, color: C, smooth: 1, bev: 0.3, cap: 0.3, seg: 2 }, [0, 1.6, 0.65], [0, 0, -1]);
+    P({ name: 'Head', role: 'head', parentName: 'Body', w: 0.9, len: 0.8, d: 0.8, color: C, smooth: 2 }, [0, 1.65, -0.62], [0, 0, -1]);
+    P({ name: 'Abdomen', parentName: 'Body', w: 1.3, len: 2.2, d: 1.1, color: '#5a6b3a', smooth: 2, rings: [ring(0, 0.6, 0.6), ring(0.4, 1, 1), ring(1, 0.3, 0.3)] }, [0, 1.7, 0.62], [0, 0.25, 1]);
+    for (const z of [-0.4, 0, 0.4]) grow('spider', 'Body', [0.45, 1.16, z], [0, -1, 0], 0.45);
+    grow('w:bee', 'Body', [0.3, 2.04, 0.1], [0, 1, 0]); grow('g:antenna', 'Head', faceSpot('Head', 0.6, 0.3, 0.9), [0.2, 1, -0.5], 0.8); eyesOn('Head', 0.55, 'Eye', 0.6, 0.75, 0.2); },
+  SPIDER: () => { doc = { name: 'Spider', sym: true, parts: [] }; const C = '#2c2a33';
+    P({ name: 'Body', role: 'body', w: 1.3, len: 1.4, d: 0.9, color: C, smooth: 2 }, [0, 1.5, 0.7], [0, 0, -1]);
+    P({ name: 'Abdomen', parentName: 'Body', w: 2, len: 2.2, d: 1.7, color: '#3b3442', smooth: 2 }, [0, 1.7, 0.66], [0, 0.3, 1]);
+    for (const z of [-0.45, -0.15, 0.15, 0.45]) grow('spider', 'Body', [0.64, 1.5, z], [1, 0, 0], 0.7);
+    eyesOn('Body', 0.3, 'Eye', 0.85, 0.3, 0.5); eyesOn('Body', 0.22, 'EyeSmall', 0.8, 0.6, 0.2); },
+  BLOB: () => { doc = { name: 'Blob', sym: true, parts: [] };
+    P({ name: 'Body', role: 'body', w: 2.6, len: 2.2, d: 2.4, color: '#6fbf73', smooth: 2, rings: [ring(0, 0.9, 0.9), ring(0.4, 1.05, 1.05), ring(1, 0.7, 0.7)] }, [0, 0, 0], [0, 1, 0]);
+    eyesOn('Body', 0.9, 'Eye', 0.85, 0.35, 0.25); },
+};
+for (const [k, fn] of Object.entries(STARTERS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => loadStarter(fn, 'Starter: ' + k.toLowerCase() + ' body. Try PROPORTIONS and MUTATE (CREATURE box).'); $('bodyRow').appendChild(b); }
+
+const extraRefresh = []; // run by refreshLeft (declared before the left panel code)
+// PROPORTIONS: sliders that resize every part with that ROLE (one undo step per drag)
+const PROPS = [['head', 'HEAD'], ['body', 'BODY'], ['leg', 'LEGS'], ['arm', 'ARMS'], ['neck', 'NECK'], ['tail', 'TAIL']];
+function applyProp(role, k) {
+  chainCache.clear(); worldCache.clear();
+  const tops = doc.parts.filter(p => p.role === role && !(p.parent && byId(p.parent) && byId(p.parent).role === role));
+  if (role === 'head') for (const t of tops) { const pos = t.pos.slice(); for (const q of subtree(t)) scalePart(q, k); t.pos = pos; }
+  else if (role === 'body') for (const t of tops) { for (const f of ['w', 'len', 'd']) t[f] = r3(t[f] * k); for (const c of kids(t)) c.pos = c.pos.map(x => r3(x * k)); }
+  else {
+    let drop = 0, nl = 0;
+    for (const t of tops) {
+      const end = t.kind === 'chain' && byId(t.chain.endId);
+      if (role === 'leg' && end) { drop += new V3().setFromMatrixPosition(worldM(t)).y - new V3().setFromMatrixPosition(worldM(end)).y; nl++; }
+      if (t.kind === 'chain') { t.chain.joints.forEach(j => j.p = j.p.map(x => r3(x * k))); if (t.chain.bones) t.chain.bones = t.chain.bones.map(x => r3(x * k)); if (end && end.parent === t.id) end.pos = end.pos.map(x => r3(x * k)); if (!end) t.len = r3(t.len * k); }
+      else { t.len = r3(t.len * k); for (const c of kids(t)) c.pos[1] = r3(c.pos[1] * k); }
+    }
+    if (nl) { const dy = drop / nl * (k - 1); for (const r of doc.parts.filter(p => !p.parent)) r.pos[1] = r3(r.pos[1] + dy); } // longer legs lift the body: feet stay on the ground
+  }
+}
+for (const [role, label] of PROPS) {
+  const r = document.createElement('div'); r.className = 'propRow';
+  const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0.4; sl.max = 2.5; sl.step = 0.01; const out = document.createElement('span');
+  r.append(Object.assign(document.createElement('span'), { textContent: label }), sl, out);
+  let cur = 1;
+  sl.onpointerdown = sl.onfocus = () => { cur = (doc.props || {})[role] || 1; };
+  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role === role)) return say('No part has the ' + label + ' role (set ROLE in a part\'s ADVANCED OPTIONS)'); beginLive(); applyProp(role, v / cur); cur = v; doc.props = Object.assign({}, doc.props, { [role]: v }); out.textContent = v.toFixed(2); changed(true); };
+  sl.onchange = () => { endLive(label + ' ' + parseFloat(sl.value).toFixed(2)); changed(); };
+  $('propRows').appendChild(r);
+  extraRefresh.push(() => { const v = (doc.props || {})[role] || 1; if (document.activeElement !== sl) sl.value = v; out.textContent = (+v).toFixed(2); r.style.opacity = doc.parts.some(p => p.role === role) ? 1 : 0.4; });
+}
+
+// MUTATE: six random takes, pick one
+const MUT = { amt: 0.25, what: 'both', seed: 1, opts: [] };
+function mutated(seed) {
+  const d = JSON.parse(snap()), r = rng(seed), a = MUT.amt, j = () => r() * 2 - 1;
+  if (MUT.what !== 'color') for (const p of d.parts) {
+    if (p.kind === 'block' || p.kind === 'chain') { p.w = r3(Math.max(0.05, p.w * (1 + j() * a))); p.d = r3(Math.max(0.05, p.d * (1 + j() * a))); }
+    if (p.kind === 'block') { p.len = r3(Math.max(0.05, p.len * (1 + j() * a))); p.bend = r3(p.bend + j() * a * 25); for (const g of p.rings) { g.sx = r3(Math.max(0, g.sx * (1 + j() * a * 0.6))); g.sz = r3(Math.max(0, g.sz * (1 + j() * a * 0.6))); } }
+    if (p.kind === 'chain') p.chain.joints.forEach(J => { J.s = r3(Math.max(0.1, J.s * (1 + j() * a * 0.6))); });
+    if (p.kind === 'fin') { p.fin.h = r3(Math.max(0.05, p.fin.h * (1 + j() * a))); p.fin.sweep = r3(p.fin.sweep + j() * a); }
+    if (p.kind === 'wing') { p.wing.span = r3(p.wing.span * (1 + j() * a)); p.wing.chord = r3(p.wing.chord * (1 + j() * a)); }
+  }
+  if (MUT.what !== 'shape') {
+    const map = new Map(), hs = j() * a * 0.6;
+    for (const sl of colorSlots(d)) { const c0 = sl.o[sl.f].toLowerCase();
+      if (!map.has(c0)) { const c = new THREE.Color(c0), h = {}; c.getHSL(h); c.setHSL((h.h + hs + j() * a * 0.1 + 1) % 1, Math.min(1, Math.max(0, h.s + j() * a * 0.3)), Math.min(0.95, Math.max(0.05, h.l + j() * a * 0.2))); map.set(c0, '#' + c.getHexString()); }
+      sl.o[sl.f] = map.get(c0); }
+  }
+  return d;
+}
+function renderMut() {
+  const g = $('mutGrid'); g.innerHTML = ''; MUT.opts = [];
+  for (let i = 0; i < 6; i++) {
+    const d = mutated(MUT.seed++); MUT.opts.push(d);
+    const b = document.createElement('button'); b.innerHTML = `<img alt="option ${i + 1}" src="${renderThumb(d, null, 220)}">`;
+    b.onclick = () => { edit(() => { const v = JSON.parse(JSON.stringify(d)); doc.parts = v.parts; doc.layers = v.layers; }, 'Mutated (Ctrl+Z = back)'); $('mutBox').classList.add('hide'); };
+    g.appendChild(b);
+  }
+  for (const b of $('mutAmt').children) b.classList.toggle('on', +b.dataset.v === MUT.amt);
+  for (const b of $('mutWhat').children) b.classList.toggle('on', b.dataset.v === MUT.what);
+}
+for (const [v, l] of [[0.12, 'SMALL'], [0.25, 'MEDIUM'], [0.45, 'WILD']]) { const b = document.createElement('button'); b.textContent = l; b.dataset.v = v; b.onclick = () => { MUT.amt = v; renderMut(); }; $('mutAmt').appendChild(b); }
+for (const [v, l] of [['both', 'SHAPE + COLOR'], ['shape', 'SHAPE'], ['color', 'COLOR']]) { const b = document.createElement('button'); b.textContent = l; b.dataset.v = v; b.onclick = () => { MUT.what = v; renderMut(); }; $('mutWhat').appendChild(b); }
+$('bMutate').onclick = () => { if (walk) stopWalk(); $('mutBox').classList.remove('hide'); renderMut(); };
+$('mutAgain').onclick = renderMut;
+$('mutClose').onclick = () => $('mutBox').classList.add('hide');
+$('bBones').onclick = () => { UI.bones = !UI.bones; saveUI(); refreshLeft(); say('Bones in the GLB ' + (UI.bones ? 'ON' : 'OFF')); };
+extraRefresh.push(() => $('bBones').classList.toggle('on', !!UI.bones));
+
+// ---------------------------------------------------------------- part panel helpers (fins, scatter)
+const prow = (host, cap) => { const r = document.createElement('div'); r.className = 'row'; if (cap) r.innerHTML = `<span class="cap">${cap}</span>`; host.appendChild(r); return r; };
+const pbt = (host, label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; if (cls) x.className = cls; host.appendChild(x); return x; };
+const pcol = (host, cap, get, set) => { const r = prow(host, cap), c = document.createElement('input'); c.type = 'color'; c.value = get() || '#ffffff'; c.oninput = () => { beginLive(); set(c.value); changed(true); }; c.onchange = () => endLive(cap + ' ' + c.value); r.appendChild(c); return r; };
+function finProps(p) {
+  const f = p.fin, fs = section('FIN SHAPE', true);
+  const st = prow(fs, 'STYLE');
+  for (const [k, F] of Object.entries(FINS)) pbt(st, F.label, () => edit(() => { Object.assign(f, newFin(k, f.h / FINS[k].f.h), { c2: f.c2, op: f.op }); }, 'Fin style ' + F.label));
+  toggles(fs, 'SHAPE', [['sail', 'SAIL'], ['tri', 'POINTED'], ['tail', 'FORK'], ['fan', 'FAN']], () => f.shape, v => f.shape = v);
+  field(fs, 'ROOT', () => f.root, v => f.root = Math.max(0, v), 0.05, { range: [0, 8] });
+  field(fs, 'HEIGHT', () => f.h, v => f.h = Math.max(0.05, v), 0.05, { range: [0.1, 8] });
+  field(fs, 'SWEEP', () => f.sweep, v => f.sweep = v, 0.05, { range: [-4, 4] });
+  field(fs, 'RAYS', () => f.ribs, v => f.ribs = Math.max(2, Math.min(40, Math.round(v))), 1, { range: [2, 30], min: 2 });
+  field(fs, 'SCALLOP', () => f.scallop, v => f.scallop = Math.min(0.9, Math.max(0, v)), 0.05, { range: [0, 0.9] });
+  if (f.shape === 'fan') field(fs, 'SPREAD', () => f.spread, v => f.spread = v, 5, { range: [10, 340] });
+  pcol(fs, 'SKIN', () => f.c2, v => f.c2 = v);
+  field(fs, 'CLEAR', () => r3(1 - f.op), v => f.op = Math.min(1, Math.max(0.05, 1 - v)), 0.05, { range: [0, 0.95] });
+  const fa = adv(fs);
+  field(fa, 'THICK', () => f.thick, v => f.thick = Math.max(0.004, v), 0.005, { range: [0.004, 0.4] });
+  field(fa, 'RAY WIDTH', () => f.rib, v => f.rib = Math.max(0.005, v), 0.005, { range: [0.01, 0.4] });
+  fa.insertAdjacentHTML('beforeend', '<div class="note">Rays (part COLOR) fan out of the ROOT line; SKIN stretches between them. SCALLOP cuts the edge between ray tips. SWEEP pushes the tips back. FAN: all rays from one spot (frills, webbing). Gizmo SIZE: Y = height, Z = root. Exports as <Fin>_Skin + _Rays.</div>');
+}
+function scatterProps(p) {
+  const sc = p.scat, b = section('SCATTER', sc.n > 0);
+  field(b, 'COUNT', () => sc.n, v => sc.n = Math.max(0, Math.min(600, Math.round(v))), 1, { range: [0, 300], min: 0 });
+  toggles(b, 'SHAPE', Object.entries(SCAT_SHAPES), () => sc.shape, v => sc.shape = v);
+  toggles(b, 'FROM', [['all', 'ALL'], ['top', 'TOP'], ['sides', 'SIDES'], ['front', 'FRONT'], ['back', 'BACK'], ['bottom', 'BOTTOM']], () => sc.face, v => sc.face = v);
+  field(b, 'SIZE', () => sc.size, v => sc.size = Math.max(0.01, v), 0.01, { range: [0.02, 1.5] });
+  field(b, 'LENGTH', () => sc.len, v => sc.len = Math.max(0.05, v), 0.05, { range: [0.1, 4] });
+  const a = adv(b);
+  field(a, 'RANDOM', () => sc.jit, v => sc.jit = Math.min(1, Math.max(0, v)), 0.05, { range: [0, 1] });
+  const r = prow(a, 'COLOR'), c = document.createElement('input'); c.type = 'color'; c.value = sc.col || p.color;
+  c.onchange = () => edit(() => { sc.col = c.value; }, 'Scatter colour'); r.appendChild(c); pbt(r, 'SAME AS PART', () => edit(() => { sc.col = ''; }, 'Scatter takes the part colour'));
+  pbt(prow(a), 'RESHUFFLE', () => edit(() => { sc.seed = (sc.seed || 1) + 1; }, 'Scatter reshuffled'));
+  a.insertAdjacentHTML('beforeend', '<div class="note">Spikes, crystals, scales, bumps or tufts spread over this part, standing out of the surface. FROM keeps them on one side (TOP = a spiky back). Exports as <Part>_Scatter. Big counts cost triangles (top right).</div>');
 }
 
 // ---------------------------------------------------------------- UI: left panel
@@ -2120,7 +2524,7 @@ function refreshLeft() {
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
   for (const b of $('libGrid').children) b.classList.toggle('on', b.dataset.l === S.limb);
   const la = libAsset(S.limb);
-  $('addNote').textContent = la ? 'Hover a part, click: ' + la.name + ' grows out of the surface (its UP points out, mirror twin off the middle). SIZE scales it.' : S.limb.startsWith('a:') ? 'Pick a part in the library.' : S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. SIZE scales it.';
+  $('addNote').textContent = la && GEN[S.limb] ? 'Hover a part, click: ' + la.name + ' grows out of the surface (fins: root runs front to back). SIZE scales it.' : la ? 'Hover a part, click: ' + la.name + ' grows out of the surface (its UP points out, mirror twin off the middle). SIZE scales it.' : S.limb.startsWith('a:') ? 'Pick a part in the library.' : S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. SIZE scales it.';
   $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
   $('hint').textContent = HELP[S.mode];
   $('creatorBox').classList.toggle('hide', !S.creator); if (S.creator) renderCreator();
@@ -2136,6 +2540,7 @@ function refreshLeft() {
     for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 16)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.classList.toggle('on', c === S.paint); s.onclick = () => { S.paint = c; refreshLeft(); }; pc.appendChild(s); }
   }
   for (const f of leftRefresh) f();
+  for (const f of extraRefresh) f();
 }
 function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
 function renderVbar() {
@@ -2158,7 +2563,7 @@ function renderTree() {
   const walk = (p, depth) => {
     const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : '');
     b.style.paddingLeft = (5 + depth * 12) + 'px';
-    const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
+    const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
     b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span>`;
     b.onclick = () => { S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
     t.appendChild(b);
@@ -2273,7 +2678,7 @@ function renderProps() {
   if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Select a part in the view or the list. ADD grows new parts out of a selected creature.</div>'); return; }
   if (S.wedit === p.id) return shapeProps(p);
   const par = p.parent && byId(p.parent);
-  const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : 'BLOCK');
+  const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : 'BLOCK');
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
   nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
   const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
@@ -2290,26 +2695,33 @@ function renderProps() {
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
   toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; });
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
-  if (p.kind !== 'wing') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
+  if (p.kind !== 'wing' && p.kind !== 'fin') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
   if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
+  if (p.hinge || p.open) field(b, 'OPEN °', () => p.open, v => p.open = Math.max(-45, Math.min(150, v)), 1, { range: [0, 90] });
   const ba = adv(b);
   toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
+  toggles(ba, 'ROLE', [[null, 'NONE'], ['body', 'BODY'], ['head', 'HEAD'], ['neck', 'NECK'], ['leg', 'LEG'], ['arm', 'ARM'], ['tail', 'TAIL']], () => p.role || null, v => p.role = v);
+  if (!p.hinge && !p.open) field(ba, 'HINGE °', () => p.open, v => p.open = v, 1, { range: [-90, 90] });
   field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
   field(ba, 'ROT', () => p.rot, v => p.rot = v, 5);
   if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(ba, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
   if (p.kind === 'wing') return wingProps(p);
+  if (p.kind === 'fin') return finProps(p);
   // shape
   const sh = section('SHAPE');
   const pr = document.createElement('div'); pr.className = 'row';
   for (const k of Object.keys(PRESETS)) { if (p.kind === 'chain' && !['box', 'bevel', 'round', 'oct', 'diamond'].includes(k)) continue; const x = document.createElement('button'); x.textContent = k.toUpperCase(); x.onclick = () => applyPreset(k); pr.appendChild(x); }
   sh.appendChild(pr);
+  toggles(sh, 'SURFACE', [[0, 'FLAT'], [1, 'SOFT'], [2, 'BLOB']], () => p.smooth || 0, v => p.smooth = v);
+  toggles(sh, 'CROSS', [[0, 'BOX'], [3, 'TRI'], [6, 'HEX'], [16, 'ROUND'], [-5, 'STAR']], () => p.prof && p.prof.n ? (p.prof.star ? -p.prof.n : p.prof.n) : 0, v => { p.prof = v < 0 ? { n: -v, star: 0.45 } : { n: v, star: 0 }; });
   if (p.kind === 'block') field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
   const sa = adv(sh);
   field(sa, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
   field(sa, 'END BEV', () => p.cap, v => p.cap = Math.max(0, v), 0.02, { min: 0 });
   field(sa, 'SEGMENTS', () => p.seg, v => p.seg = Math.max(1, Math.min(12, Math.round(v))), 1, { min: 1 });
-  sa.insertAdjacentHTML('beforeend', '<div class="note">EDGE BEV rounds the long edges (big = octagon, max = diamond / oval), END BEV the two ends. SEGMENTS 1 = chamfer, more = round.</div>');
+  if (p.prof && p.prof.n) { field(sa, 'SIDES', () => p.prof.n, v => p.prof.n = Math.max(3, Math.min(32, Math.round(v))), 1, { range: [3, 24], min: 3 }); if (p.prof.star) field(sa, 'STAR DEPTH', () => p.prof.star, v => p.prof.star = Math.min(0.95, Math.max(0.05, v)), 0.05, { range: [0.05, 0.95] }); }
+  sa.insertAdjacentHTML('beforeend', '<div class="note">SURFACE: FLAT = facets, SOFT = smooth shading + soft ring curves, BLOB = fully rounded (slimes, fish, eggs). CROSS = the shape of each slice (BOX keeps the bevels and corner dots). EDGE BEV rounds the long edges (big = octagon, max = diamond / oval), END BEV the two ends. SEGMENTS 1 = chamfer, more = round.</div>');
   if (p.kind === 'block') {
     field(sa, 'BEND DIR', () => p.bendDir, v => p.bendDir = v, 15);
     field(sa, 'SMOOTH', () => p.sub, v => p.sub = Math.max(0, Math.min(16, Math.round(v))), 1, { min: 0 });
@@ -2318,7 +2730,11 @@ function renderProps() {
     const c = section('CHAIN SEGMENTS');
     field(c, 'SECTIONS', () => p.chain.n, v => p.chain.n = Math.max(0, Math.round(v)), 1, { min: 0 });
     field(c, 'END SIZE', () => p.chain.end, v => p.chain.end = Math.max(0.01, v), 0.05);
+    field(c, 'CURL °', () => p.chain.curl || 0, v => p.chain.curl = v, 10, { range: [-900, 900] });
     const ca = adv(c);
+    field(ca, 'SPIRAL', () => p.chain.spiral || 0, v => p.chain.spiral = Math.min(1, Math.max(0, v)), 0.05, { range: [0, 1] });
+    field(ca, 'CURL DIR', () => p.chain.curlDir || 0, v => p.chain.curlDir = v, 15, { range: [-180, 180] });
+    ca.insertAdjacentHTML('beforeend', '<div class="note">CURL rolls the chain up (tentacles, curly tails, ram horns, shells: 360 = one full turn). SPIRAL makes the tip roll tighter. CURL DIR = which way it rolls.</div>');
     ca.insertAdjacentHTML('beforeend', '<div class="note">SECTIONS 0 = auto (as long as wide).</div>');
     toggles(ca, 'MODE', [['segments', 'SEGMENTS'], ['smooth', 'SMOOTH']], () => p.chain.mode, v => p.chain.mode = v);
     field(ca, 'GAP', () => p.chain.gap, v => p.chain.gap = Math.max(0, v), 0.02, { min: 0 });
@@ -2372,11 +2788,15 @@ function renderProps() {
   // repeat
   const rp = section('REPEAT');
   field(rp, 'COUNT', () => p.rep.n, v => p.rep.n = Math.max(1, Math.min(64, Math.round(v))), 1, { min: 1 });
-  if (par && par.kind === 'chain') toggles(rp, 'ALONG', [[true, 'CHAIN'], [false, 'STEP']], () => p.rep.along, v => p.rep.along = v);
-  if (p.rep.along && par && par.kind === 'chain') field(rp, 'TO', () => p.rep.to, v => p.rep.to = Math.min(1, Math.max(0, v)), 0.05);
+  toggles(rp, 'AROUND', [['', 'OFF'], ['y', 'Y'], ['x', 'X'], ['z', 'Z']], () => p.rep.around || '', v => { p.rep.around = v; if (v) { p.sym = false; if (p.rep.n < 2) p.rep.n = 5; } });
+  if (p.rep.around) rp.insertAdjacentHTML('beforeend', '<div class="note">RADIAL: COUNT copies spread evenly around the ' + (par ? 'parent\'s' : 'world') + ' ' + p.rep.around.toUpperCase() + ' axis (starfish arms, tentacle rings, flower mouths, spider legs). Symmetry X is set OFF.</div>');
+  else if (par && par.kind === 'chain') toggles(rp, 'ALONG', [[true, 'CHAIN'], [false, 'STEP']], () => p.rep.along, v => p.rep.along = v);
+  if (p.rep.around) {}
+  else if (p.rep.along && par && par.kind === 'chain') field(rp, 'TO', () => p.rep.to, v => p.rep.to = Math.min(1, Math.max(0, v)), 0.05);
   else { field(rp, 'STEP', () => p.rep.step, v => p.rep.step = v, 0.05); field(rp, 'TURN', () => p.rep.rstep, v => p.rep.rstep = v, 5); }
   field(rp, 'END SCALE', () => p.rep.sc, v => p.rep.sc = Math.max(0.01, v), 0.05);
-  rp.insertAdjacentHTML('beforeend', '<div class="note">Copies for spines, fins, teeth, claws. On a chain: spread ALONG it from ALONG to TO.</div>');
+  rp.insertAdjacentHTML('beforeend', '<div class="note">Copies for spines, fins, teeth, claws. On a chain: spread ALONG it from ALONG to TO. AROUND = radial copies.</div>');
+  if (p.kind === 'block' || p.kind === 'chain') scatterProps(p);
   // rings
   if (p.kind === 'block') {
     const rg = section('RINGS', S.mode === 'rings');
@@ -2396,11 +2816,12 @@ function renderProps() {
       const rr = document.createElement('div'); rr.className = 'row';
       const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; rr.appendChild(x); };
       mk('POINT', () => edit(() => { r.sx = 0; r.sz = 0; }, 'Ring merged to a point'));
-      mk('RESET', () => edit(() => Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }), 'Ring reset'));
+      mk('RESET', () => edit(() => { Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }); delete r.k; }, 'Ring reset'));
+      if (r.k) mk('RESET CORNERS', () => edit(() => { delete r.k; }, 'Ring corners back'));
       mk('DELETE', () => { if (p.rings.length <= 2) return say('Keep at least 2 rings'); edit(() => { p.rings.splice(S.ring, 1); S.ring = -1; }, 'Ring deleted'); }, 'warn');
       rg.appendChild(rr);
     }
-    rg.insertAdjacentHTML('beforeend', '<div class="note">Pick a ring to edit it. AT 0 = base, 1 = tip. SIZE 0 = point. OFFSET = droop, hook, shear. Add rings with LOOP CUT.</div>');
+    rg.insertAdjacentHTML('beforeend', '<div class="note">Pick a ring to edit it. AT 0 = base, 1 = tip. SIZE 0 = point. OFFSET = droop, hook, shear. Drag the 4 green corner dots in the view to shape the ring unevenly (CROSS = BOX). Add rings with LOOP CUT.</div>');
   }
 }
 function wingProps(p) {
@@ -2512,7 +2933,7 @@ $('fOpen').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text
 function norm(d) { // fill fields an older or hand-made file lacks
   if (!d || !Array.isArray(d.parts)) throw new Error('no parts');
   if (!Array.isArray(d.patterns)) d.patterns = []; if (!Array.isArray(d.layers)) d.layers = [];
-  for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined) p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); if (p.mirror === false && p.sym == null) p.sym = false; delete p.mirror; p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; if (p.kind === 'wing') p.wing = Object.assign(JSON.parse(JSON.stringify(WING_BASE)), p.wing); }
+  for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined) p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); if (p.mirror === false && p.sym == null) p.sym = false; delete p.mirror; p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; if (p.kind === 'wing') p.wing = Object.assign(JSON.parse(JSON.stringify(WING_BASE)), p.wing); if (p.kind === 'fin') p.fin = Object.assign(JSON.parse(JSON.stringify(FIN_BASE)), p.fin); p.scat = Object.assign(def.scat, p.scat); p.prof = Object.assign(def.prof, p.prof); }
   return d;
 }
 function loadJson(t) {

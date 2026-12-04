@@ -43,7 +43,19 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - PATTERNS (left panel) > PATTERN EDITOR: a square tile editor. DRAW (click corners), RECT, SHAPE (n-sided or star), SELECT (drag to move, drag red corners, wheel = turn, Shift + wheel = size, Del, Ctrl+D). Grid snap (Shift = free). Whole-pattern MIRROR X / Y and RADIAL copies. Presets: STRIPES, SPOTS, DIAMONDS, CHEVRON, TIGER, SCALES, STARS. Patterns are saved in the project and kept when loading a starter.
 - Put a pattern ON SELECTED PART or ON WHOLE CREATURE. Each use (layer) has: parts list (+ SELECTED PART, + CHILDREN), FROM (ALL SIDES / FRONT / SIDE / BACK / TOP / MY VIEW = the current camera), SIZE, TURN, RAISE (plate height), COLOR, TILE / ONCE; advanced: SLIDE, JITTER, THROUGH (both sides). The pattern is real raised geometry clipped to the part surface; it follows the part, its mirror twin and its repeat copies, and exports as `<Part>_Pattern<n>` meshes.
 - REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
+- BODY starters (FILE box): QUAD, BIPED, SERPENT, BIRD, FISH, INSECT, SPIDER, BLOB. Their parts carry a ROLE (part panel, advanced: BODY / HEAD / NECK / LEG / ARM / TAIL).
+- PROPORTIONS (CREATURE box): HEAD, BODY, LEGS, ARMS, NECK, TAIL sliders scale every part with that role. LEGS lifts the body so the feet stay on the ground.
+- MUTATE (CREATURE box): 6 random takes on the creature (AMOUNT SMALL / MEDIUM / WILD, CHANGE SHAPE + COLOR / SHAPE / COLOR). Click one to use it (Ctrl+Z goes back), AGAIN = 6 new ones.
+- FINS (ADD library): DORSAL, CREST, SIDE FIN, FISH TAIL, FRILL, WEBBING: skin between rays. FIN SHAPE panel: STYLE, SHAPE (SAIL / POINTED / FORK / FAN), ROOT, HEIGHT and more.
+- MOUTHS (ADD library): BEAST JAW, CROC JAW, BEAK. Select the lower jaw: OPEN ° opens the mouth. Any part can hinge (HINGE ° in advanced).
+- CURLS (ADD library): TENTACLE, RAM HORN, CURLY TAIL, SHELL, ANTENNA. Any chain: CURL ° (360 = one turn), SPIRAL (tighter at the tip), CURL DIR.
+- SURFACE (part panel): FLAT, SOFT (smooth shading), BLOB (fully rounded). CROSS: BOX, TRI, HEX, ROUND, STAR (+ SIDES, STAR DEPTH).
+- Ring corners: in RINGS mode a BOX ring shows 4 green dots; drag one to pull that corner (peaks, ridges). RESET CORNERS clears them.
+- REPEAT > AROUND X / Y / Z: COUNT copies spread evenly around the parent's axis (starfish arms, tentacle rings, spider legs).
+- SCATTER (part panel): COUNT spikes, crystals, scales, bumps or tufts over the surface. SIZE, LENGTH, JITTER, SEED, FROM (ALL / TOP / SIDES / FRONT / BACK / BOTTOM), colour. Exports as `<Part>_Scatter`.
 
 ## Export
 
 EXPORT ZIP gives `<Name>.glb` (one mesh per part, 1 unit = 1 stud, front = -Z), `<Name>_colors.json` (Ice Rescue colors.json format, plus `parent`) and `<Name>.forge.json` (the project, OPEN loads it). The project autosaves in the browser.
+
+BONES IN GLB (FILE > ADVANCED OPTIONS): the GLB also gets a skeleton. A `Root` bone at the origin, one bone per part (and per mirror side), chain joints get their own bones; chain vertices blend 2 bones, other parts follow 1. Off by default (plain meshes). Not yet checked in Blender or Roblox import.
