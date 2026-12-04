@@ -914,8 +914,6 @@ const dummy = new THREE.Group(); // a 5-stud blocky avatar for scale
   }
   dummy.position.set(-7, 0, 0); scene.add(dummy); }
 const partsGroup = new THREE.Group(); scene.add(partsGroup);
-const afterGhost = new THREE.Group(); scene.add(afterGhost); // gizmo drag: where the links land on release
-const AFTER_MAT = new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.28, depthWrite: false });
 const marks = new THREE.Group(); scene.add(marks);
 const dotGeo = new THREE.SphereGeometry(1, 12, 8), dots = [], wheelDots = []; // joint handles; wheelDots also hold the root and end // rings, ghosts (always on top)
 const refPlanes = {};
@@ -980,11 +978,16 @@ const MIR = new M4().makeScale(-1, 1, 1);
 let meshList = [], heavy = new Map(), cmpItems = [];
 const TRI_LIMIT = 20000;
 let LOD = 1; // DETAIL: 1 full, 0.5 med, 0.25 low (bevel segments, round sections, smooth rings, scatter count)
-function rebuild() {
+function rebuild() { // gizmo drag: draw a copy with the links re-seated, the doc keeps the drag's own numbers (re-seating it live fought the gizmo)
+  if (!dragging || doc.autoLink === false) return rebuildNow();
+  const keep = doc; doc = JSON.parse(JSON.stringify(doc));
+  try { rebuildNow(); } finally { doc = keep; chainCache.clear(); worldCache.clear(); }
+}
+function rebuildNow() {
   doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
   if (S.wedit && (S.sel !== S.wedit || !byId(S.wedit))) { S.wedit = null; S.wel = null; } // left EDIT AS SHAPES by picking something else
   chainCache.clear(); worldCache.clear();
-  if (!dragging) relinkAll(); // gizmo drags: links re-seat once on release (live, the gizmo and the re-seat fought and the end flew off)
+  relinkAll();
   solveAllIK();
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear(); meshList = [];
@@ -1035,27 +1038,7 @@ function rebuild() {
   heavy = new Map(); // shortcut: 20,000 tris per MeshPart import = Roblox docs as of October 2026 (fwjelaa vault "Triangle Budget"); recheck before relying on it
   for (const m of meshList) { const t = m.geometry.attributes.position.count / 3, nm = (byId(m.userData.pid) || {}).name; if (t > TRI_LIMIT && nm) heavy.set(nm, Math.max(heavy.get(nm) || 0, t)); }
   if (heavy.size) $('stats').insertAdjacentHTML('beforeend', '<br><b>OVER 20K TRIS IN ONE MESH (Roblox import limit): ' + [...heavy].map(([n, t]) => esc(n) + ' ' + Math.round(t / 1000) + 'K').join(', ') + '</b><br><b>lower SEGMENTS / sections / pattern detail</b>');
-  drawMarks(); layoutCompare(); drawAfter();
-}
-function drawAfter() { // during a gizmo drag: a see-through copy of the parts that move when the links re-seat on release
-  for (const m of afterGhost.children) m.geometry.dispose();
-  afterGhost.clear();
-  if (!dragging || doc.autoLink === false) return;
-  const r = m => m.elements.map(v => v.toFixed(3)).join();
-  const key = p => { const e = p.kind === 'chain' && byId(p.chain.endId); return r(worldM(p)) + (p.kind === 'chain' ? p.chain.joints.map(j => j.p.map(v => v.toFixed(3))).join() + (e ? r(worldM(e)) : '') : ''); };
-  const live = new Map(doc.parts.map(p => [p.id, key(p)]));
-  withDoc(JSON.parse(JSON.stringify(doc)), () => {
-    relinkAll(); solveAllIK();
-    for (const p of doc.parts) {
-      if (key(p) === live.get(p.id)) continue;
-      let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
-      for (const im of instances(p)) for (const pc of pcs) if (pc.geo) for (const sd of mirrored(p) ? [0, 1] : [0]) {
-        const mesh = new THREE.Mesh(pc.geo, AFTER_MAT);
-        mesh.matrixAutoUpdate = false; mesh.matrix.copy(sd ? MIR.clone().multiply(im) : im); mesh.renderOrder = 11;
-        afterGhost.add(mesh);
-      }
-    }
-  });
+  drawMarks(); layoutCompare();
 }
 
 // ---------------------------------------------------------------- patterns: 2D shapes in a square tile, projected onto parts as raised plates
