@@ -12,7 +12,7 @@
    PICTURE: the live 3D model itself, filling the middle, on the navy of the Ice Rescue render sheets.
    COLOUR and TYPE: near-black panels, grey / desaturated blue accent, no orange; Roboto Mono, light Inter title.
    LAYOUT: tools left, viewport centre, parts + properties right; stacks under 1000px. */
-:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1e262f;--ink:#07080a;--accent:#8ea3b8;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--red:#c4625c;--view:#0a1030}
+:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1e262f;--ink:#07080a;--accent:#8ea3b8;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--red:#c4625c;--view:#0a1030;--accRGB:142,163,184;--pri:#1b2430}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
@@ -20,12 +20,12 @@ body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono
 #app.noL{--lw:0px}#app.noR{--rw:0px}#app.noL #left,#app.noR #right{display:none}
 .side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
 h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
-.sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(142,163,184,.4);padding-bottom:8px}
-.box{background:var(--panel);outline:1px solid rgba(142,163,184,.45);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);position:relative}
+.sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(var(--accRGB),.4);padding-bottom:8px}
+.box{background:var(--panel);outline:1px solid rgba(var(--accRGB),.45);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);position:relative}
 .box::after{content:"";position:absolute;right:0;top:0;width:14px;height:1px;background:var(--faint);transform-origin:right top;transform:rotate(45deg) translateX(1px)}
 .box>.t{font-size:12px;font-weight:700;color:var(--light);cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:8px}
 .box>.t::after{content:"\25BE";color:var(--dim)}.box.closed>.t::after{content:"\25B8"}
-.box>.t:hover{color:#fff}
+.box>.t:hover{color:var(--text)}
 .box.closed{padding-bottom:8px}.box.closed>:not(.t){display:none!important}
 #modal .box>.t,#tips>.t{cursor:default}#modal .box>.t::after,#tips>.t::after{content:none}
 #patEd{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:8}
@@ -38,6 +38,7 @@ h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 @media(max-width:1000px){#peBody{grid-template-columns:1fr}}
 .lrow{display:flex;gap:4px;align-items:center}.lrow .node{flex:1}
 #view.sil #hint{color:#1d2633;text-shadow:none}#view.sil #stats{color:#4b5664}
+#themeBox{position:absolute;right:10px;top:72px;width:290px;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.5)}#themeBox .t{cursor:default}#themeBox .t::after{content:none}
 #tips{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,90%);z-index:5;font-size:13px;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.5)}
 details.adv{border-top:1px dashed var(--faint);padding-top:2px}
 details.adv>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--tdim);list-style:none;padding:4px 0;user-select:none}
@@ -50,12 +51,12 @@ details.adv>summary:hover{color:var(--light)}
 .cap{font-size:11px;color:var(--tdim);width:66px;flex:none}
 .row.slide{flex-wrap:nowrap}
 .row.slide input[type=range]{flex:1;width:auto;min-width:50px}
-button{font:700 12px "Roboto Mono",monospace;color:var(--accent);background:var(--panel);border:1px solid rgba(142,163,184,.65);min-height:28px;padding:0 9px;cursor:pointer;white-space:nowrap}
+button{font:700 12px "Roboto Mono",monospace;color:var(--accent);background:var(--panel);border:1px solid rgba(var(--accRGB),.65);min-height:28px;padding:0 9px;cursor:pointer;white-space:nowrap}
 button:hover{background:var(--hover)}
 button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 button.on:hover{background:var(--light)}
 button.warn{color:var(--red);border-color:rgba(196,98,92,.7)}
-button.pri{color:var(--light);border-color:var(--light);background:#1b2430}
+button.pri{color:var(--light);border-color:var(--light);background:var(--pri)}
 #modes{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 #modes button{grid-column:span 2;min-height:40px;font-size:13px}
 #modes button.sm{grid-column:span 2;min-height:28px;font-size:11px}
@@ -72,7 +73,7 @@ input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:n
 #view{position:relative;background:var(--view);overflow:hidden}
 #view canvas{display:block;width:100%;height:100%}
 #vbar{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px;z-index:2}
-#vbar button{background:rgba(17,21,26,.85)}
+#vbar button{background:color-mix(in srgb,var(--panel) 85%,transparent)}
 #vbar button.on{background:var(--accent)}
 #hint{position:absolute;left:10px;bottom:10px;right:10px;font-size:11px;color:var(--light);text-shadow:0 1px 2px #000;pointer-events:none}
 #stats{position:absolute;right:10px;top:12px;font-size:11px;color:var(--tdim);pointer-events:none;text-align:right}
@@ -146,7 +147,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   <div class="box"><div class="t">// CREATURE</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
-    <div class="row"><button id="bLink">AUTO LINK</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
+    <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
    </div></details>
   </div>
@@ -364,7 +365,10 @@ function mirrored(p) { // does this part get a mirror twin?
   if (!symOn(p)) return false;
   const par = p.parent && byId(p.parent);
   if (par && mirrored(par)) return true;
-  return !centred(p);
+  return !p.mid && !centred(p);
+}
+function pinMiddle(p) { // before a drag: parts on the middle line stay single when moved off it (no twin pops up mid-drag)
+  for (const q of subtree(p)) if (symOn(q) && !mirrored(q)) q.mid = true;
 }
 
 // ---------------------------------------------------------------- maths: meshes
@@ -468,8 +472,9 @@ function newWing(k, scale = 1) {
 function wingPieces(p) {
   const w = p.wing, Sp = Math.max(0.05, w.span), C = Math.max(0.02, w.chord), th = Math.max(0.005, w.thick), tanS = Math.tan(Math.max(-75, Math.min(75, w.sweep)) * D2R);
   const D = (x, z, y) => new V3(x, y - w.arch * (x / Sp) ** 2, z + x * tanS); // flat layout -> bent, swept wing
-  const out = new Map(); // piece name -> { pos: [], col, op }
-  const piece = (name, col, op) => { if (!out.has(name)) out.set(name, { pos: [], col, op }); return out.get(name).pos; };
+  const els = []; let cur = null; // elements: one feather, finger, pane... each { key, pivot, parts: piece name -> { pos, col, op } }
+  const elem = (key, pivot) => { cur = { key, pivot, parts: new Map() }; els.push(cur); };
+  const piece = (name, col, op) => { if (!cur.parts.has(name)) cur.parts.set(name, { pos: [], col, op }); return cur.parts.get(name).pos; };
   const tri = (arr, a, b, c, want) => { // a, b, c: [x, y, z] in the flat layout; want: the side the face should look to
     const A = D(a[0], a[2], a[1]), B = D(b[0], b[2], b[1]), Cc = D(c[0], c[2], c[1]);
     const n = new V3().subVectors(B, A).cross(new V3().subVectors(Cc, A));
@@ -498,15 +503,17 @@ function wingPieces(p) {
   };
   const bez = (a, c, b, n = 4) => { const o = []; for (let i = 1; i < n; i++) { const t = i / n, u = 1 - t; o.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); } return o; };
   if (w.type === 'feather') {
+    elem('Arm', D(0, 0, 0.02));
     rod(piece('Arm', p.color), [[0, 0], [Sp * 0.38, C * 0.06], [Sp * 0.7, 0], [Sp * 0.97, -C * 0.02]], w.bone, w.bone * 0.45, 0.02);
     (w.layers || []).forEach((L, li) => {
-      const arr = piece(L.name || 'Layer' + (li + 1), L.color || p.color), n = Math.max(1, Math.min(40, Math.round(L.n)));
+      const nm = L.name || 'Layer' + (li + 1), n = Math.max(1, Math.min(40, Math.round(L.n)));
       for (let k = 0; k < n; k++) {
         const u = n > 1 ? k / (n - 1) : 0.5, s = L.from + (L.to - L.from) * u, l = Math.max(0.02, C * (L.l0 + (L.l1 - L.l0) * u)), fw = Math.max(0.02, C * L.w);
         const ang = (L.fan0 + (L.fan1 - L.fan0) * u) * D2R, dx = Math.sin(ang), dz = Math.cos(ang), hw = fw / 2, tip = Math.max(0, Math.min(1, L.tip)), tl = Math.min(l * 0.5, fw * 0.7 * tip);
         const loc = [[0, -hw * 0.6], [l * 0.2, -hw], [l - tl, -hw]]; if (tip < 0.98) loc.push([l, -hw * (1 - tip)], [l, hw * (1 - tip)]); else loc.push([l, 0]); loc.push([l - tl, hw], [l * 0.2, hw], [0, hw * 0.6]);
-        const bx = s * Sp, bz = -C * 0.04;
-        slab(arr, loc.map(([a, b]) => [bx + dx * a + dz * b, bz + dz * a - dx * b]), (L.y || 0) + (k % 2) * th * 0.45, th);
+        const bx = s * Sp, bz = -C * 0.04, y = (L.y || 0) + (k % 2) * th * 0.45;
+        elem(nm + ' ' + (k + 1), D(bx, bz, y));
+        slab(piece(nm, L.color || p.color), loc.map(([a, b]) => [bx + dx * a + dz * b, bz + dz * a - dx * b]), y, th);
       }
     });
   } else if (w.type === 'membrane') {
@@ -516,14 +523,13 @@ function wingPieces(p) {
     const poly = [[0, 0], E, W, tips[0]];
     for (let i = 1; i < nf; i++) poly.push(...bez(tips[i - 1], pull(tips[i - 1], tips[i], W), tips[i]), tips[i]);
     poly.push(...bez(tips[nf - 1], pull(tips[nf - 1], R, E), R), R);
-    slab(piece('Skin', w.c2), poly, 0, th);
-    const bones = piece('Bones', p.color);
-    rod(bones, [[0, 0], E, W], w.bone, w.bone * 0.8);
-    for (const t of tips) rod(bones, [W, t], w.bone * 0.6, w.bone * 0.25);
-    rod(bones, [W, [W[0] + Sp * 0.06, W[1] - Sp * 0.08]], w.bone * 0.7, w.bone * 0.15); // thumb claw
+    elem('Skin', D(0, 0, 0)); slab(piece('Skin', w.c2), poly, 0, th);
+    elem('Arm', D(0, 0, 0)); rod(piece('Bones', p.color), [[0, 0], E, W], w.bone, w.bone * 0.8);
+    rod(piece('Bones', p.color), [W, [W[0] + Sp * 0.06, W[1] - Sp * 0.08]], w.bone * 0.7, w.bone * 0.15); // thumb claw
+    tips.forEach((t, i) => { elem('Finger ' + (i + 1), D(W[0], W[1], 0)); rod(piece('Bones', p.color), [W, t], w.bone * 0.6, w.bone * 0.25); });
   } else { // insect: a fore pane and a hind pane, with veins
-    const skin = piece('Panes', w.c2, w.op < 1 ? Math.max(0.05, w.op) : undefined), veins = piece('Veins', p.color);
-    const pane = (len, wid, ang, z0) => {
+    const pane = (len, wid, ang, z0, key) => {
+      elem(key, D(0, z0, 0)); const skin = piece('Panes', w.c2, w.op < 1 ? Math.max(0.05, w.op) : undefined), veins = piece('Veins', p.color);
       const ca = Math.cos(ang * D2R), sa = Math.sin(ang * D2R), N = 28, front = [], back = [];
       for (let i = 0; i <= N; i++) {
         const t = i / N * Math.PI, x = len * (1 - Math.cos(t)) / 2, f = Math.sin(t) * (1 - w.point * (i / N) ** 3) * Math.min(1, (x / len) / 0.08 + 0.15);
@@ -536,18 +542,38 @@ function wingPieces(p) {
       const nv = Math.max(0, Math.min(12, Math.round(w.veins)));
       for (let v = 1; v <= nv; v++) { const i = Math.round(N - v / (nv + 1) * N * 0.85); rod(veins, [rot([len * 0.04, 0]), rot([back[i][0] * 0.55, back[i][1] * 0.35]), rot(back[i])], w.bone, w.bone * 0.6, 0); }
     };
-    pane(Sp, C, 0, 0);
-    if (w.hind > 0.01) pane(Sp * w.hind, C * Math.min(1.6, w.hind * 1.1), w.hindAng, C * 0.18);
+    pane(Sp, C, 0, 0, 'Fore');
+    if (w.hind > 0.01) pane(Sp * w.hind, C * Math.min(1.6, w.hind * 1.1), w.hindAng, C * 0.18, 'Hind');
   }
-  const pieces = [];
-  for (const [name, o] of out) {
+  // EDIT AS SHAPES moves, turns, sizes or hides single elements (w.ov[key] = { t, r, s, hide }), about the element's own root
+  const ov = w.ov || {}, piv = new Map(), shapes = S.wedit === p.id, out = new Map(), pieces = [];
+  for (const e of els) {
+    piv.set(e.key, e.pivot);
+    const o = ov[e.key]; if (o && o.hide) continue;
+    const M = o ? new M4().makeTranslation(e.pivot.x + o.t[0], e.pivot.y + o.t[1], e.pivot.z + o.t[2]).multiply(new M4().makeRotationFromEuler(eul(o.r))).multiply(new M4().makeScale(...o.s)).multiply(new M4().makeTranslation(-e.pivot.x, -e.pivot.y, -e.pivot.z)) : null;
+    for (const [name, pt] of e.parts) {
+      if (M) { const v = new V3(); for (let i = 0; i < pt.pos.length; i += 3) { v.fromArray(pt.pos, i).applyMatrix4(M); v.toArray(pt.pos, i); } }
+      if (shapes) { out.set(e.key + '/' + name, { pos: pt.pos, col: pt.col, op: pt.op, name, el: e.key }); continue; }
+      if (!out.has(name)) out.set(name, { pos: [], col: pt.col, op: pt.op, name });
+      const a = out.get(name).pos; for (let i = 0; i < pt.pos.length; i++) a.push(pt.pos[i]);
+    }
+  }
+  wingPivots.set(p.id, piv);
+  for (const o of out.values()) {
     if (!o.pos.length) continue;
     const a = o.pos;
     if (w.flip) for (let i = 0; i < a.length; i += 9) { for (let k = 0; k < 9; k += 3) a[i + k] = -a[i + k]; for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals();
-    pieces.push({ geo: g, col: o.col, op: o.op, name });
+    pieces.push({ geo: g, col: o.col, op: o.op, name: o.name, el: o.el });
   }
   return pieces;
+}
+const wingPivots = new Map(); // wing id -> element key -> its root (wing space, before the left-side flip)
+function wingElM(p, key) { // world matrix of one wing element's gizmo (no size)
+  const w = p.wing, pv = (wingPivots.get(p.id) || new Map()).get(key); if (!pv) return null;
+  const o = (w.ov || {})[key] || { t: [0, 0, 0], r: [0, 0, 0] }, f = w.flip ? -1 : 1;
+  const q = new Q().setFromEuler(eul(o.r)); if (w.flip) { q.y = -q.y; q.z = -q.z; } // a left wing: the same turn, mirrored
+  return worldM(p).clone().multiply(new M4().compose(new V3(f * (pv.x + o.t[0]), pv.y + o.t[1], pv.z + o.t[2]), q, new V3(1, 1, 1)));
 }
 
 // ---------------------------------------------------------------- link: a chain's root slides over its parent to the spot closest to its first joint
@@ -727,6 +753,10 @@ const GIZMO_COL = { translate: 0x8aa9c6, rotate: 0x93b89c, scale: 0xb7a0c9 };
     o.material.opacity = Math.min(o.material.opacity, 0.85); o.material._opacity = o.material.opacity;
   });
 })();
+(function onlyAxisRings() { // the free-spin ball and the view ring spun parts wildly: keep only the X / Y / Z rings
+  const gz = tc._gizmo; if (!gz) return;
+  for (const set of [gz.gizmo.rotate, gz.picker.rotate]) for (const o of [...set.children]) if (o.name === 'XYZE' || o.name === 'E') set.remove(o);
+})();
 const proxy = new THREE.Object3D(); scene.add(proxy);
 let dragging = false;
 tc.addEventListener('dragging-changed', e => {
@@ -758,6 +788,7 @@ const MIR = new M4().makeScale(-1, 1, 1);
 let meshList = [];
 function rebuild() {
   doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
+  if (S.wedit && (S.sel !== S.wedit || !byId(S.wedit))) { S.wedit = null; S.wel = null; } // left EDIT AS SHAPES by picking something else
   chainCache.clear(); worldCache.clear();
   relinkAll();
   solveAllIK();
@@ -773,13 +804,16 @@ function rebuild() {
       tris += pc.geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
       inst.forEach((im, i) => {
         for (const side of mir ? [0, 1] : [0]) {
-          const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color);
-          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow, pc.op));
+          const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = S.wedit && p.id !== S.wedit; // EDIT AS SHAPES: the rest is see-through
+          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op));
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
           mesh.castShadow = !S.xray; mesh.receiveShadow = true;
-          mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name };
-          if (p.id === S.sel && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
+          mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el };
+          if (ghost) mesh.castShadow = false;
+          if (S.wedit ? pc.el === S.wel && pc.el !== undefined : false) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.55; }
+          else if (S.wedit) {}
+          else if (p.id === S.sel && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
           else if (p.id === S.sel) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
           partsGroup.add(mesh); meshList.push(mesh);
         }
@@ -795,7 +829,7 @@ function rebuild() {
       if (!geo) continue;
       tris += geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
       inst.forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
-        const mesh = new THREE.Mesh(geo, mat(L.color, false));
+        const mesh = new THREE.Mesh(geo, mat(L.color, false, S.wedit ? 0.16 : 1));
         mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
         mesh.castShadow = !S.xray; mesh.receiveShadow = true;
         mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, layer: L.id, li };
@@ -1020,6 +1054,7 @@ function drawMarks() {
 // ---------------------------------------------------------------- gizmo: part or ring
 function gizmoTarget() { // { m: world matrix of the gizmo, kind }
   const p = byId(S.sel); if (!p || S.mode === 'add' || S.mode === 'cut') return null;
+  if (S.wedit) { const m = S.wel && wingElM(p, S.wel); return m ? { kind: 'el', m } : null; }
   if (S.mode === 'joints') { const j = p.kind === 'chain' && p.chain.joints[S.joint]; return j ? { kind: 'joint', m: worldM(p).clone().multiply(new M4().makeTranslation(...j.p)) } : null; }
   if (S.mode === 'rings') {
     const r = p.rings[S.ring]; if (!r || p.kind !== 'block') return null;
@@ -1039,12 +1074,41 @@ function syncProxy() {
   tc.setTranslationSnap(S.snap && !S.gsnap ? S.snap : null); tc.setRotationSnap(S.rsnap ? S.rsnap * D2R : null); tc.setScaleSnap(S.snap ? 0.05 : null);
 }
 let drag0 = null;
+const ptr = { x: 0, y: 0, ctrl: false, shift: false }; // the mouse, read before TransformControls handles the same move
+window.addEventListener('pointermove', e => Object.assign(ptr, { x: e.clientX, y: e.clientY, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }), true);
+window.addEventListener('pointerdown', e => Object.assign(ptr, { x: e.clientX, y: e.clientY, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }), true);
+function toScreen(v) { const r = renderer.domElement.getBoundingClientRect(), q = v.clone().project(cam); return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height]; }
 function startDrag() {
   beginLive();
   const p = byId(S.sel);
   drag0 = { p: JSON.parse(JSON.stringify(p)), m: proxy.matrixWorld.clone(), inv: null };
   const par = p.parent && byId(p.parent);
   drag0.attachInv = (par ? attachM(par, p) : new M4()).invert();
+  if (S.mode === 'select') pinMiddle(p);
+  if (S.gizmo === 'rotate' && /^[XYZ]$/.test(tc.axis)) { // our own turn: the angle of the mouse around the gizmo centre, 1 : 1
+    const q0 = proxy.quaternion.clone(), ax = new V3(...{ X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }[tc.axis]);
+    if (tc.space === 'local') ax.applyQuaternion(q0);
+    const c = proxy.position.clone(), [cx, cy] = toScreen(c), toCam = cam === persp ? persp.position.clone().sub(c).normalize() : cam.getWorldDirection(new V3()).negate();
+    const [ex, ey] = toScreen(c.clone().add(ax)); // the axis drawn on screen: edge-on rings use a straight drag across it
+    drag0.rot = { q0, ax, cx, cy, sign: ax.dot(toCam) >= 0 ? 1 : -1, edge: Math.abs(ax.dot(toCam)) < 0.25, a0: Math.atan2(-(ptr.y - cy), ptr.x - cx), x0: ptr.x, y0: ptr.y, sx: -(ey - cy), sy: ex - cx, last: 0, turns: 0 };
+  }
+  if (S.wedit && S.wel) { const w = p.wing; w.ov = w.ov || {}; drag0.el = w.ov[S.wel] = w.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; drag0.s0 = [...drag0.el.s]; }
+  if (S.gizmo === 'scale' && /^[XYZ]$/.test(tc.axis)) { // which end of the axis was grabbed: that end moves, the other stays
+    const loc = tc.pointStart.clone().applyQuaternion(proxy.quaternion.clone().invert());
+    drag0.side = Math.sign(loc[tc.axis.toLowerCase()]) || 1;
+  }
+}
+function dragTurn() { // proxy rotation from the mouse, snapped unless Shift is held
+  const R = drag0.rot; let ang;
+  if (R.edge) { const L = Math.hypot(R.sx, R.sy) || 1; ang = ((ptr.x - R.x0) * R.sx + (ptr.y - R.y0) * R.sy) / L * -0.01; }
+  else {
+    let a = Math.atan2(-(ptr.y - R.cy), ptr.x - R.cx) - R.a0;
+    a = Math.atan2(Math.sin(a), Math.cos(a)); if (a - R.last > Math.PI) R.turns--; else if (R.last - a > Math.PI) R.turns++; R.last = a;
+    ang = (a + R.turns * 2 * Math.PI) * R.sign;
+  }
+  if (S.rsnap && !ptr.shift) ang = Math.round(ang / (S.rsnap * D2R)) * S.rsnap * D2R;
+  proxy.quaternion.copy(new Q().setFromAxisAngle(R.ax, ang).multiply(R.q0)); proxy.updateMatrixWorld(true);
+  return ang;
 }
 function onDrag() {
   const p = byId(S.sel); if (!p || !drag0) return;
@@ -1053,6 +1117,19 @@ function onDrag() {
     const j = p.chain.joints[S.joint], j0 = drag0.p.chain.joints[S.joint]; if (!j) return;
     if (S.gizmo === 'translate') { const w = snapWorld(proxy.position.clone(), p); proxy.position.copy(w); proxy.updateMatrixWorld(true); j.p = w.applyMatrix4(worldM(p).clone().invert()).toArray().map(r3); afterJointEdit(p); }
     else if (S.gizmo === 'scale') { const f = [proxy.scale.x, proxy.scale.y, proxy.scale.z].reduce((a, b) => Math.abs(b - 1) > Math.abs(a - 1) ? b : a, 1); j.s = r3(Math.max(0.05, j0.s * f)); }
+    rebuild(); renderPropsValues(); return;
+  }
+  if (drag0.el) { // EDIT AS SHAPES: one element of the wing
+    const o = drag0.el, pv = wingPivots.get(p.id).get(S.wel);
+    if (S.gizmo === 'scale') o.s = drag0.s0.map((v, i) => r3(Math.max(0.05, v * proxy.scale.getComponent(i))));
+    else {
+      if (drag0.rot) dragTurn();
+      if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
+      const l = worldM(p).clone().invert().multiply(proxy.matrixWorld), pos = new V3(), q = new Q(); l.decompose(pos, q, new V3());
+      if (p.wing.flip) { pos.x = -pos.x; q.y = -q.y; q.z = -q.z; }
+      const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+      o.t = [r3(pos.x - pv.x), r3(pos.y - pv.y), r3(pos.z - pv.z)]; o.r = [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)];
+    }
     rebuild(); renderPropsValues(); return;
   }
   if (S.mode === 'rings') {
@@ -1065,8 +1142,17 @@ function onDrag() {
   } else if (S.gizmo === 'scale' && p.kind === 'wing') {
     p.wing.span = r3(Math.max(0.1, drag0.p.wing.span * proxy.scale.x)); p.wing.chord = r3(Math.max(0.05, drag0.p.wing.chord * proxy.scale.z));
   } else if (S.gizmo === 'scale') {
-    p.w = r3(Math.max(0.02, drag0.p.w * proxy.scale.x)); p.len = r3(Math.max(0.02, drag0.p.len * proxy.scale.y)); p.d = r3(Math.max(0.02, drag0.p.d * proxy.scale.z));
+    const p0 = drag0.p;
+    p.w = r3(Math.max(0.02, p0.w * proxy.scale.x)); p.len = r3(Math.max(0.02, p0.len * proxy.scale.y)); p.d = r3(Math.max(0.02, p0.d * proxy.scale.z));
+    if (drag0.side && p.kind === 'block') { // one end moves, the other stays; Ctrl = both ends (Y: from the middle)
+      const both = ptr.ctrl, off = new V3();
+      if (tc.axis === 'X' && !both) off.x = drag0.side * (p.w - p0.w) / 2;
+      if (tc.axis === 'Z' && !both) off.z = drag0.side * (p.d - p0.d) / 2;
+      if (tc.axis === 'Y') off.y = both ? -(p.len - p0.len) / 2 : drag0.side > 0 ? 0 : -(p.len - p0.len);
+      p.pos = new V3(...p0.pos).add(off.applyEuler(eul(p0.rot))).toArray().map(r3);
+    }
   } else {
+    if (drag0.rot) dragTurn();
     if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
     const par = p.parent && byId(p.parent);
     const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld); // fresh: a linked chain may have moved
@@ -1083,7 +1169,7 @@ const ray = new THREE.Raycaster();
 function pick(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), cam);
-  const hit = ray.intersectObjects(meshList, false)[0];
+  const hit = ray.intersectObjects(S.wedit ? meshList.filter(m => m.userData.el !== undefined) : meshList, false)[0];
   if (!hit) return null;
   const mesh = hit.object, inv = mesh.matrix.clone().invert();
   return { mesh, p: byId(mesh.userData.pid), local: hit.point.clone().applyMatrix4(inv), n: hit.face.normal.clone(), ud: mesh.userData };
@@ -1234,7 +1320,7 @@ function surfaceDrag(d) {
 function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.x = -pt.x; snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
 function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints')) return;
+  if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints') || S.wedit) return;
   setRay(e);
   const hd = ray.intersectObjects(dots, false)[0];
   if (hd) cdrag = { kind: 'joint', c: byId(hd.object.userData.pid), j: hd.object.userData.j, plane: camPlane(hd.object.position.clone()) };
@@ -1257,6 +1343,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (!cdrag.moved) {
     if (Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) < 4) return;
     cdrag.moved = true; beginLive();
+    if (cdrag.kind !== 'joint' && !cdrag.alt) pinMiddle(cdrag.p);
     if (cdrag.alt) { // Alt + drag: copy in place, then drag the copy (an end block copies its whole limb). One undo step.
       const src = cdrag.end ? byId(cdrag.p.parent) : cdrag.p;
       S.sel = src.id; dup(); undo.pop();
@@ -1311,6 +1398,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || dragging || tc.axis) return; // was an orbit drag / gizmo
   const h = pick(e);
+  if (S.wedit) { S.wel = h ? h.ud.el : null; return changedSel(); } // EDIT AS SHAPES: pick a feather / finger / pane
   if (S.mode === 'add' && h) return doAdd(h);
   if (S.mode === 'paint' && h) {
     if (e.shiftKey) { S.paint = h.p.color; refreshLeft(); return say('Brush colour from ' + h.p.name); }
@@ -1337,6 +1425,7 @@ renderer.domElement.addEventListener('pointerup', e => {
 function uniqueName(base) { let n = base, i = 2; const have = new Set(doc.parts.map(p => p.name)); while (have.has(n)) n = base + i++; return n; }
 function subtree(p) { const out = [p]; for (const c of kids(p)) out.push(...subtree(c)); return out; }
 function del() {
+  if (S.wedit) { const p = byId(S.wedit); if (!S.wel) return say('Click a piece of the wing first'); return edit(() => { p.wing.ov = p.wing.ov || {}; const o = p.wing.ov[S.wel] = p.wing.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; o.hide = true; S.wel = null; }, 'Piece hidden (SHOW ALL brings it back)'); }
   const p = byId(S.sel); if (!p) return say('Select a part first');
   const gone = new Set(subtree(p).map(x => x.id));
   edit(() => { doc.parts = doc.parts.filter(x => !gone.has(x.id)); for (const c of doc.parts) if (gone.has(c.chain.endId)) c.chain.endId = null; S.sel = p.parent && byId(p.parent) ? p.parent : null; }, `Deleted ${p.name} (${gone.size} parts)`);
@@ -1594,7 +1683,7 @@ function chipRow(host, caption, values, get, set, fmt, range) {
 const leftRefresh = [];
 const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
 const HELP = {
-  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
+  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
@@ -1638,7 +1727,7 @@ function refreshLeft() {
   $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
   if (document.activeElement !== $('cName')) $('cName').value = doc.name;
   grid.visible = S.grid && !S.sil; ground.visible = !S.sil; dummy.visible = S.dummy;
-  scene.background.setHex(S.sil ? 0xe4e9ef : 0x0a1030); view.classList.toggle('sil', S.sil);
+  scene.background.setHex(S.sil ? 0xe4e9ef : viewHex); view.classList.toggle('sil', S.sil);
   $('paintBox').classList.toggle('hide', S.mode !== 'paint');
   if (S.mode === 'paint') {
     if (document.activeElement !== $('paintCol')) $('paintCol').value = S.paint;
@@ -1647,13 +1736,14 @@ function refreshLeft() {
   }
   for (const f of leftRefresh) f();
 }
-function setMode(m) { S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
+function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); }
 function renderVbar() {
   $('vbar').innerHTML = '';
   for (const v of ['persp', 'front', 'side', 'back', 'top']) { const b = document.createElement('button'); b.textContent = v === 'persp' ? '3D' : v.toUpperCase(); b.classList.toggle('on', v === curView); b.onclick = () => setView(v); $('vbar').appendChild(b); }
   const f = document.createElement('button'); f.textContent = 'FRAME'; f.onclick = frameAll; $('vbar').appendChild(f);
   const u = document.createElement('button'); u.textContent = 'UNDO'; u.onclick = doUndo; $('vbar').appendChild(u);
   const r = document.createElement('button'); r.textContent = 'REDO'; r.onclick = doRedo; $('vbar').appendChild(r);
+  const th = document.createElement('button'); th.textContent = 'THEME'; th.onclick = toggleTheme; $('vbar').appendChild(th);
   const sl = document.createElement('button'); sl.textContent = 'SILHOUETTE'; sl.className = S.sil ? 'on' : 'pri'; sl.title = 'Show only the outline: judge the shape';
   sl.onclick = () => { S.sil = !S.sil; changed(); renderVbar(); say(S.sil ? 'Silhouette: only the outline counts' : 'Colours back'); }; $('vbar').appendChild(sl);
   const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
@@ -1726,10 +1816,60 @@ function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns whe
 function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
 for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
 if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
+// colour themes for the page (kept between visits): presets, or CUSTOM from three colours
+const THEMES = {
+  SLATE: { bg: '#0a0c0f', panel: '#11151a', accent: '#8ea3b8', view: '#0a1030' },
+  ICE: { bg: '#08111a', panel: '#0d1922', accent: '#7fc4e8', view: '#06182c' },
+  EMBER: { bg: '#120c0a', panel: '#1a1210', accent: '#d9925c', view: '#1c0f0c' },
+  MOSS: { bg: '#0a0f0b', panel: '#111a13', accent: '#8fbf8a', view: '#0b1a10' },
+  ROSE: { bg: '#120a10', panel: '#1a1018', accent: '#d68fb5', view: '#1a0c1c' },
+  MONO: { bg: '#0b0b0b', panel: '#151515', accent: '#b0b0b0', view: '#161616' },
+  LIGHT: { bg: '#e6eaef', panel: '#f7f8fa', accent: '#46688a', view: '#cdd6e0', light: true },
+};
+let viewHex = 0x0a1030;
+function applyTheme() {
+  const t = Object.assign({}, THEMES.SLATE, THEMES[UI.theme] || {}, UI.theme === 'CUSTOM' ? UI.custom : {});
+  const C = h => new THREE.Color(h), mix = (a, b, f) => '#' + C(a).lerp(C(b), f).getHexString();
+  const lt = !!t.light, ink = lt ? '#ffffff' : '#07080a', far = lt ? '#000000' : '#ffffff';
+  const v = { bg: t.bg, panel: t.panel, accent: t.accent, view: t.view, ink, hover: mix(t.panel, t.accent, 0.13), pri: mix(t.panel, t.accent, 0.16),
+    light: mix(t.accent, far, 0.6), dim: mix(t.accent, t.bg, 0.45), faint: mix(t.accent, t.panel, 0.75), text: mix(t.accent, far, 0.75), tdim: mix(t.accent, t.bg, 0.2) };
+  const st = document.documentElement.style;
+  for (const k in v) st.setProperty('--' + k, v[k]);
+  const a = C(t.accent); st.setProperty('--accRGB', [a.r, a.g, a.b].map(x => Math.round(x * 255)).join(','));
+  st.setProperty('color-scheme', lt ? 'light' : 'dark');
+  viewHex = C(t.view).getHex(); if (!S.sil) scene.background.setHex(viewHex);
+  const ca = grid.geometry.attributes.color, mid = C(mix(t.view, t.accent, 0.42)), line = C(mix(t.view, t.accent, 0.16)); // grid lines in the theme
+  if (!grid.userData.c0) grid.userData.c0 = ca.array.slice();
+  const c0 = grid.userData.c0, rs = c0.filter((_, i) => i % 3 === 0), thr = (Math.max(...rs) + Math.min(...rs)) / 2;
+  for (let i = 0; i < ca.count; i++) (c0[i * 3] > thr ? mid : line).toArray(ca.array, i * 3);
+  ca.needsUpdate = true;
+}
+function toggleTheme() {
+  const old = $('themeBox'); if (old) { old.remove(); return; }
+  const b = document.createElement('div'); b.id = 'themeBox'; b.className = 'box';
+  b.innerHTML = '<div class="t">// THEME</div>';
+  const r = document.createElement('div'); r.className = 'row';
+  for (const k of [...Object.keys(THEMES), 'CUSTOM']) {
+    const x = document.createElement('button'); x.textContent = k; x.classList.toggle('on', (UI.theme || 'SLATE') === k);
+    if (THEMES[k]) x.style.borderLeft = '6px solid ' + THEMES[k].accent;
+    x.onclick = () => { UI.theme = k; if (k === 'CUSTOM' && !UI.custom) UI.custom = { bg: '#0a0c0f', panel: '#11151a', accent: '#8ea3b8', view: '#0a1030' }; saveUI(); applyTheme(); toggleTheme(); toggleTheme(); };
+    r.appendChild(x);
+  }
+  b.appendChild(r);
+  if (UI.theme === 'CUSTOM') for (const [k, cap] of [['accent', 'ACCENT'], ['panel', 'PANELS'], ['bg', 'PAGE'], ['view', 'VIEW']]) {
+    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = `<span class="cap">${cap}</span>`;
+    const c = document.createElement('input'); c.type = 'color'; c.value = UI.custom[k]; c.oninput = () => { UI.custom[k] = c.value; applyTheme(); }; c.onchange = saveUI;
+    row.appendChild(c); b.appendChild(row);
+  }
+  const cl = document.createElement('div'); cl.className = 'row'; const x = document.createElement('button'); x.textContent = 'CLOSE'; x.className = 'pri'; x.onclick = toggleTheme; cl.appendChild(x); b.appendChild(cl);
+  $('view').appendChild(b);
+}
+applyTheme();
 function renderProps() {
   propInputs.length = 0; $('props').innerHTML = '';
   const p = byId(S.sel);
   if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Select a part in the view or the list. ADD grows new parts out of a selected creature.</div>'); return; }
+  if (S.wedit === p.id) return shapeProps(p);
   const par = p.parent && byId(p.parent);
   const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : 'BLOCK');
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
@@ -1746,7 +1886,7 @@ function renderProps() {
   cr.appendChild(chips); b.appendChild(cr);
   // SYMMETRY X: set on this part, its children (and theirs) follow it again
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
-  toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p), v => { p.sym = v; clearKids(p); });
+  toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; });
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
   if (p.kind !== 'wing') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
@@ -1865,6 +2005,7 @@ function wingProps(p) {
   const bt = (host, label, fn, on, cls) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; if (on) x.classList.add('on'); if (cls) x.className += ' ' + cls; host.appendChild(x); return x; };
   const colIn = (host, cap, get, set) => { const r = row(host, cap), c = document.createElement('input'); c.type = 'color'; c.value = get(); c.oninput = () => { beginLive(); set(c.value); changed(true); }; c.onchange = () => endLive(cap + ' ' + c.value); r.appendChild(c); return r; };
   const ws = section('WING SHAPE', true);
+  const eb = row(ws); bt(eb, 'EDIT AS SHAPES', () => enterShapes(p), false, 'pri'); eb.insertAdjacentHTML('beforeend', '<span class="note">move single feathers, fingers, panes</span>');
   const st = row(ws, 'STYLE');
   for (const [k, W] of Object.entries(WINGS)) bt(st, W.label, () => edit(() => { Object.assign(w, newWing(k, w.span / WINGS[k].w.span), { flip: w.flip }); if (W.w.type === 'insect') p.color = '#3a3f46'; }, 'Wing style ' + W.label));
   toggles(ws, 'TYPE', [['feather', 'FEATHERS'], ['membrane', 'SKIN'], ['insect', 'INSECT']], () => w.type, v => { w.type = v; if (v === 'feather' && !w.layers.length) w.layers = newWing('bird').layers; });
@@ -1917,6 +2058,33 @@ function wingProps(p) {
     field(is, 'POINT', () => w.point, v => w.point = Math.min(0.95, Math.max(-1, v)), 0.05, { range: [-1, 0.95] });
     is.insertAdjacentHTML('beforeend', '<div class="note">Front pane + hind pane (HIND SIZE 0 = one pane). CLEAR = see-through (exports with transparency). The part COLOR paints the veins. POINT: up = pointed tip, minus = broad tip.</div>');
   }
+}
+function enterShapes(p) { S.wedit = p.id; S.wel = null; S.sel = p.id; if (S.mode !== 'select') setMode('select'); changedSel(); say('EDIT AS SHAPES: click a feather, finger or pane, then G / R / T. Esc or DONE = back'); }
+function exitShapes() { S.wedit = null; S.wel = null; changedSel(); say('Back to the whole creature'); }
+function shapeProps(p) {
+  const w = p.wing, b = section('EDIT AS SHAPES: ' + p.name, true);
+  const top = document.createElement('div'); top.className = 'row'; const d = document.createElement('button'); d.textContent = 'DONE'; d.className = 'pri'; d.onclick = exitShapes; top.appendChild(d); b.appendChild(top);
+  const o = S.wel && (w.ov || {})[S.wel];
+  if (!S.wel) b.insertAdjacentHTML('beforeend', '<div class="note">Click one piece of the wing (a feather, finger, pane or the arm). The rest of the creature is see-through and locked until DONE.</div>');
+  else {
+    b.insertAdjacentHTML('beforeend', `<div class="lbl">${esc(S.wel.toUpperCase())}</div>`);
+    const get = () => { w.ov = w.ov || {}; return w.ov[S.wel] = w.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; };
+    field(b, 'MOVE', () => get().t, v => get().t = v, 0.02, { range: [-4, 4] });
+    field(b, 'TURN', () => get().r, v => get().r = v, 1, { range: [-180, 180] });
+    field(b, 'SIZE', () => get().s, v => get().s = v.map(x => Math.max(0.05, x)), 0.02, { range: [0.05, 4] });
+    const r = document.createElement('div'); r.className = 'row';
+    const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; r.appendChild(x); };
+    mk('RESET PIECE', () => edit(() => { delete w.ov[S.wel]; }, 'Piece reset'));
+    mk('HIDE PIECE', del, 'warn');
+    b.appendChild(r);
+  }
+  const keys = Object.keys(w.ov || {}), hid = keys.filter(k => w.ov[k].hide).length;
+  const r2 = document.createElement('div'); r2.className = 'row';
+  const mk2 = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; r2.appendChild(x); };
+  if (hid) mk2(`SHOW ALL (${hid})`, () => edit(() => { for (const k of keys) delete w.ov[k].hide; }, 'Hidden pieces back'));
+  if (keys.length) mk2('RESET ALL', () => edit(() => { w.ov = {}; }, 'Every piece back to the generated wing'));
+  b.appendChild(r2);
+  b.insertAdjacentHTML('beforeend', '<div class="note">Gizmo G / R / T moves, turns and sizes the piece you clicked, around its root. Del hides it. Edits stay when you go back, and the WING sliders still work (a piece keeps its edit by name).</div>');
 }
 function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
 
@@ -1977,8 +2145,8 @@ function drawPE() {
   for (let i = -4; i <= 20; i++) { const [px] = peToPx(i / 16, 0), [, py] = peToPx(0, i / 16); g.beginPath(); g.moveTo(px, 0); g.lineTo(px, W); g.moveTo(0, py); g.lineTo(W, py); g.stroke(); }
   if (pat) {
     const all = expandPattern(pat);
-    if (PE.tiles) { g.fillStyle = 'rgba(142,163,184,.16)'; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) for (const P of all) { path(P, i, j); g.fill(); } }
-    g.fillStyle = 'rgba(142,163,184,.55)'; for (const P of all) { path(P); g.fill(); }
+    if (PE.tiles) { g.fillStyle = 'rgba(var(--accRGB),.16)'; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) for (const P of all) { path(P, i, j); g.fill(); } }
+    g.fillStyle = 'rgba(var(--accRGB),.55)'; for (const P of all) { path(P); g.fill(); }
     pat.shapes.forEach((s, k) => { path(shapePts(s)); g.fillStyle = k === PE.sel ? '#dfe7ef' : '#b9c6d3'; g.fill(); });
     const s = pat.shapes[PE.sel];
     if (s) { const P = shapePts(s); path(P); g.strokeStyle = '#c4625c'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#c4625c'; for (const [x, y] of P) { const [px, py] = peToPx(x, y); g.fillRect(px - 4, py - 4, 8, 8); } }
@@ -2178,8 +2346,9 @@ window.addEventListener('keydown', e => {
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && FLY.includes(k)) held.add(k);
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; refreshLeft(); syncProxy(); }
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
-  else if (k === 'escape') setMode('select');
+  else if (k === 'escape') { if (S.wedit) exitShapes(); else setMode('select'); }
   else if (k === 'f') frameAll();
+  else if (k === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey) $('bLink').click(); // AUTO LINK on / off
 });
 
 // start: last session, else the wyrm

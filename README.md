@@ -20,7 +20,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - Alt + drag a part = copy it (an end block copies its whole limb). Double-click a part = camera focuses on it.
 - LOOP CUT: clicking an existing ring opens it in RINGS.
 - Camera: right drag = turn, left drag on empty space = move, wheel = zoom. WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
-- Gizmo keys: G move, R rotate, T size. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
+- Gizmo keys: G move, R rotate, T size. SIZE moves only the end you grab (Ctrl = both ends; Y from the middle). ROTATE: X / Y / Z rings only, the part turns with the mouse around the ring (Shift = no snap). A part on the middle line stays single when dragged off it (SYMMETRY X ON gives it a twin). L = AUTO LINK on / off. THEME (top bar): SLATE, ICE, EMBER, MOSS, ROSE, MONO, LIGHT or CUSTOM colours, remembered. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
 - SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).
 - JOINTS: pick a link, drag its dots or use the gizmo (MOVE bends, SIZE thickens). ADD JOINT / REMOVE JOINT / UNLINK in the panel. LINK ON = the root slides over the parent to the spot closest to the first joint. LINK TO PARENT on a block makes a new link.
 - Every number has a slider.
@@ -29,6 +29,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - Scroll on a dot: joint = thicker / thinner, root dot = link width, end dot = end size. One undo step per scroll.
 - AUTO LINK (CREATURE box) turns link sliding off for the whole creature.
 - WINGS (ADD box): BIRD, BLOCKY, ANGEL (feathers), BAT, DRAGON (skin over finger bones), BEE, DRAGONFLY, BUTTERFLY (insect panes with veins). Click a part: the wing grows out sideways with its mirror twin; LIMB SIZE scales it. WING SHAPE panel: STYLE (switch any time, size kept), TYPE, SPAN, CHORD, SWEEP, ARCH (advanced: THICK, BONE, SIDE). FEATHER LAYERS: add / delete layers, each with COUNT, ALONG, LENGTH, WIDTH, FAN, TIP, COLOR, STACK. SKIN + FINGERS: FINGERS, FINGER LEN, SPREAD, SCALLOP, skin colour. PANES: colour, CLEAR (see-through, exported as `transparency` in `_colors.json`), HIND SIZE / TURN, VEINS, POINT. Gizmo ROTATE tilts the wing, SIZE sets span / chord. Exports as `<Wing>_Arm`, `_Primaries`, `_Skin`, `_Bones`, `_Panes`, `_Veins` (+ `_L` / `_R`).
+- EDIT AS SHAPES (WING SHAPE box): every feather, finger, pane and the arm become single pieces; the rest of the creature goes see-through and locked. Click a piece, G / R / T or the MOVE / TURN / SIZE fields, Del hides it, RESET PIECE / RESET ALL / SHOW ALL. DONE or Esc goes back; edits stay.
 - ADD: hover a part, click. GAP > 0 = a CHAIN joins the old and the new block. Move the new block: the chain follows.
 - LOOP CUT: click a block to add a ring. RINGS: pick a ring, MOVE / SIZE it with the gizmo (size 0 = a point).
 - Right panel: size, bevel (EDGE BEV, END BEV, SEGMENTS), BEND, shape presets, chain sections, REPEAT.
