@@ -16,7 +16,28 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
-#app{--lw:286px;--rw:316px;display:grid;grid-template-columns:var(--lw) minmax(0,1fr) var(--rw);height:100vh}
+#app{--lw:286px;--rw:316px;display:grid;grid-template-columns:var(--lw) minmax(0,1fr) var(--rw);height:calc(100vh - 30px);position:relative}
+#menubar{height:30px;display:flex;align-items:stretch;gap:2px;background:var(--panel);border-bottom:1px solid rgba(var(--accRGB),.45);padding:0 8px;position:relative;z-index:40;user-select:none}
+#menubar .brand{font:300 15px/30px Inter,system-ui,sans-serif;color:var(--light);margin-right:10px;white-space:nowrap}
+#menubar .top{background:none;border:0;min-height:0;height:30px;color:var(--text);padding:0 10px;font-weight:500}
+#menubar .top:hover,#menubar .top.open{background:var(--hover);color:var(--light)}
+#menubar #status{margin-left:auto;align-self:center;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:0}
+.menu{position:absolute;z-index:45;min-width:230px;background:var(--panel);border:1px solid rgba(var(--accRGB),.6);box-shadow:0 10px 30px rgba(0,0,0,.55);padding:4px 0;display:flex;flex-direction:column}
+.mi{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 8px;font-size:12px;color:var(--text);cursor:pointer;position:relative;white-space:nowrap}
+.mi:hover{background:var(--hover);color:var(--light)}
+.mi .ck{width:12px;color:var(--light)}.mi .k{margin-left:auto;color:var(--tdim);font-size:11px;padding-left:16px}
+.mi.dis{color:var(--dim);cursor:default}.mi.dis:hover{background:none}
+.mi.sub>.menu{display:none;left:100%;top:-5px}.mi.sub:hover>.menu{display:flex}
+.msep{height:1px;background:var(--faint);margin:4px 0}
+.box[data-pane]>.t{cursor:grab}
+.box.gone{display:none!important}
+#floats>.box{position:fixed;width:290px;max-height:calc(100vh - 40px);overflow:hidden auto;box-sizing:border-box;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.55);resize:both;clip-path:none}
+#floats>.box.dragging{opacity:.85;z-index:35;resize:none}
+#dropMark{position:fixed;height:3px;background:var(--light);z-index:36;pointer-events:none;display:none;box-shadow:0 0 8px var(--light)}
+.split{position:absolute;top:0;bottom:0;width:8px;cursor:col-resize;z-index:6}.split:hover{background:rgba(var(--accRGB),.35)}
+#splitL{left:calc(var(--lw) - 4px)}#splitR{right:calc(var(--rw) - 4px)}#app.noL #splitL,#app.noR #splitR{display:none}
+#propsBox{background:none;outline:none;padding:0;clip-path:none}#propsBox::after{content:none}
+#floats>#propsBox{background:var(--bg);padding:6px}
 #app.noL{--lw:0px}#app.noR{--rw:0px}#app.noL #left,#app.noR #right{display:none}
 .side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
 h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
@@ -128,9 +149,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 </style>
 </head>
 <body>
+<nav id="menubar"><span class="brand" title="ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS">Creature Forge</span><span id="menus" style="display:flex"></span><div class="status" id="status">Ready</div></nav>
 <div id="app">
+ <div class="split" id="splitL" title="Drag: dock width"></div><div class="split" id="splitR" title="Drag: dock width"></div>
  <aside class="side" id="left">
-  <div><h1>Creature Forge</h1><div class="sub">ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS</div></div>
   <div class="box hide" id="creatorBox"><div class="t">// PART CREATOR</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="crName" style="width:150px"></div>
    <div class="lbl">SAVE IN FOLDER</div>
@@ -157,7 +179,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="note">SAVE = project file (OPEN loads it). EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
    </div></details>
   </div>
-  <div class="box"><div class="t">// TOOLS</div>
+  <div class="box" id="toolsBox"><div class="t">// TOOLS</div>
    <div id="modes"></div>
    <div class="row"><span class="cap">GIZMO</span><span id="gizmoRow" class="row"></span></div>
    <div class="row"><span class="cap">SNAP</span><span id="snapRow" class="row"></span></div>
@@ -239,7 +261,6 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="note">Set SIZE to the creature's length in studs for a 1:1 match.</div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="refAdv"></div><div class="note">Shown behind the model in that view (FRONT / SIDE / TOP) and faint in 3D.</div></div></details>
   </div>
-  <div class="status" id="status">Ready</div>
  </aside>
  <main id="view">
   <div id="vbar"></div>
@@ -247,14 +268,15 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   <div id="hint"></div>
  </main>
  <aside class="side" id="right">
-  <div class="box"><div class="t">// PARTS</div>
+  <div class="box" id="partsBox"><div class="t">// PARTS</div>
    <input type="text" id="treeQ" class="q" placeholder="SEARCH PARTS">
    <div id="tree"></div>
    <div class="row"><button id="bRoot">+ ROOT BLOCK</button><button id="bDup">DUPLICATE</button><button id="bDel" class="warn">DELETE</button></div>
   </div>
-  <div id="props"></div>
+  <div class="box" id="propsBox"><div class="t">// PART PANEL</div><div id="props"></div></div>
  </aside>
 </div>
+<div id="floats"></div><div id="dropMark"></div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
  <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
 <div id="mutBox" class="hide"><div class="box"><div class="t">// MUTATE</div>
@@ -2764,7 +2786,7 @@ function renderVbar() {
   const wk = document.createElement('button'); wk.textContent = 'WALK'; wk.className = walk ? 'on' : ''; wk.title = 'Preview: the IK legs walk in place'; wk.onclick = toggleWalk; $('vbar').appendChild(wk);
   const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
   const ky = document.createElement('button'); ky.textContent = 'KEYS'; ky.title = 'Every shortcut (key ?)'; ky.onclick = showKeys; $('vbar').appendChild(ky);
-  for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
+  for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); if (UI.layout) UI.layout[cls] = UI[cls]; saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
 }
 
 // ---------------------------------------------------------------- UI: parts tree + properties
@@ -2829,8 +2851,8 @@ function initBox(b) {
 }
 function initAdv(d, k) { d.open = !!UI.adv[k]; d.ontoggle = () => { UI.adv[k] = d.open; saveUI(); }; }
 function toggleBox(t) { const b = t.parentElement, shut = !b.classList.contains('closed'); b.classList.toggle('closed', shut); t.setAttribute('aria-expanded', String(!shut)); UI.closed[boxKey(b)] = shut; saveUI(); }
-document.addEventListener('click', e => { const t = e.target.closest('.side .box > .t'); if (t) toggleBox(t); });
-document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.side .box > .t'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleBox(t); } }, true);
+document.addEventListener('click', e => { const t = e.target.closest('.side .box > .t, #floats .box > .t'); if (t && performance.now() - paneMoved > 300) toggleBox(t); });
+document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.side .box > .t, #floats .box > .t'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleBox(t); } }, true);
 function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns where its rows go
   const d = document.createElement('details'); d.className = 'adv'; d.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>';
   host.appendChild(d); initAdv(d, boxKey(host.closest('.box'))); return d.lastChild;
@@ -2838,6 +2860,121 @@ function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns whe
 function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
 for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
 if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
+
+// ---------------------------------------------------------------- LAYOUT: panels dock left / right or float; drag a title to move it (Adobe style)
+const panes = () => [...document.querySelectorAll('.box[data-pane]')];
+const CONTEXT = new Set(['// PART CREATOR', '// ADD', '// PAINT', '// LOOP CUT']); // show up with their tool
+for (const b of document.querySelectorAll('#left > .box, #right > .box')) b.dataset.pane = boxKey(b);
+function layoutNow() {
+  const L = { left: [], right: [], float: {}, hid: [], lw: $('app').style.getPropertyValue('--lw') || '', rw: $('app').style.getPropertyValue('--rw') || '', noL: $('app').classList.contains('noL'), noR: $('app').classList.contains('noR') };
+  for (const b of panes()) { const k = b.dataset.pane, d = b.parentElement.id; if (b.classList.contains('gone')) L.hid.push(k);
+    if (d === 'floats') L.float[k] = [parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0, b.offsetWidth || parseFloat(b.style.width) || 290, parseFloat(b.style.height) || 0]; else if (L[d]) L[d].push(k); }
+  return L;
+}
+const LAYOUT0 = layoutNow(); // the built-in layout (RESET)
+function applyLayout(L) {
+  const by = new Map(panes().map(b => [b.dataset.pane, b]));
+  for (const b of by.values()) { b.classList.remove('gone', 'dragging'); b.style.cssText = ''; }
+  for (const d of ['left', 'right']) for (const k of L[d] || []) if (by.has(k)) $(d).appendChild(by.get(k));
+  for (const [k, [x, y, w, h]] of Object.entries(L.float || {})) { const b = by.get(k); if (!b) continue; $('floats').appendChild(b); placeFloat(b, x, y, w, h); }
+  for (const k of L.hid || []) if (by.has(k)) by.get(k).classList.add('gone');
+  const a = $('app'); a.style.setProperty('--lw', L.lw || ''); a.style.setProperty('--rw', L.rw || ''); if (!L.lw) a.style.removeProperty('--lw'); if (!L.rw) a.style.removeProperty('--rw');
+  a.classList.toggle('noL', !!L.noL); a.classList.toggle('noR', !!L.noR); UI.noL = !!L.noL; UI.noR = !!L.noR;
+}
+function placeFloat(b, x, y, w, h) { b.style.width = Math.max(200, w || 290) + 'px'; if (h) b.style.height = h + 'px';
+  b.style.left = Math.max(0, Math.min(innerWidth - 80, x)) + 'px'; b.style.top = Math.max(30, Math.min(innerHeight - 30, y)) + 'px'; }
+function saveLayout() { UI.layout = layoutNow(); saveUI(); }
+if (UI.layout) applyLayout(UI.layout);
+let pdrag = null, paneMoved = 0;
+document.addEventListener('pointerdown', e => {
+  const fb = e.target.closest && e.target.closest('#floats > .box'); if (fb && fb !== $('floats').lastElementChild) $('floats').appendChild(fb); // click a float = to the front
+  const t = e.target.closest && e.target.closest('.box[data-pane] > .t'); if (!t || e.button !== 0 || e.target.closest('button,input,select')) return;
+  pdrag = { b: t.parentElement, x: e.clientX, y: e.clientY, on: false };
+});
+function dropSpot(x, y, b) { // the dock under the pointer and the pane to go in front of
+  for (const id of ['left', 'right']) { const d = $(id); if ($('app').classList.contains(id === 'left' ? 'noL' : 'noR')) continue; const r = d.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+    const list = [...d.children].filter(c => c !== b && c.offsetParent); let before = null, my = r.top + 6;
+    for (const c of list) { const cr = c.getBoundingClientRect(); if (y < cr.top + cr.height / 2) { before = c; my = cr.top - 5; break; } my = cr.bottom + 3; }
+    return { d, before, r, my };
+  }
+  return null;
+}
+addEventListener('pointermove', e => {
+  if (!pdrag) return;
+  const b = pdrag.b;
+  if (!pdrag.on) { if (Math.hypot(e.clientX - pdrag.x, e.clientY - pdrag.y) < 6) return;
+    const r = b.getBoundingClientRect(); pdrag.on = true; pdrag.ox = e.clientX - r.left; pdrag.oy = e.clientY - r.top;
+    if (b.parentElement.id !== 'floats') { pdrag.w = r.width; $('floats').appendChild(b); b.style.width = Math.max(240, r.width) + 'px'; b.style.height = ''; }
+    b.classList.add('dragging'); document.body.style.cursor = 'grabbing'; document.body.style.userSelect = 'none'; getSelection().removeAllRanges(); }
+  b.style.left = (e.clientX - pdrag.ox) + 'px'; b.style.top = (e.clientY - pdrag.oy) + 'px';
+  const sp = dropSpot(e.clientX, e.clientY, b), m = $('dropMark');
+  if (sp) Object.assign(m.style, { display: 'block', left: sp.r.left + 8 + 'px', width: sp.r.width - 16 + 'px', top: sp.my + 'px' }); else m.style.display = 'none';
+});
+addEventListener('pointerup', e => {
+  if (!pdrag) { if (e.target.closest && e.target.closest('#floats > .box')) saveLayout(); return; } // a float was resized
+  const { b, on } = pdrag; pdrag = null; if (!on) return;
+  paneMoved = performance.now(); b.classList.remove('dragging'); document.body.style.cursor = document.body.style.userSelect = ''; $('dropMark').style.display = 'none';
+  const sp = dropSpot(e.clientX, e.clientY, b);
+  if (sp) { sp.d.insertBefore(b, sp.before); b.style.cssText = ''; say(b.dataset.pane.replace('// ', '') + ' docked ' + sp.d.id); }
+  else { placeFloat(b, parseFloat(b.style.left), parseFloat(b.style.top), b.offsetWidth); say(b.dataset.pane.replace('// ', '') + ' floating: drag its title into a side to dock it'); }
+  saveLayout();
+});
+// dock width: drag the edge
+for (const [id, v, sgn] of [['splitL', '--lw', 1], ['splitR', '--rw', -1]]) $(id).onpointerdown = e => {
+  const x0 = e.clientX, w0 = (id === 'splitL' ? $('left') : $('right')).offsetWidth; $(id).setPointerCapture(e.pointerId);
+  $(id).onpointermove = ev => $('app').style.setProperty(v, Math.max(200, Math.min(620, w0 + (ev.clientX - x0) * sgn)) + 'px');
+  $(id).onpointerup = () => { $(id).onpointermove = $(id).onpointerup = null; saveLayout(); };
+};
+
+// ---------------------------------------------------------------- MENU BAR: FILE / EDIT / VIEW / WINDOW / PREFERENCES / HELP
+const btnItem = (id, l, k) => ({ l, k, f: () => $(id) && $(id).click(), on: () => $(id) && $(id).classList.contains('on') ? true : undefined });
+const rowItems = id => [...$(id).querySelectorAll('button')].map(b => ({ l: b.textContent, f: () => b.click(), on: () => b.classList.contains('on') }));
+const SEP = { sep: true };
+function workspaces() { return UI.workspaces || (UI.workspaces = {}); }
+const MENUS = {
+  FILE: () => [btnItem('bNew', 'New'), { l: 'New from starter', sub: () => [btnItem('bWyrm', 'Wyrm'), btnItem('bDeer', 'Deer'), SEP, ...rowItems('bodyRow').map(i => ({ ...i, on: undefined }))] }, SEP,
+    btnItem('bOpen', 'Open…'), btnItem('bSave', 'Save project file'), btnItem('bExport', 'Export ZIP (GLB + colours)'), SEP,
+    btnItem('bSend', 'Send to Studio'), btnItem('bLine', 'Colour line'), SEP, btnItem('bPic', 'Picture (PNG)'), btnItem('bTurn', 'Turntable (PNG)'), SEP,
+    btnItem('bSnap', 'Save point…'), btnItem('bSnaps', 'Snapshots…'), SEP, btnItem('bShare', 'Copy share code'), btnItem('bPasteCode', 'Paste share code…'), btnItem('bCopy', 'Project JSON…')],
+  EDIT: () => [{ l: 'Undo', k: 'Ctrl+Z', f: doUndo }, { l: 'Redo', k: 'Ctrl+Y', f: doRedo }, SEP, btnItem('bDup', 'Duplicate', 'Ctrl+D'), btnItem('bDel', 'Delete', 'Del'), SEP,
+    btnItem('bMutate', 'Mutate…'), btnItem('bRandom', 'Random creature'), btnItem('bPlant', 'Plant on ground')],
+  VIEW: () => [...[['persp', '3D'], ['front', 'Front'], ['side', 'Side'], ['back', 'Back'], ['top', 'Top']].map(([v, l]) => ({ l, f: () => setView(v), on: () => curView === v })), { l: 'Frame all', k: 'F', f: frameAll }, SEP,
+    { l: 'Silhouette', f: () => { S.sil = !S.sil; changed(); renderVbar(); }, on: () => S.sil }, { l: 'Walk preview', f: toggleWalk, on: () => !!walk },
+    btnItem('bXray', 'X-ray'), btnItem('bGrid', 'Grid'), btnItem('bDummy', '5-stud dummy'), SEP,
+    { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar }],
+  WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), on: () => !b.classList.contains('gone'),
+      f: () => { b.classList.toggle('gone'); if (!b.classList.contains('gone')) { b.classList.remove('closed'); b.scrollIntoView({ block: 'nearest' }); } saveLayout(); } })), SEP,
+    ...[['noL', 'Left dock'], ['noR', 'Right dock']].map(([c, l]) => ({ l, on: () => !$('app').classList.contains(c), f: () => { $('app').classList.toggle(c); UI[c] = $('app').classList.contains(c); saveLayout(); renderVbar(); } })), SEP,
+    { l: 'Workspace', sub: () => [{ l: 'Default', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Default layout'); } }, ...Object.keys(workspaces()).map(n => ({ l: n, f: () => { applyLayout(workspaces()[n]); saveLayout(); say('Workspace ' + n); } })), SEP,
+      { l: 'Save current as…', f: () => { const n = (prompt('Workspace name (e.g. Modeling, Painting, Animating)') || '').trim().slice(0, 24); if (n) { workspaces()[n] = layoutNow(); saveUI(); say('Workspace ' + n + ' saved'); } } },
+      { l: 'Delete…', f: () => { const n = prompt('Delete which workspace? ' + Object.keys(workspaces()).join(', ')); if (n && workspaces()[n]) { delete workspaces()[n]; saveUI(); say('Workspace ' + n + ' deleted'); } } }] },
+    { l: 'Show all panels', f: () => { panes().forEach(b => b.classList.remove('gone')); saveLayout(); } },
+    { l: 'Dock all floating panels', f: () => { [...$('floats').children].forEach(b => { b.style.cssText = ''; $('right').appendChild(b); }); saveLayout(); } },
+    { l: 'Reset layout', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Layout reset'); } }],
+  PREFERENCES: () => [{ l: 'Theme…', f: toggleTheme }, SEP, btnItem('bLink', 'Auto link', 'L'), btnItem('bBones', 'Bones in GLB'), btnItem('bLodFiles', 'LOD files on export'), SEP,
+    { l: 'Detail', sub: () => rowItems('detailRow') }, { l: 'Snap', sub: () => rowItems('snapRow') }, { l: 'Rotate snap', sub: () => rowItems('rsnapRow') }, { l: 'Gizmo space', sub: () => rowItems('spaceRow') }, { l: 'Snap to', sub: () => rowItems('snapToRow') }],
+  HELP: () => [{ l: 'Shortcuts', k: '?', f: showKeys }, { l: 'Tips', f: () => showTips(0) }],
+};
+function buildMenu(items) {
+  const m = document.createElement('div'); m.className = 'menu';
+  for (const it of items) {
+    if (it.sep) { m.appendChild(Object.assign(document.createElement('div'), { className: 'msep' })); continue; }
+    const r = document.createElement('div'), on = it.on ? it.on() : undefined; r.className = 'mi' + (it.sub ? ' sub' : '');
+    r.innerHTML = `<span class="ck">${on ? '✓' : ''}</span><span>${esc(it.l)}</span><span class="k">${it.sub ? '▸' : esc(it.k || '')}</span>`;
+    if (it.sub) r.appendChild(buildMenu(it.sub())); else r.onclick = e => { e.stopPropagation(); closeMenus(); it.f(); };
+    m.appendChild(r);
+  }
+  return m;
+}
+let openTop = null;
+function closeMenus() { document.querySelectorAll('#menubar > .menu').forEach(m => m.remove()); document.querySelectorAll('#menubar .top').forEach(t => t.classList.remove('open')); openTop = null; }
+function openMenu(t) { closeMenus(); openTop = t; t.classList.add('open'); const m = buildMenu(MENUS[t.dataset.m]()); m.style.left = t.offsetLeft + 'px'; m.style.top = '30px'; $('menubar').appendChild(m); }
+for (const k of Object.keys(MENUS)) { const t = document.createElement('button'); t.className = 'top'; t.textContent = k[0] + k.slice(1).toLowerCase(); t.dataset.m = k;
+  t.onclick = e => { e.stopPropagation(); openTop === t ? closeMenus() : openMenu(t); }; t.onmouseenter = () => { if (openTop && openTop !== t) openMenu(t); }; $('menus').appendChild(t); }
+document.addEventListener('pointerdown', e => { if (openTop && !e.target.closest('#menubar')) closeMenus(); });
+addEventListener('keydown', e => { if (openTop && e.key === 'Escape') { closeMenus(); e.stopPropagation(); } }, true);
+if (UI.noVbar) $('vbar').style.display = 'none';
 // colour themes for the page (kept between visits): presets, or CUSTOM from three colours
 const THEMES = {
   SLATE: { bg: '#0a0c0f', panel: '#11151a', accent: '#8ea3b8', view: '#0a1030' },
