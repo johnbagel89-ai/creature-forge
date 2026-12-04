@@ -642,13 +642,44 @@ function capRings(s, b, seg, dir, room) { // bevel the end of a loft: rings from
   }
   return out;
 }
-function loft(st, cap0, cap1, seg, pf) { // stations { c, X, Z, T, hx, hz, r, k } -> BufferGeometry (flat shaded); pf: cross-section shape
+// SIDE CUTS (p.scuts): loop cuts across the width (ax 'x') or the depth (ax 'z') at u (-1..1 of the half size).
+// Each one thickens / shifts the block there (sd, od: depth for X cuts, width for Z cuts) and stretches / shifts it lengthwise (sl, ol); between cuts it blends, the sides stay put.
+function scutAt(list, v) {
+  const L = [{ u: -1, sd: 1, od: 0, sl: 1, ol: 0 }, ...[...list].sort((a, b) => a.u - b.u), { u: 1, sd: 1, od: 0, sl: 1, ol: 0 }];
+  v = Math.max(-1, Math.min(1, v));
+  for (let i = 0; i < L.length - 1; i++) { const a = L[i], b = L[i + 1]; if (v <= b.u) { const f = (v - a.u) / Math.max(1e-6, b.u - a.u), m = k => a[k] + (b[k] - a[k]) * f; return { sd: m('sd'), od: m('od'), sl: m('sl'), ol: m('ol') }; } }
+  return L[L.length - 1];
+}
+function scutDeform(p) { // null, or { L, fn(x, z, hx, hz, t) -> [x, z, shift along the length] }
+  const L = p.scuts || []; if (!L.length) return null;
+  const X = L.filter(c => c.ax === 'x'), Z = L.filter(c => c.ax === 'z');
+  return { L, fn: (x, z, hx, hz, t) => { let x2 = x, z2 = z, dT = 0;
+    if (X.length) { const v = scutAt(X, hx > 1e-6 ? x / hx : 0); z2 = z * v.sd + v.od; dT += (t - 0.5) * p.len * (v.sl - 1) + v.ol; }
+    if (Z.length) { const v = scutAt(Z, hz > 1e-6 ? z / hz : 0); x2 = x * v.sd + v.od; dT += (t - 0.5) * p.len * (v.sl - 1) + v.ol; }
+    return [x2, z2, dT]; } };
+}
+function scutHits(pr, k, h, u) { // where the line (x or z) = u * h crosses a cross-section: [[j, f]] on segment j
+  const out = [], m = pr.length; if (!(h > 1e-6)) return out;
+  for (let j = 0; j < m; j++) { const a = pr[j][k] / h - u, b = pr[(j + 1) % m][k] / h - u; if (a * b < 0) out.push([j, a / (a - b)]); }
+  return out;
+}
+function splitProf(pr, sp) { // add the cut points (sp sorted by segment, then f) to a cross-section
+  const out = []; let s = 0;
+  for (let j = 0; j < pr.length; j++) { out.push(pr[j]); const b = pr[(j + 1) % pr.length];
+    while (s < sp.length && sp[s][0] === j) { const f = sp[s][1]; out.push([pr[j][0] + (b[0] - pr[j][0]) * f, pr[j][1] + (b[1] - pr[j][1]) * f]); s++; } }
+  return out;
+}
+function loft(st, cap0, cap1, seg, pf, dfm) { // stations { c, X, Z, T, hx, hz, r, k } -> BufferGeometry (flat shaded); pf: cross-section shape; dfm: side cuts (scutDeform)
   if (st.length < 2) return null;
   let rings = st;
   const room0 = st[0].c.distanceTo(st[1].c) * 0.45, room1 = st[st.length - 1].c.distanceTo(st[st.length - 2].c) * 0.45;
   if (cap0 > 0) rings = capRings(st[0], cap0, seg, -1, room0).reverse().concat(rings.slice(1));
   if (cap1 > 0) rings = rings.slice(0, -1).concat(capRings(st[st.length - 1], cap1, seg, 1, room1));
-  const P = rings.map(s => profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, seg, s.k, pf).map(([x, z]) => s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z)));
+  let sp = null; // side cuts: the same extra points on every cross-section (found on the middle station), so the loft stays one grid
+  if (dfm) { const ref = st[Math.floor(st.length / 2)], pr = profile(Math.max(ref.hx, 0), Math.max(ref.hz, 0), ref.r, seg, ref.k, pf);
+    sp = dfm.L.flatMap(c => scutHits(pr, c.ax === 'x' ? 0 : 1, c.ax === 'x' ? ref.hx : ref.hz, c.u)).sort((a, b) => a[0] - b[0] || a[1] - b[1]); }
+  const put = (s, x, z) => { let dT = 0; if (dfm) [x, z, dT] = dfm.fn(x, z, s.hx, s.hz, s.t); return s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z).addScaledVector(s.T, dT); };
+  const P = rings.map(s => { let pr = profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, seg, s.k, pf); if (sp) pr = splitProf(pr, sp); return pr.map(([x, z]) => put(s, x, z)); });
   const pos = [];
   const tri = (a, b, c) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   const m = P[0].length;
@@ -657,8 +688,8 @@ function loft(st, cap0, cap1, seg, pf) { // stations { c, X, Z, T, hx, hz, r, k 
     tri(a0, b0, b1); tri(a0, b1, a1);
   }
   const f = rings[0], l = rings[rings.length - 1];
-  if (f.hx > 1e-3 && f.hz > 1e-3) for (let j = 0; j < m; j++) tri(f.c, P[0][j], P[0][(j + 1) % m]);
-  if (l.hx > 1e-3 && l.hz > 1e-3) { const L = P[P.length - 1]; for (let j = 0; j < m; j++) tri(l.c, L[(j + 1) % m], L[j]); }
+  if (f.hx > 1e-3 && f.hz > 1e-3) { const fc = put(f, 0, 0); for (let j = 0; j < m; j++) tri(fc, P[0][j], P[0][(j + 1) % m]); }
+  if (l.hx > 1e-3 && l.hz > 1e-3) { const L = P[P.length - 1], lc = put(l, 0, 0); for (let j = 0; j < m; j++) tri(lc, L[(j + 1) % m], L[j]); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
@@ -702,7 +733,7 @@ function partGeos(p) {
   if (p.kind === 'point') { const g = new THREE.OctahedronGeometry(Math.max(0.04, p.w / 2)); g.translate(0, Math.max(0.04, p.w / 2), 0); return [{ geo: g.index ? g.toNonIndexed() : g, alt: false, col: '#ffd23f', marker: true }]; }
   if (p.kind === 'chain' && p.chain.endId && !(p.chain.joints || []).length && chainCurve(p).total < 0.15) return []; // a link whose end block still sits on its root: nothing to draw yet
   const blob = p.smooth > 1, seg = p.smooth ? Math.max(p.seg, blob ? 4 : 3) : p.seg, cap = blob ? Math.min(p.w, p.d) / 2 : p.cap;
-  const pcs = p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : p.kind === 'fin' ? finPieces(p) : [{ geo: loft(blockStations(p), cap, cap, seg, p.prof), alt: false }];
+  const pcs = p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : p.kind === 'fin' ? finPieces(p) : [{ geo: loft(blockStations(p), cap, cap, seg, p.prof, scutDeform(p)), alt: false }];
   if (p.scat && p.scat.n > 0 && (p.kind === 'block' || p.kind === 'chain')) { const g = scatterGeo(p, pcs); if (g) pcs.push({ geo: g, alt: false, col: p.scat.col || null, name: 'Scatter' }); }
   if (p.smooth && THREE.BufferGeometryUtils) for (const pc of pcs) if (pc.geo) { pc.geo.deleteAttribute('normal'); const g = THREE.BufferGeometryUtils.mergeVertices(pc.geo, 1e-4); pc.geo.dispose(); g.computeVertexNormals(); pc.geo = g.toNonIndexed(); g.dispose(); } // back to plain triangles: patterns, scatter and export read them that way
   return pcs;
@@ -1390,7 +1421,24 @@ function ringLoop(p, m, r, color) {
   const pts = profile(p.w / 2 * r.sx, p.d / 2 * r.sz, p.bev * Math.min(r.sx, r.sz), p.seg, r.k, p.prof).map(([x, z]) => c.clone().addScaledVector(f.X, x).addScaledVector(f.Z, z).applyMatrix4(m));
   const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat(color)); l.renderOrder = 10; marks.add(l);
 }
-let hoverMark = null; // { kind: 'ghost'|'loop', ... }
+function sideLoop(p, m, c, color) { // a side cut's edge loop: along the top, over the tip, back along the bottom, over the base
+  const d = scutDeform(p), k = c.ax === 'x' ? 0 : 1, top = [], bot = [];
+  for (const s of blockStations(p)) {
+    const pr = profile(Math.max(s.hx, 0), Math.max(s.hz, 0), s.r, p.seg, s.k, p.prof), hs = scutHits(pr, k, k ? s.hz : s.hx, c.u).map(([j, f]) => { const a = pr[j], b = pr[(j + 1) % pr.length]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; });
+    if (hs.length < 2) continue; hs.sort((A, B) => B[1 - k] - A[1 - k]);
+    const to3 = ([x, z]) => { let dT = 0; if (d) [x, z, dT] = d.fn(x, z, s.hx, s.hz, s.t); return s.c.clone().addScaledVector(s.X, x).addScaledVector(s.Z, z).addScaledVector(s.T, dT).applyMatrix4(m); };
+    top.push(to3(hs[0])); bot.push(to3(hs[hs.length - 1]));
+  }
+  if (top.length < 2) return;
+  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...top, ...bot.reverse()]), lineMat(color)); l.renderOrder = 10; marks.add(l);
+}
+const scutSel = p => (S.mode === 'rings' && S.ring < 0 && S.scut && p && S.scut.id === p.id && (p.scuts || [])[S.scut.i]) || null; // the side cut being edited
+function scutM(p, c) { // gizmo frame of a side cut: middle of the block, on the cut
+  const f = bendFrame(p, p.len / 2), rv = ringAt(p, 0.5), pos = f.c.clone().addScaledVector(f.X, rv.ox).addScaledVector(f.Z, rv.oz).addScaledVector(f.T, c.ol);
+  if (c.ax === 'x') pos.addScaledVector(f.X, c.u * p.w / 2 * rv.sx).addScaledVector(f.Z, c.od); else pos.addScaledVector(f.Z, c.u * p.d / 2 * rv.sz).addScaledVector(f.X, c.od);
+  return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(pos));
+}
+let hoverMark = null; // { kind: 'ghost'|'loop'|'sloop', ... }
 const cornerDots = [], CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
 function ringM(p, r) { const f = bendFrame(p, r.t * p.len), c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)); }
 function cornerDrag(d) {
@@ -1405,8 +1453,10 @@ function drawMarks() {
   if (p && p.kind === 'block' && (S.mode === 'rings' || S.mode === 'cut')) {
     const m = worldM(p);
     [...p.rings].sort((a, b) => a.t - b.t).forEach((r) => ringLoop(p, m, r, p.rings.indexOf(r) === S.ring && S.mode === 'rings' ? 0xff6a60 : 0xc9d4df));
+    (p.scuts || []).forEach(c => sideLoop(p, m, c, scutSel(p) === c ? 0xff6a60 : 0xc9d4df));
   }
   if (hoverMark && hoverMark.kind === 'loop') for (const t of hoverMark.ts) ringLoop(hoverMark.p, hoverMark.m, ringAt(hoverMark.p, t), 0x62a0ff);
+  if (hoverMark && hoverMark.kind === 'sloop') for (const u of hoverMark.us) sideLoop(hoverMark.p, hoverMark.m, { ax: hoverMark.ax, u }, 0x62a0ff);
   if (hoverMark && hoverMark.kind === 'limb') for (const side of hoverMark.mir ? [1, -1] : [1]) {
     const pts = hoverMark.pts.map(v => new V3(v.x * side, v.y, v.z));
     const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(0x62a0ff)); ln.renderOrder = 11; marks.add(ln);
@@ -1453,6 +1503,7 @@ function gizmoTarget() { // { m: world matrix of the gizmo, kind }
   if (S.wedit) { const m = S.wel && wingElM(p, S.wel); return m ? { kind: 'el', m } : null; }
   if (S.mode === 'joints') { const j = p.kind === 'chain' && p.chain.joints[S.joint]; return j ? { kind: 'joint', m: worldM(p).clone().multiply(new M4().makeTranslation(...j.p)) } : null; }
   if (S.mode === 'rings') {
+    const sc = scutSel(p); if (sc) return { kind: 'scut', m: scutM(p, sc) };
     const r = p.rings[S.ring]; if (!r || p.kind !== 'block') return null;
     const f = bendFrame(p, r.t * p.len);
     const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
@@ -1530,7 +1581,13 @@ function onDrag() {
     }
     rebuild(); renderPropsValues(); return;
   }
-  if (S.mode === 'rings') {
+  const sc = scutSel(p);
+  if (sc) { // side cut: MOVE slides it across (and shifts the block there), SIZE thickens / stretches it there
+    const c0 = drag0.p.scuts[S.scut.i], mid = ringAt(p, 0.5), hh = sc.ax === 'x' ? p.w / 2 * mid.sx : p.d / 2 * mid.sz;
+    if (S.gizmo === 'translate') { const d = new V3().setFromMatrixPosition(proxy.matrixWorld).applyMatrix4(drag0.m.clone().invert());
+      sc.u = r3(Math.min(0.98, Math.max(-0.98, c0.u + (sc.ax === 'x' ? d.x : d.z) / Math.max(hh, 1e-6)))); sc.od = r3(c0.od + (sc.ax === 'x' ? d.z : d.x)); sc.ol = r3(c0.ol + d.y); }
+    else if (S.gizmo === 'scale') { sc.sd = r3(Math.max(0, c0.sd * (sc.ax === 'x' ? proxy.scale.z : proxy.scale.x))); sc.sl = r3(Math.max(0, c0.sl * proxy.scale.y)); }
+  } else if (S.mode === 'rings') {
     const r = p.rings[S.ring], r0 = drag0.p.rings[S.ring]; if (!r) return;
     if (S.gizmo === 'translate') {
       const d = new V3().setFromMatrixPosition(proxy.matrixWorld).applyMatrix4(drag0.m.clone().invert());
@@ -1716,8 +1773,21 @@ function cutPlan(h) {
     for (let i = 0; i < rs.length - 1; i++) if (best >= rs[i].t && best <= rs[i + 1].t) { lo = rs[i].t; hi = rs[i + 1].t; }
     ts = []; for (let k = 1; k <= S.cuts; k++) ts.push(r3(lo + (hi - lo) * k / (S.cuts + 1)));
   }
-  return { p, ts, best, m: h.mesh.matrix.clone() };
+  // the axis: like Blender, the loop crosses the edge the mouse is nearest (near a long edge = ring across the length, near an end edge = cut across X or Z)
+  const f = bendFrame(p, best * p.len), rv = ringAt(p, best), hx = p.w / 2 * rv.sx, hz = p.d / 2 * rv.sz;
+  const dv = h.local.clone().sub(f.c.clone().addScaledVector(f.X, rv.ox).addScaledVector(f.Z, rv.oz));
+  const xr = hx > 1e-6 ? dv.dot(f.X) / hx : 0, zr = hz > 1e-6 ? dv.dot(f.Z) / hz : 0, yr = best * 2 - 1, A = Math.abs;
+  const n = h.n.clone().normalize(), nx = A(n.dot(f.X)), ny = A(n.dot(f.T)), nz = A(n.dot(f.Z));
+  const ax = nz >= nx && nz >= ny ? (A(xr) > A(yr) ? 'y' : 'x') : nx >= ny ? (A(zr) > A(yr) ? 'y' : 'z') : (A(xr) > A(zr) ? 'z' : 'x');
+  let us = null; const v = Math.max(-0.98, Math.min(0.98, ax === 'x' ? xr : zr));
+  if (ax !== 'y') {
+    if (S.cuts <= 1) us = [window.event && window.event.shiftKey ? r3(v) : Math.min(0.95, Math.max(-0.95, Math.round(v * 20) / 20))];
+    else { let lo = -1, hi = 1; for (const c of p.scuts || []) if (c.ax === ax) { if (c.u <= v && c.u > lo) lo = c.u; if (c.u >= v && c.u < hi) hi = c.u; }
+      us = []; for (let k = 1; k <= S.cuts; k++) us.push(r3(lo + (hi - lo) * k / (S.cuts + 1))); }
+  }
+  return { p, ts, best, m: h.mesh.matrix.clone(), ax, us, v };
 }
+function scutNear(c) { let bi = -1, bd = 0.06; (c.p.scuts || []).forEach((q, i) => { const d = Math.abs(q.u - c.v); if (q.ax === c.ax && d < bd) { bd = d; bi = i; } }); return bi; }
 function ringNear(c) { // an existing loop cut under the mouse (not the base / tip ends)
   const tol = Math.max(0.06, 0.025 * c.p.len) / Math.max(c.p.len, 1e-6);
   let bi = -1, bd = tol;
@@ -1858,7 +1928,7 @@ function hoverAdd(e) { // ADD / LOOP CUT preview under the mouse (also while a l
   else if (h && add && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && add && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && add) { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
-  if (h && !add && S.mode === 'cut') { const c = cutPlan(h); if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
+  if (h && !add && S.mode === 'cut') { const c = cutPlan(h); if (c && c.ax !== 'y') { const si = scutNear(c); hoverMark = { kind: 'sloop', p: c.p, m: c.m, ax: c.ax, us: si >= 0 ? [c.p.scuts[si].u] : c.us }; } else if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
   drawMarks();
 }
 renderer.domElement.addEventListener('pointermove', hoverAdd);
@@ -1882,6 +1952,9 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (S.mode === 'cut' && h) {
     const c = cutPlan(h); if (!c) return say('LOOP CUT works on blocks (chains: set SECTIONS)');
     S.sel = c.p.id;
+    if (c.ax !== 'y') { const si = scutNear(c);
+      if (si >= 0) { setMode('rings'); S.ring = -1; S.scut = { id: c.p.id, i: si }; changedSel(); return say('Side cut picked: edit it with the gizmo or the RINGS box'); }
+      return edit(() => { const L = c.p.scuts = c.p.scuts || []; for (const u of c.us) if (!L.some(q => q.ax === c.ax && Math.abs(q.u - u) < 1e-3)) L.push({ ax: c.ax, u, sd: 1, od: 0, sl: 1, ol: 0 }); }, `Loop cut across ${c.ax.toUpperCase()}: ${c.us.length} on ${c.p.name}`); }
     const ri = ringNear(c);
     if (ri >= 0) { setMode('rings'); S.ring = ri; changedSel(); return say('Ring picked: edit it with the gizmo or the RINGS box'); } // clicked an existing cut
     return edit(() => { for (const t of c.ts) if (!c.p.rings.some(r => Math.abs(r.t - t) < 1e-3)) c.p.rings.push(ringAt(c.p, t)); c.p.rings.sort((a, b) => a.t - b.t); }, `Loop cut: ${c.ts.length} ring(s) on ${c.p.name}`);
@@ -1889,7 +1962,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (S.mode === 'rings' && h && h.p.id === S.sel && h.p.kind === 'block') { // nearest ring to the click
     const c = cutPlan(h); const t = c ? c.ts[0] : 0; let bi = 0, bd = 9;
     h.p.rings.forEach((r, i) => { if (Math.abs(r.t - t) < bd) { bd = Math.abs(r.t - t); bi = i; } });
-    S.ring = bi; drawMarks(); syncProxy(); renderProps(); return;
+    S.ring = bi; S.scut = null; drawMarks(); syncProxy(); renderProps(); return;
   }
   if (e.shiftKey && h && S.sel && h.p.id !== S.sel && S.mode === 'select') return toggleMulti(h.p.id);
   S.multi = []; S.sel = h ? h.p.id : null; S.ring = -1; S.joint = -1;
@@ -2879,7 +2952,7 @@ const HELP = {
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. A part selected first becomes its parent. LINK ON: drag the new block away and a link joins them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
-  cut: 'LOOP CUT: hover a block, click = new ring (click an existing ring = edit it in RINGS). Rings shape the block (taper, bulge, droop, point).',
+  cut: 'LOOP CUT: hover a block, click = new cut. The loop crosses the edge the mouse is nearest: near a side edge = ring along the length, near an end edge = cut across X or Z. Click an existing cut = edit it in RINGS.',
   rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
 };
 for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings' || k === 'paint') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
@@ -3402,10 +3475,26 @@ function renderProps() {
     [...p.rings].sort((a, b) => a.t - b.t).forEach((r, k, all) => {
       const i = p.rings.indexOf(r), x = document.createElement('button');
       x.textContent = k === 0 ? 'BASE' : k === all.length - 1 ? 'TIP' : 'R' + k; x.classList.toggle('on', i === S.ring && S.mode === 'rings');
-      x.onclick = () => { S.ring = i; if (S.mode !== 'rings') setMode('rings'); else { drawMarks(); syncProxy(); renderProps(); } };
+      x.onclick = () => { S.ring = i; S.scut = null; if (S.mode !== 'rings') setMode('rings'); else { drawMarks(); syncProxy(); renderProps(); } };
       cr.appendChild(x);
     });
+    (p.scuts || []).forEach((c, i, all) => { const x = document.createElement('button');
+      x.textContent = c.ax.toUpperCase() + (all.filter(q => q.ax === c.ax).indexOf(c) + 1); x.title = 'Side cut across ' + c.ax.toUpperCase(); x.classList.toggle('on', scutSel(p) === c);
+      x.onclick = () => { if (S.mode !== 'rings') setMode('rings'); S.ring = -1; S.scut = { id: p.id, i }; drawMarks(); syncProxy(); renderProps(); };
+      cr.appendChild(x); });
     rg.appendChild(cr);
+    const sc = scutSel(p);
+    if (sc) { const o = sc.ax === 'x' ? 'Z' : 'X';
+      field(rg, 'AT', () => sc.u, v => sc.u = Math.min(0.98, Math.max(-0.98, v)), 0.01, { range: [-1, 1] });
+      field(rg, 'SIZE', () => [sc.sl, sc.sd], v => { sc.sl = Math.max(0, v[0]); sc.sd = Math.max(0, v[1]); }, 0.01, { range: [0, 2.5], labels: ['LEN', o] });
+      field(rg, 'OFFSET', () => [sc.ol, sc.od], v => { sc.ol = v[0]; sc.od = v[1]; }, 0.01, { range: [-3, 3], labels: ['LEN', o] });
+      const rr = document.createElement('div'); rr.className = 'row';
+      const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; rr.appendChild(x); };
+      mk('RESET', () => edit(() => { Object.assign(sc, { sd: 1, od: 0, sl: 1, ol: 0 }); }, 'Side cut reset'));
+      mk('DELETE', () => edit(() => { p.scuts.splice(S.scut.i, 1); if (!p.scuts.length) delete p.scuts; S.scut = null; }, 'Side cut deleted'), 'warn');
+      rg.appendChild(rr);
+      rg.insertAdjacentHTML('beforeend', '<div class="note">SIDE CUT across ' + sc.ax.toUpperCase() + ': AT -1..1 across the block. SIZE / OFFSET LEN stretch or shift the block lengthwise there, ' + o + ' makes it thicker / thinner or pushes it out there; it fades to the sides. Gizmo MOVE / SIZE work too.</div>');
+    }
     const r = S.mode === 'rings' && p.rings[S.ring];
     if (r) {
       field(rg, 'AT', () => r.t, v => r.t = Math.min(1, Math.max(0, v)), 0.01, { range: [0, 1] });
