@@ -360,7 +360,7 @@ function endLive(label) { if (live !== null) { pushUndo(live, label); redo = [];
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
-if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('.sub').insertAdjacentHTML('beforeend', ' <b style="color:var(--red)">// TEST BUILD</b>'); }
+if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('#menubar .brand').insertAdjacentHTML('beforeend', ' <b style="color:var(--red);font:700 11px monospace">// TEST BUILD</b>'); }
 function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', S.pose ? JSON.stringify(restDoc()) : snap()); } catch (e) {} if (Date.now() - lastAuto > 180000) { lastAuto = Date.now(); snapNow('auto', true); } }
 let lastAuto = Date.now(); // posing: the rest pose is what gets kept
 function saveRefs() { try { localStorage.setItem(LS + 'Refs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
