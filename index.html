@@ -101,6 +101,13 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  #view{grid-row:1}#left{grid-row:2}#right{grid-row:3}
  .side{overflow:visible}
 }
+#libGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
+.tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 2px;min-height:0;white-space:normal;font-size:10px;line-height:1.1}
+.tile img{width:100%;max-width:84px;aspect-ratio:1;display:block;background:var(--ink)}
+.tile.on img{background:var(--ink)}
+#libFolders button,#crFolders button{min-height:24px;padding:0 6px;font-size:11px}
+#app.creating #fileBox,#app.creating #creBox,#app.creating #patBox{display:none}
+#creatorBox{border-color:var(--light)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -108,7 +115,15 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 <div id="app">
  <aside class="side" id="left">
   <div><h1>Creature Forge</h1><div class="sub">ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS</div></div>
-  <div class="box"><div class="t">// FILE</div>
+  <div class="box hide" id="creatorBox"><div class="t">// PART CREATOR</div>
+   <div class="row"><span class="cap">NAME</span><input type="text" id="crName" style="width:150px"></div>
+   <div class="lbl">SAVE IN FOLDER</div>
+   <div id="crFolders" class="row"></div>
+   <div class="row"><button id="crSave" class="pri">SAVE TO LIBRARY</button><button id="crApply" class="pri">APPLY TO CREATURE</button></div>
+   <div class="row"><button id="crBack">BACK TO CREATURE</button></div>
+   <div class="note">Build the part on its own, with every tool. UP (+Y) is the side that points out of the surface when you add it from the library, like a new block.</div>
+  </div>
+  <div class="box" id="fileBox"><div class="t">// FILE</div>
    <div class="row"><span class="cap">START</span><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
    <div class="row"><span class="cap">FILE</span><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport" class="pri">EXPORT ZIP</button></div>
    <input type="file" id="fOpen" accept=".json,application/json" class="hide">
@@ -128,10 +143,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    </div></details>
   </div>
   <div class="box" id="addBox"><div class="t">// ADD</div>
-   <div class="lbl">ADD WHAT</div>
-   <div id="limbRow" class="row"></div>
-   <div class="lbl">WINGS</div>
-   <div id="wingRow" class="row"></div>
+   <div class="lbl">LIBRARY</div>
+   <div id="libFolders" class="row"></div>
+   <div id="libGrid"></div>
+   <div id="libActs" class="row"></div>
    <div id="addRows"></div>
    <div class="note" id="addNote"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="addAdv"></div></div></details>
@@ -144,7 +159,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div id="cutRows"></div>
    <div class="note">Hover a block: the ring shows where it cuts. Click = new ring (edit it in RINGS). Snaps to 1/20, Shift = free.</div>
   </div>
-  <div class="box"><div class="t">// CREATURE</div>
+  <div class="box" id="creBox"><div class="t">// CREATURE</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
@@ -226,14 +241,15 @@ const kids = p => doc.parts.filter(c => c.parent === p.id);
 // undo: snapshots of the document
 let undo = [], redo = [], live = null;
 const snap = () => JSON.stringify(doc);
-function edit(fn, label) { const before = snap(); fn(); undo.push(before); if (undo.length > 200) undo.shift(); redo = []; changed(); if (label) say(label); }
+let quiet = false; // building thumbnails in a scratch doc: edits run without undo or redraw
+function edit(fn, label) { if (quiet) return fn(); const before = snap(); fn(); undo.push(before); if (undo.length > 200) undo.shift(); redo = []; changed(); if (label) say(label); }
 function beginLive() { if (live === null) live = snap(); }
 function endLive(label) { if (live !== null) { undo.push(live); redo = []; live = null; save(); if (label) say(label); } }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
 if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('.sub').insertAdjacentHTML('beforeend', ' <b style="color:var(--red)">// TEST BUILD</b>'); }
-function save() { try { localStorage.setItem(LS + 'Doc', snap()); } catch (e) {} }
+function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', snap()); } catch (e) {} }
 function saveRefs() { try { localStorage.setItem(LS + 'Refs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
 
 // ---------------------------------------------------------------- maths: frames
@@ -1014,7 +1030,7 @@ function ringLoop(p, m, r, color) {
 }
 let hoverMark = null; // { kind: 'ghost'|'loop', ... }
 function drawMarks() {
-  for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo) o.geometry.dispose();
+  for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo && !o.userData.keep) o.geometry.dispose(); // keep: cached library ghosts
   marks.clear();
   const p = byId(S.sel);
   if (p && p.kind === 'block' && (S.mode === 'rings' || S.mode === 'cut')) {
@@ -1033,6 +1049,10 @@ function drawMarks() {
       const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
       mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(hoverMark.m) : hoverMark.m); mesh.renderOrder = 11; marks.add(mesh);
     }
+  }
+  if (hoverMark && hoverMark.kind === 'asset') for (const side of hoverMark.mir ? [0, 1] : [0]) for (const g of hoverMark.geos) {
+    const mesh = new THREE.Mesh(g.geo, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
+    const M = hoverMark.m.clone().multiply(g.m); mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(M) : M); mesh.renderOrder = 11; mesh.userData.keep = true; marks.add(mesh);
   }
   dots.length = 0; wheelDots.length = 0;
   const pp = p && p.parent && byId(p.parent);
@@ -1197,7 +1217,7 @@ function addPlan(h) {
   const m = attachM(par, block, at).multiply(new M4().compose(base, new Q().setFromEuler(eul(rot)), new V3(1, 1, 1)));
   let ghostM = m;
   if (S.addGap > 0) ghostM = m.clone().multiply(new M4().makeTranslation(0, S.addGap, 0));
-  return { par, at, base, rot, block, ghostM, w, d };
+  return { par, at, base, rot, block, ghostM, w, d, m };
 }
 // limb presets: points in creature space from the attach spot. o = out (+1 right side, -1 left), H = drop to the ground.
 // x = o * out, y = up, z = back (front is -Z). Joints, then the end block: where it sits, the way it points, its size.
@@ -1263,6 +1283,7 @@ function addWing(h, a) {
   }, `Added ${L.label} wing to ${par.name}: shape it in the WING panel`);
 }
 function doAdd(h) {
+  if (S.limb.startsWith('a:')) return addAsset(addPlan(h));
   if (S.limb.startsWith('w:')) return addWing(h, addPlan(h));
   if (S.limb !== 'block') return addLimb(h, addPlan(h));
   const a = addPlan(h);
@@ -1389,7 +1410,9 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (S.mode !== 'add' && S.mode !== 'cut') return;
   const h = pick(e);
   hoverMark = null;
-  if (h && S.mode === 'add' && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
+  const as = h && S.mode === 'add' && libAsset(S.limb);
+  if (as) { const a = addPlan(h), M = a.m.clone().multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.m).x) > 0.05 }; }
+  else if (h && S.mode === 'add' && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && S.mode === 'add' && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
   else if (h && S.mode === 'add') { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
   if (h && S.mode === 'cut') { const c = cutPlan(h); if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
@@ -1665,6 +1688,220 @@ function starterDeer() {
 function starterBlank() { doc = { name: 'Creature', sym: true, parts: [] }; P({ name: 'Body', w: 3, len: 4.5, d: 2.4, color: '#c27a45', bev: 0.2, cap: 0.2, seg: 1 }, [0, 2.6, 2.2], [0, 0, -1]); }
 function loadStarter(fn, label) { const keep = doc.patterns; edit(() => { fn(); doc.patterns = keep || []; doc.layers = []; S.sel = null; S.ring = -1; S.layer = null; }, label); frameAll(); } // the pattern library stays
 
+// ---------------------------------------------------------------- asset library: built-in parts (made by code) + saved parts, in folders
+// saved asset: { id, name, folder, parts } - parts as in a creature; a part with no parent sits at the creator origin, UP (+Y) = out of the surface it is added to
+const LIB_DEFAULT = ['NOSE', 'EARS', 'EYES', 'HANDS', 'FEET'];
+const LIB_BUILTIN = [['BASIC', ['block']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)]];
+const builtinLabel = k => k === 'block' ? 'BLOCK' : k.startsWith('w:') ? WINGS[k.slice(2)].label : LIMBS[k].label;
+function seedAssets() {
+  const A = (name, folder, ...ps) => { ps.forEach((x, i) => { if (i && !x.parent) x.parent = ps[0].id; }); return { id: uid(), name, folder, parts: ps }; };
+  const rnd = (o, k = 0.3) => newPart(Object.assign({ bev: Math.min(o.w, o.d) * k, cap: Math.min(o.w, o.d) * k, seg: 3 }, o));
+  const snout = newPart({ name: 'Snout', w: 0.9, len: 0.7, d: 0.75, bev: 0.18, cap: 0.18, seg: 2, color: '#c9967a', rings: [ring(0), ring(1, 0.8, 0.75)] });
+  const beak = newPart({ name: 'Beak', w: 0.6, len: 1, d: 0.5, bev: 0.08, cap: 0.04, color: '#e0a83a', rings: [ring(0), ring(0.6, 0.7, 0.65), ring(1, 0.05, 0.05, 0, 0.12)] });
+  const ear = newPart({ name: 'Ear', w: 0.55, len: 1, d: 0.16, bev: 0.06, cap: 0.04, color: '#c27a45', rings: [ring(0), ring(0.45, 0.9, 1), ring(1, 0.05, 0.6)] });
+  const earIn = newPart({ name: 'EarInner', w: 0.32, len: 0.7, d: 0.06, bev: 0.03, cap: 0.02, color: '#e3a0a0', pos: [0, 0.05, -0.07], rings: [ring(0), ring(0.45, 0.9, 1), ring(1, 0.05, 0.6)] });
+  const rEar = rnd({ name: 'RoundEar', w: 0.75, len: 0.55, d: 0.22, color: '#c27a45' }, 0.45);
+  const eye = rnd({ name: 'Eye', w: 0.5, len: 0.16, d: 0.5, color: '#f2efe6' }, 0.45);
+  const pupil = rnd({ name: 'Pupil', w: 0.26, len: 0.08, d: 0.26, color: '#15161a', pos: [0, 0.12, 0] }, 0.45);
+  const slit = rnd({ name: 'Eye', w: 0.55, len: 0.14, d: 0.38, color: '#e8c63a' }, 0.4);
+  const slitP = newPart({ name: 'Slit', w: 0.08, len: 0.06, d: 0.32, bev: 0.03, cap: 0.02, color: '#15161a', pos: [0, 0.12, 0] });
+  const paw = rnd({ name: 'Paw', w: 0.9, len: 0.4, d: 0.8, color: '#c27a45' }, 0.35);
+  const claws = newPart({ name: 'Claws', w: 0.12, len: 0.32, d: 0.14, bev: 0.03, cap: 0.02, color: '#e9e1cf', pos: [-0.3, 0.36, 0], rings: [ring(0), ring(1, 0.05, 0.05)], rep: { n: 3, along: false, to: 1, step: [0.3, 0, 0], rstep: [0, 0, 0], sc: 1 } });
+  const hoof = newPart({ name: 'Hoof', w: 0.8, len: 0.5, d: 0.8, bev: 0.14, cap: 0.06, seg: 2, color: '#3a2f2a', rings: [ring(0, 0.85, 0.85), ring(1)] });
+  const foot = rnd({ name: 'Foot', w: 0.8, len: 0.35, d: 1.1, color: '#c27a45' }, 0.3);
+  const toes = rnd({ name: 'Toes', w: 0.24, len: 0.3, d: 0.22, color: '#c27a45', pos: [-0.27, 0.17, 0.45], rot: [90, 0, 0], rep: { n: 3, along: false, to: 1, step: [0.27, 0, 0], rstep: [0, 0, 0], sc: 1 } }, 0.4);
+  return [A('Snout', 'NOSE', snout), A('Beak', 'NOSE', beak), A('Pointy ear', 'EARS', ear, earIn), A('Round ear', 'EARS', rEar), A('Round eye', 'EYES', eye, pupil), A('Slit eye', 'EYES', slit, slitP), A('Paw', 'HANDS', paw, claws), A('Hoof', 'FEET', hoof), A('Foot', 'FEET', foot, toes)];
+}
+const lib = (() => { try { const l = JSON.parse(localStorage.getItem(LS + 'Lib')); if (l && Array.isArray(l.assets)) return l; } catch (e) {} return { folders: [...LIB_DEFAULT], assets: seedAssets() }; })();
+function saveLib() { try { localStorage.setItem(LS + 'Lib', JSON.stringify(lib)); } catch (e) { say('Library too big to remember between visits: delete some parts'); } }
+const libAsset = k => k && k.startsWith('a:') ? lib.assets.find(a => a.id === k.slice(2)) || null : null;
+const libFolders = () => [...LIB_BUILTIN.map(f => f[0]), ...lib.folders];
+
+// scratch documents: build or measure parts without touching the creature, undo or the screen
+function withDoc(d, fn) {
+  const keep = { doc, sel: S.sel, limb: S.limb, size: S.limbSize, gap: S.addGap, q: quiet, dir: ray.ray.direction.clone() };
+  doc = d; quiet = true; chainCache.clear(); worldCache.clear();
+  try { return fn(); } finally { doc = keep.doc; S.sel = keep.sel; S.limb = keep.limb; S.limbSize = keep.size; S.addGap = keep.gap; quiet = keep.q; ray.ray.direction.copy(keep.dir); chainCache.clear(); worldCache.clear(); }
+}
+function buildGeos(parts, skip) { // parts -> [{ geo, m, col, op }] (call inside withDoc)
+  relinkAll(); solveAllIK();
+  const out = [];
+  for (const p of doc.parts) {
+    if (p.id === skip) continue;
+    let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
+    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) out.push({ geo: pc.geo, m: im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op });
+  }
+  return out;
+}
+const scratch = parts => norm({ name: 'Scratch', sym: false, parts: JSON.parse(JSON.stringify(parts)) });
+function builtinScratch(k) { // a built-in added to a plain body, as ADD would make it; returns { d, skip }
+  const body = newPart({ name: 'Body', w: 2, len: 2, d: 3, pos: [0, 3, 0] }), d = { name: 'Scratch', sym: false, parts: [body], patterns: [], layers: [] };
+  if (k === 'block') { d.parts = [newPart({ name: 'Block', w: 1, len: 1.3, d: 1, bev: 0.12, cap: 0.12 })]; return { d, skip: null }; }
+  const spot = k.startsWith('w:') ? [[0.6, 5, 0], [0, 1, 0]] : LIMBS[k].ground ? [[0.7, 3, -0.8], [0, -1, 0]] : k === 'arm' ? [[1, 4.2, -1], [1, 0, 0]] : k === 'neck' ? [[0, 5, -1.2], [0, 1, 0]] : [[0, 4, 1.5], [0, 0, 1]];
+  withDoc(d, () => {
+    S.limb = k; S.limbSize = 1;
+    const n = new V3(...spot[1]); ray.ray.direction.copy(n).negate();
+    const h = { p: body, local: new V3(...spot[0]).sub(new V3(...body.pos)), n, mesh: { matrix: worldM(body).clone() }, ud: {} };
+    doAdd(h);
+  });
+  return { d, skip: body.id };
+}
+// 3D thumbnails: one small renderer, cached as images
+let thumbR = null;
+const thumbScene = new THREE.Scene(), thumbCam = new THREE.PerspectiveCamera(30, 1, 0.01, 1000), thumbs = new Map(), ghostCache = new Map();
+thumbScene.add(new THREE.HemisphereLight(0xdfe6ff, 0x262a40, 1));
+{ const l = new THREE.DirectionalLight(0xffffff, 0.9); l.position.set(4, 7, -5); thumbScene.add(l); const f = new THREE.DirectionalLight(0x9fb4ff, 0.3); f.position.set(-6, 2, 4); thumbScene.add(f); }
+function renderThumb(d, skip) {
+  if (!thumbR) { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setPixelRatio(1); thumbR.setSize(128, 128); }
+  const gs = withDoc(d, () => buildGeos(null, skip)), box = new THREE.Box3(), ms = [];
+  for (const g of gs) {
+    const m = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ color: g.col, roughness: 0.78, flatShading: true, side: THREE.DoubleSide, transparent: (g.op || 1) < 1, opacity: g.op || 1 }));
+    m.matrixAutoUpdate = false; m.matrix.copy(g.m); m.matrixWorld.copy(g.m); thumbScene.add(m); ms.push(m);
+    g.geo.computeBoundingBox(); box.union(g.geo.boundingBox.clone().applyMatrix4(g.m));
+  }
+  if (!box.isEmpty()) {
+    const c = box.getCenter(new V3()), r = Math.max(0.2, box.getSize(new V3()).length() / 2);
+    thumbCam.position.copy(c).addScaledVector(new V3(0.75, 0.55, -1).normalize(), r / Math.sin(15 * D2R) * 1.02); thumbCam.near = r * 0.05; thumbCam.far = r * 20; thumbCam.updateProjectionMatrix(); thumbCam.lookAt(c);
+  }
+  thumbR.render(thumbScene, thumbCam);
+  const url = thumbR.domElement.toDataURL();
+  for (const m of ms) { thumbScene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  return url;
+}
+function thumbOf(k) {
+  if (!thumbs.has(k)) {
+    let url = '';
+    try { const as = libAsset(k); if (as) url = renderThumb(scratch(as.parts), null); else { const b = builtinScratch(k); url = renderThumb(b.d, b.skip); } } catch (e) { console.error(e); }
+    thumbs.set(k, url);
+  }
+  return thumbs.get(k);
+}
+function assetGhost(as) { // the hover preview of a saved part: geometry in creator space, kept between moves
+  if (!ghostCache.has(as.id)) ghostCache.set(as.id, withDoc(scratch(as.parts), () => buildGeos(null, null)));
+  return ghostCache.get(as.id);
+}
+function forgetAsset(id) { thumbs.delete('a:' + id); const g = ghostCache.get(id); if (g) for (const x of g) x.geo.dispose(); ghostCache.delete(id); }
+
+// copies of parts into the creature: tops (no parent in the list) go under par, placed at W x their own local frame
+function scalePart(p, k) {
+  if (k === 1) return;
+  for (const f of ['w', 'len', 'd', 'bev', 'cap']) p[f] = r3(p[f] * k);
+  p.pos = p.pos.map(x => r3(x * k)); p.rep.step = p.rep.step.map(x => r3(x * k));
+  for (const r of p.rings) { r.ox = r3(r.ox * k); r.oz = r3(r.oz * k); }
+  for (const j of p.chain.joints) j.p = j.p.map(x => r3(x * k));
+  if (p.chain.bones) p.chain.bones = p.chain.bones.map(x => r3(x * k));
+  if (p.wing) { for (const f of ['span', 'chord', 'arch', 'thick', 'bone']) p.wing[f] = r3(p.wing[f] * k); for (const o of Object.values(p.wing.ov || {})) o.t = o.t.map(x => r3(x * k)); }
+}
+function insertParts(src, W, par, at, k, keepIds) {
+  const map = new Map(); for (const x of src) map.set(x.id, keepIds ? x.id : uid());
+  const cs = norm({ parts: JSON.parse(JSON.stringify(src)) }).parts, tops = [];
+  for (const c of cs) {
+    const top = !map.has(c.parent);
+    c.id = map.get(c.id); if (!keepIds) c.name = uniqueName(c.name);
+    c.parent = top ? (par ? par.id : null) : map.get(c.parent);
+    if (c.chain.endId) c.chain.endId = map.get(c.chain.endId) || null;
+    scalePart(c, k);
+    if (top) { c.at = at || 0; tops.push(c); }
+    doc.parts.push(c);
+  }
+  for (const t of tops) setWorldOf(t, W.clone().multiply(localM(t)));
+  return tops[0];
+}
+function addAsset(a) {
+  const as = libAsset(S.limb); if (!as) return;
+  edit(() => { const top = insertParts(as.parts, a.m, a.par, a.at, S.limbSize, false); S.sel = top.id; S.ring = -1; S.joint = -1; }, `Added ${as.name} to ${a.par.name}`);
+}
+
+// ADD box: folders, thumbnail tiles, actions
+function renderLib() {
+  const folders = libFolders();
+  if (!folders.includes(UI.folder)) UI.folder = 'BASIC';
+  const fr = $('libFolders'); fr.innerHTML = '';
+  for (const f of folders) { const b = document.createElement('button'); b.textContent = f; b.classList.toggle('on', f === UI.folder); b.onclick = () => { UI.folder = f; saveUI(); renderLib(); }; fr.appendChild(b); }
+  const nf = document.createElement('button'); nf.textContent = '+ FOLDER'; nf.onclick = () => {
+    const n = (prompt('New folder name') || '').toUpperCase().replace(/[^A-Z0-9 _-]+/g, '').trim().slice(0, 16);
+    if (!n) return; if (folders.includes(n)) return say('That folder is there already');
+    lib.folders.push(n); UI.folder = n; saveLib(); saveUI(); renderLib(); say('Folder ' + n + ': save parts into it from the part creator');
+  }; fr.appendChild(nf);
+  const bi = LIB_BUILTIN.find(f => f[0] === UI.folder), keys = bi ? bi[1] : lib.assets.filter(a => a.folder === UI.folder).map(a => 'a:' + a.id);
+  const g = $('libGrid'); g.innerHTML = '';
+  for (const k of keys) {
+    const t = document.createElement('button'); t.className = 'tile'; t.dataset.l = k; t.classList.toggle('on', k === S.limb);
+    const name = bi ? builtinLabel(k) : libAsset(k).name.toUpperCase();
+    t.title = name; t.innerHTML = `<img alt="" src="${thumbOf(k)}"><span>${esc(name)}</span>`;
+    t.onclick = () => { S.limb = k; renderLib(); refreshLeft(); };
+    g.appendChild(t);
+  }
+  if (!keys.length) g.innerHTML = '<div class="note" style="grid-column:1/-1">Empty folder. + NEW PART builds one, or EDIT ALONE on any part (PARTS panel) and save it here.</div>';
+  const ar = $('libActs'); ar.innerHTML = '';
+  const act = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; ar.appendChild(b); };
+  if (!S.creator) act('+ NEW PART', () => openCreator({ parts: [newPart({ name: 'Part', w: 1, len: 1, d: 1 })], name: 'Part', folder: bi ? (lib.folders[0] || 'NOSE') : UI.folder }), 'pri');
+  const as = libAsset(S.limb);
+  if (as && as.folder === UI.folder) {
+    if (!S.creator) act('EDIT', () => openCreator({ parts: JSON.parse(JSON.stringify(as.parts)), name: as.name, folder: as.folder, assetId: as.id }));
+    act('DELETE', () => { if (!confirm('Delete "' + as.name + '" from the library? This cannot be undone.')) return; lib.assets = lib.assets.filter(a => a !== as); forgetAsset(as.id); S.limb = 'block'; saveLib(); renderLib(); refreshLeft(); say('Deleted ' + as.name + ' from the library'); }, 'warn');
+  }
+  if (!bi && !keys.length && !LIB_DEFAULT.includes(UI.folder)) act('DELETE FOLDER', () => { lib.folders = lib.folders.filter(f => f !== UI.folder); saveLib(); renderLib(); }, 'warn');
+}
+
+// ---------------------------------------------------------------- part creator: one part on its own grid, every tool, saved to the library
+// S.creator = { main, undo, redo, sel, name, folder, assetId, rep: { W, parent, at, ids } (EDIT ALONE: where it goes back), savedAt }
+function openCreator(o) {
+  if (S.creator) return say('Already in the part creator');
+  S.creator = { main: doc, undo, redo, sel: S.sel, name: o.name, folder: o.folder, assetId: o.assetId || null, rep: o.rep || null, savedAt: 0 };
+  doc = { name: o.name, sym: false, autoLink: doc.autoLink, parts: o.parts, patterns: [], layers: [] };
+  undo = []; redo = []; S.wedit = null; S.wel = null;
+  const top = o.parts.find(p => !p.parent); S.sel = top ? top.id : null; S.ring = -1; S.joint = -1;
+  $('app').classList.add('creating'); setMode('select'); changed(); renderLib(); frameAll();
+  say('PART CREATOR: build the part, then SAVE TO LIBRARY' + (o.rep ? ' or APPLY TO CREATURE' : '') + '. UP = out of the surface.');
+}
+function closeCreator(apply) {
+  const C = S.creator; if (!C) return;
+  if (!apply && undo.length !== C.savedAt && !confirm('Leave the part creator? Changes not saved to the library are lost.')) return;
+  const made = JSON.parse(snap()).parts;
+  doc = C.main; undo = C.undo; redo = C.redo; S.sel = byId(C.sel) ? C.sel : null; S.creator = null; S.wedit = null; S.wel = null; S.ring = -1; S.joint = -1;
+  $('app').classList.remove('creating');
+  if (apply && C.rep && made.length) {
+    edit(() => {
+      const gone = new Set(C.rep.ids);
+      doc.parts = doc.parts.filter(x => !gone.has(x.id));
+      const par = C.rep.parent && byId(C.rep.parent);
+      const top = insertParts(made, new M4().fromArray(C.rep.W), par, C.rep.at, 1, true);
+      for (const c of doc.parts) if (c.chain.endId && !byId(c.chain.endId)) c.chain.endId = null;
+      S.sel = top ? top.id : null;
+    }, 'Applied ' + C.name + ' to the creature');
+  } else { changed(); say('Back to the creature'); }
+  setMode('select'); renderLib(); frameAll();
+}
+function editAlone(p) { // the part + its children into the creator, root at the origin; APPLY puts it back where it was
+  const parts = JSON.parse(JSON.stringify(subtree(p)));
+  const W = worldM(p).clone(); parts[0].parent = null; parts[0].pos = [0, 0, 0]; parts[0].rot = [0, 0, 0]; parts[0].at = 0;
+  openCreator({ parts, name: p.name, folder: lib.folders[0] || 'NOSE', rep: { W: W.toArray(), parent: p.parent, at: p.at, ids: parts.map(x => x.id) } });
+}
+function saveAsset() {
+  const C = S.creator, parts = JSON.parse(snap()).parts;
+  if (!parts.length) return say('Nothing to save: add a block first');
+  let as = C.assetId && lib.assets.find(a => a.id === C.assetId);
+  if (!as) { as = { id: uid() }; lib.assets.push(as); C.assetId = as.id; }
+  Object.assign(as, { name: C.name || 'Part', folder: C.folder, parts });
+  forgetAsset(as.id); saveLib(); C.savedAt = undo.length;
+  UI.folder = C.folder; S.limb = 'a:' + as.id; saveUI(); renderLib(); refreshLeft();
+  say(`Saved ${as.name} in ${C.folder}: ADD > ${C.folder} places it`);
+}
+function renderCreator() {
+  const C = S.creator;
+  if (document.activeElement !== $('crName')) $('crName').value = C.name;
+  const fr = $('crFolders'); fr.innerHTML = '';
+  if (!lib.folders.includes(C.folder)) C.folder = lib.folders[0] || 'PARTS';
+  for (const f of lib.folders) { const b = document.createElement('button'); b.textContent = f; b.classList.toggle('on', f === C.folder); b.onclick = () => { C.folder = f; renderCreator(); }; fr.appendChild(b); }
+  $('crSave').textContent = C.assetId ? 'UPDATE IN LIBRARY' : 'SAVE TO LIBRARY';
+  $('crApply').classList.toggle('hide', !C.rep);
+}
+$('crName').onchange = () => { S.creator.name = $('crName').value.replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 24) || 'Part'; renderCreator(); };
+$('crSave').onclick = saveAsset;
+$('crApply').onclick = () => closeCreator(true);
+$('crBack').onclick = () => closeCreator(false);
+
 // ---------------------------------------------------------------- UI: left panel
 function chipRow(host, caption, values, get, set, fmt, range) {
   const row = document.createElement('div'); row.className = 'row';
@@ -1699,11 +1936,7 @@ for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.
 chipRow($('addAdv'), 'GAP', [0, 0.5, 1, 2], () => S.addGap, v => S.addGap = Math.max(0, v));
 chipRow($('addAdv'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
 chipRow($('addAdv'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
-chipRow($('addRows'), 'LIMB SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
-for (const [k, label] of [['block', 'BLOCK'], ...Object.entries(LIMBS).map(([k, L]) => [k, L.label])]) {
-  const b = document.createElement('button'); b.textContent = label; b.dataset.l = k; b.onclick = () => { S.limb = k; refreshLeft(); }; $('limbRow').appendChild(b);
-}
-for (const [k, W] of Object.entries(WINGS)) { const b = document.createElement('button'); b.textContent = W.label; b.dataset.l = 'w:' + k; b.onclick = () => { S.limb = 'w:' + k; refreshLeft(); }; $('wingRow').appendChild(b); }
+chipRow($('addRows'), 'SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
 chipRow($('cutRows'), 'CUTS', [1, 2, 3, 4], () => S.cuts, v => S.cuts = Math.max(1, Math.min(32, Math.round(v))));
 for (const k of ['front', 'side', 'top']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.r = k; b.onclick = () => { S.refView = k; refreshLeft(); }; $('refViewRow').appendChild(b); }
 const refGet = key => () => refs[S.refView] ? refs[S.refView][key] : 0;
@@ -1720,10 +1953,12 @@ function refreshLeft() {
   for (const b of $('rsnapRow').children) b.classList.toggle('on', +b.dataset.v === S.rsnap);
   for (const b of $('snapToRow').children) b.classList.toggle('on', !!S[b.dataset.k]);
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
-  for (const b of [...$('limbRow').children, ...$('wingRow').children]) b.classList.toggle('on', b.dataset.l === S.limb);
-  $('addNote').textContent = S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). LIMB SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. LIMB SIZE scales it.';
+  for (const b of $('libGrid').children) b.classList.toggle('on', b.dataset.l === S.limb);
+  const la = libAsset(S.limb);
+  $('addNote').textContent = la ? 'Hover a part, click: ' + la.name + ' grows out of the surface (its UP points out, mirror twin off the middle). SIZE scales it.' : S.limb.startsWith('a:') ? 'Pick a part in the library.' : S.limb.startsWith('w:') ? 'Hover a part, click: a ' + WINGS[S.limb.slice(2)].label + ' wing grows out sideways (with its twin). SIZE scales it. Shape it in the WING panel.' : S.limb === 'block' ? 'Hover a part, click: a new block grows out of the surface. Size and GAP: ADVANCED OPTIONS.' : 'Hover a part, click: a linked ' + LIMBS[S.limb].label + ' with joints. Legs reach the ground. SIZE scales it.';
   $('addBox').classList.toggle('hide', S.mode !== 'add'); $('cutBox').classList.toggle('hide', S.mode !== 'cut');
   $('hint').textContent = HELP[S.mode];
+  $('creatorBox').classList.toggle('hide', !S.creator); if (S.creator) renderCreator();
   $('bLink').classList.toggle('on', doc.autoLink !== false); $('bXray').classList.toggle('on', S.xray); $('bGrid').classList.toggle('on', S.grid); $('bDummy').classList.toggle('on', S.dummy);
   if (document.activeElement !== $('cName')) $('cName').value = doc.name;
   grid.visible = S.grid && !S.sil; ground.visible = !S.sil; dummy.visible = S.dummy;
@@ -1890,6 +2125,7 @@ function renderProps() {
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
   if (p.kind !== 'wing') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
+  if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
   const ba = adv(b);
   toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
   field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
@@ -2005,7 +2241,7 @@ function wingProps(p) {
   const bt = (host, label, fn, on, cls) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; if (on) x.classList.add('on'); if (cls) x.className += ' ' + cls; host.appendChild(x); return x; };
   const colIn = (host, cap, get, set) => { const r = row(host, cap), c = document.createElement('input'); c.type = 'color'; c.value = get(); c.oninput = () => { beginLive(); set(c.value); changed(true); }; c.onchange = () => endLive(cap + ' ' + c.value); r.appendChild(c); return r; };
   const ws = section('WING SHAPE', true);
-  const eb = row(ws); bt(eb, 'EDIT AS SHAPES', () => enterShapes(p), false, 'pri'); eb.insertAdjacentHTML('beforeend', '<span class="note">move single feathers, fingers, panes</span>');
+  const eb = row(ws); bt(eb, 'EDIT AS SHAPES', () => enterShapes(p), false, 'pri'); eb.insertAdjacentHTML('beforeend', '<span class="note">in the part creator: move single feathers, fingers, panes</span>');
   const st = row(ws, 'STYLE');
   for (const [k, W] of Object.entries(WINGS)) bt(st, W.label, () => edit(() => { Object.assign(w, newWing(k, w.span / WINGS[k].w.span), { flip: w.flip }); if (W.w.type === 'insect') p.color = '#3a3f46'; }, 'Wing style ' + W.label));
   toggles(ws, 'TYPE', [['feather', 'FEATHERS'], ['membrane', 'SKIN'], ['insect', 'INSECT']], () => w.type, v => { w.type = v; if (v === 'feather' && !w.layers.length) w.layers = newWing('bird').layers; });
@@ -2059,13 +2295,13 @@ function wingProps(p) {
     is.insertAdjacentHTML('beforeend', '<div class="note">Front pane + hind pane (HIND SIZE 0 = one pane). CLEAR = see-through (exports with transparency). The part COLOR paints the veins. POINT: up = pointed tip, minus = broad tip.</div>');
   }
 }
-function enterShapes(p) { S.wedit = p.id; S.wel = null; S.sel = p.id; if (S.mode !== 'select') setMode('select'); changedSel(); say('EDIT AS SHAPES: click a feather, finger or pane, then G / R / T. Esc or DONE = back'); }
-function exitShapes() { S.wedit = null; S.wel = null; changedSel(); say('Back to the whole creature'); }
+function enterShapes(p) { if (!S.creator) { editAlone(p); p = byId(p.id); if (!p) return; } S.wedit = p.id; S.wel = null; S.sel = p.id; if (S.mode !== 'select') setMode('select'); changedSel(); say('EDIT AS SHAPES: click a feather, finger or pane, then G / R / T. Esc or DONE = back'); }
+function exitShapes() { S.wedit = null; S.wel = null; changedSel(); say('Back to the whole wing: APPLY TO CREATURE (left) puts it on the creature'); }
 function shapeProps(p) {
   const w = p.wing, b = section('EDIT AS SHAPES: ' + p.name, true);
   const top = document.createElement('div'); top.className = 'row'; const d = document.createElement('button'); d.textContent = 'DONE'; d.className = 'pri'; d.onclick = exitShapes; top.appendChild(d); b.appendChild(top);
   const o = S.wel && (w.ov || {})[S.wel];
-  if (!S.wel) b.insertAdjacentHTML('beforeend', '<div class="note">Click one piece of the wing (a feather, finger, pane or the arm). The rest of the creature is see-through and locked until DONE.</div>');
+  if (!S.wel) b.insertAdjacentHTML('beforeend', '<div class="note">Click one piece of the wing (a feather, finger, pane or the arm). Other parts are see-through and locked until DONE. DONE = the whole wing again; APPLY TO CREATURE (left) puts it back.</div>');
   else {
     b.insertAdjacentHTML('beforeend', `<div class="lbl">${esc(S.wel.toUpperCase())}</div>`);
     const get = () => { w.ov = w.ov || {}; return w.ov[S.wel] = w.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; };
@@ -2357,7 +2593,7 @@ window.addEventListener('keydown', e => {
   try { const t = localStorage.getItem(LS + 'Doc'); if (t) { doc = norm(JSON.parse(t)); ok = true; } } catch (e) {}
   if (!ok) starterWyrm();
   try { const r = JSON.parse(localStorage.getItem(LS + 'Refs') || 'null'); if (r) { refs = Object.assign(refs, r); for (const k in refs) buildRefPlane(k); } } catch (e) {}
-  resize(); renderVbar(); changed(); frameAll();
+  resize(); renderVbar(); renderLib(); changed(); frameAll();
   say(ok ? 'Restored your last creature' : 'Starter: Riftglass Wyrm style. Try DEER, or ADD on any part.');
   let seen = false; try { seen = !!localStorage.getItem(LS + 'Tips'); } catch (e) {}
   if (!seen) setTimeout(() => showTips(0), 400);
