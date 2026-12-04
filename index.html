@@ -44,6 +44,13 @@ body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono
 .box.gone{display:none!important}
 #floats>.box{position:fixed;width:290px;max-height:calc(100vh - 40px);overflow:hidden auto;box-sizing:border-box;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.55);resize:both;clip-path:none}
 #floats>.box.dragging{opacity:.85;z-index:35;resize:none}
+#selBox{position:absolute;border:1px dashed var(--light);background:rgba(var(--accRGB),.12);pointer-events:none;display:none;z-index:3}
+#pie{position:fixed;z-index:50;width:0;height:0;pointer-events:none}
+#pie>button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;min-width:118px;background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#pie>button.hi{background:var(--accent);color:var(--ink)}#pie>button.cur{border-color:var(--light);color:var(--light)}
+#pie .ring{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;border:4px solid var(--faint);box-sizing:border-box}
+#pie .pt{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--light);display:none}
+#pie .cap{position:absolute;left:-40px;top:-36px;width:80px;text-align:center;font-size:11px;color:var(--tdim)}
 #dropMark{position:fixed;background:var(--light);z-index:36;pointer-events:none;display:none;box-shadow:0 0 8px var(--light)}
 #propsBox{background:none;outline:none;padding:0;clip-path:none}#propsBox::after{content:none}
 #floats>#propsBox{background:var(--bg);padding:6px}
@@ -276,7 +283,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  <main id="view">
   <div id="vbar"></div>
   <div id="stats"></div>
-  <div id="hint"></div>
+  <div id="hint"></div><div id="selBox"></div>
  </main><div class="dock" id="dockB"></div></div>
  <div class="dock" id="dockR"><aside class="side col" id="right" style="width:316px">
   <div class="box" id="partsBox"><div class="t">// PARTS</div>
@@ -288,6 +295,9 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  </aside></div>
 </div>
 <div id="floats"></div><div id="dropMark"></div>
+<div id="pie" class="hide"><div class="cap">SHADING</div><div class="ring"></div><div class="pt"></div>
+ <button data-v="render" style="left:0;top:-78px">RENDERED</button><button data-v="wire" style="left:-130px;top:0">WIREFRAME</button>
+ <button data-v="solid" style="left:130px;top:0">SOLID</button><button data-v="sil" style="left:0;top:78px">SILHOUETTE</button></div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
  <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
 <div id="mutBox" class="hide"><div class="box"><div class="t">// MUTATE</div>
@@ -345,6 +355,7 @@ const S = { sel: null, mode: 'select', gizmo: 'translate', space: 'local', snap:
 const byId = id => doc.parts.find(p => p.id === id);
 const kids = p => doc.parts.filter(c => c.parent === p.id);
 const flagUp = (p, k) => { for (let q = p, i = 0; q && i < 64; q = q.parent && byId(q.parent), i++) if (q[k]) return true; return false; }; // HIDE / LOCK pass down to children
+S.shade = 'render'; // SHADING: render / solid / wire (SILHOUETTE = S.sil)
 S.soft = 0; // RINGS: SOFT pull radius (share of the length), 0 = off
 S.multi = []; // Shift + click: more selected parts (gizmo move / turn, colour and delete act on all)
 const multiParts = () => S.multi.map(byId).filter(q => q && q.id !== S.sel);
@@ -994,8 +1005,8 @@ let cam = persp;
 const orbit = new THREE.OrbitControls(persp, renderer.domElement); orbit.target.set(0, 2, 0); orbit.enableDamping = true;
 const orbitO = new THREE.OrbitControls(ortho, renderer.domElement); orbitO.enableRotate = false; orbitO.enabled = false; orbitO.screenSpacePanning = true;
 // mouse: right drag turns the camera, left drag on empty space moves it (left on a part still picks / drags the part), wheel zooms
-orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-orbitO.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }; // SELECT: left drag on empty space = box select (handled first), on a root part = move
+orbitO.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
 const tc = new THREE.TransformControls(persp, renderer.domElement);
 tc.setSize(0.9); scene.add(tc);
 const GIZMO_COL = { translate: 0x8aa9c6, rotate: 0x93b89c, scale: 0xb7a0c9 };
@@ -1035,10 +1046,13 @@ new ResizeObserver(resize).observe(view);
 // materials: one per colour (+ glow), shared
 const mats = new Map();
 const SIL = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); // SILHOUETTE: every part flat black
+const WIRE = new THREE.MeshBasicMaterial({ color: 0x9fb3c8, wireframe: true }); // SHADING WIREFRAME: every triangle edge
 // MATERIAL per part (Roblox Enum.Material names): how it looks here; exported in _colors.json as "material"
 const MATS = { '': [0.78, 0, 1, 0], SmoothPlastic: [0.45, 0, 1, 0], Neon: [0.6, 0, 1, 1], Glass: [0.08, 0.1, 0.45, 0], Metal: [0.38, 0.5, 1, 0], Foil: [0.22, 0.65, 1, 0], Ice: [0.15, 0, 0.75, 0], ForceField: [0.3, 0, 0.3, 0.5] }; // roughness, metalness, opacity, glow
 function mat(hex, glow, op, smooth, mt) { // op: see-through amount for insect wing panes; smooth: SOFT / BLOB parts; mt: material name
   if (S.sil) return SIL;
+  if (S.shade === 'wire') return WIRE;
+  if (S.shade === 'solid') { hex = '#b6bbc4'; glow = false; mt = ''; op = 1; } // SHADING SOLID: shape only, no colours
   const M = MATS[mt] || MATS[''], gl = glow ? 0.65 : M[3];
   const o = Math.min(S.xray ? 0.45 : 1, op || 1, M[2]), k = hex + (glow ? 'g' : '') + o + (smooth ? 's' : '') + (mt || '');
   if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: M[0], metalness: M[1], flatShading: !smooth, side: THREE.DoubleSide,
@@ -1077,12 +1091,13 @@ function rebuildNow() {
           const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op, p.smooth > 0, ghost ? '' : p.mat));
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; // raycasts before the next render need it
-          mesh.castShadow = !S.xray && !pc.marker; mesh.receiveShadow = true;
+          mesh.castShadow = !S.xray && !pc.marker && S.shade !== 'wire'; mesh.receiveShadow = true;
           mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el, marker: !!pc.marker };
           if (ghost) mesh.castShadow = false;
           if (S.wedit ? pc.el === S.wel && pc.el !== undefined : false) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.55; }
           else if (S.wedit) {}
           else if ((p.id === S.sel || S.multi.includes(p.id)) && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
+          else if ((p.id === S.sel || S.multi.includes(p.id)) && (mesh.material.wireframe || S.shade === 'solid')) { mesh.material = mesh.material.clone(); mesh.material.color.setHex(mesh.material.wireframe ? 0xffb347 : 0xe0a060); } // WIREFRAME / SOLID: selected = orange
           else if (p.id === S.sel || S.multi.includes(p.id)) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
           partsGroup.add(mesh); meshList.push(mesh);
         }
@@ -1111,7 +1126,7 @@ function rebuildNow() {
     const L = decalLocal(d), hid = flagUp(p, 'hide'), mir = mirrored(p), mt = decalMat(d);
     instances(p).forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.size, d.size * (d.aspect || 1)).toNonIndexed(), mt);
-      mesh.matrixAutoUpdate = false; mesh.matrix.copy((side ? MIR.clone().multiply(im) : im).clone().multiply(L)); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; mesh.renderOrder = 2;
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy((side ? MIR.clone().multiply(im) : im).clone().multiply(L)); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid && S.shade === 'render' && !S.sil; mesh.renderOrder = 2;
       mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, decal: d.id, di };
       partsGroup.add(mesh); meshList.push(mesh);
     } });
@@ -1633,6 +1648,37 @@ function surfaceDrag(d) {
   let X = hint.clone().addScaledVector(n, -hint.dot(n)); if (X.lengthSq() < 1e-6) X = new V3(0, 0, 1).addScaledVector(n, -n.z); X.normalize();
   setWorldOf(p, new M4().makeBasis(X, n, new V3().crossVectors(X, n).normalize()).setPosition(base));
 }
+// BOX SELECT: SOLID / RENDERED take only what you can see (an id render of the box), WIREFRAME takes everything inside it, behind too
+function drawSelBox(d, e) { const r = $('view').getBoundingClientRect(), b = $('selBox').style;
+  Object.assign(b, { display: 'block', left: Math.min(d.x, e.clientX) - r.left + 'px', top: Math.min(d.y, e.clientY) - r.top + 'px', width: Math.abs(e.clientX - d.x) + 'px', height: Math.abs(e.clientY - d.y) + 'px' }); }
+const idRT = new THREE.WebGLRenderTarget(1, 1), idMats = [];
+function boxSelect(d, e) {
+  const r = renderer.domElement.getBoundingClientRect(), L = Math.max(0, Math.min(d.x, e.clientX) - r.left), T = Math.max(0, Math.min(d.y, e.clientY) - r.top);
+  const R = Math.min(r.width, Math.max(d.x, e.clientX) - r.left), B = Math.min(r.height, Math.max(d.y, e.clientY) - r.top), cand = meshList.filter(pickable), ids = new Set();
+  if (R <= L || B <= T) return;
+  if (S.shade === 'wire') {
+    const v = new V3();
+    for (const m of cand) { if (ids.has(m.userData.pid)) continue; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 2000));
+      for (let i = 0; i < pa.count; i += st) { v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).project(cam); if (v.z < -1 || v.z > 1) continue;
+        const x = (v.x + 1) / 2 * r.width, y = (1 - v.y) / 2 * r.height; if (x >= L && x <= R && y >= T && y <= B) { ids.add(m.userData.pid); break; } } }
+    ray.setFromCamera(new THREE.Vector2((L + R) / r.width - 1, 1 - (T + B) / r.height), cam); // a box inside one big part: no corner in it, but the middle ray goes through
+    for (const h of ray.intersectObjects(cand, false)) ids.add(h.object.userData.pid);
+  } else {
+    const pr = renderer.getPixelRatio(), W = Math.max(1, Math.round(r.width * pr)), H = Math.max(1, Math.round(r.height * pr)); idRT.setSize(W, H);
+    const keepM = cand.map(m => m.material), keepV = scene.children.map(o => o.visible), hide = meshList.filter(m => m.visible && !cand.includes(m)), bg = scene.background;
+    scene.children.forEach(o => { if (o !== partsGroup) o.visible = false; }); hide.forEach(m => m.visible = false); scene.background = null;
+    cand.forEach((m, i) => { m.material = idMats[i] || (idMats[i] = new THREE.MeshBasicMaterial({ color: i + 1, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.material.color.setHex(i + 1); });
+    const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.setRenderTarget(idRT); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
+    cand.forEach((m, i) => m.material = keepM[i]); scene.children.forEach((o, i) => o.visible = keepV[i]); hide.forEach(m => m.visible = true); scene.background = bg;
+    const x0 = Math.floor(L * pr), y0 = Math.floor((r.height - B) * pr), w = Math.max(1, Math.round((R - L) * pr)), h = Math.max(1, Math.round((B - T) * pr)), buf = new Uint8Array(w * h * 4);
+    renderer.readRenderTargetPixels(idRT, x0, y0, w, h, buf);
+    for (let i = 0; i < buf.length; i += 4) { const k = (buf[i] << 16 | buf[i + 1] << 8 | buf[i + 2]) - 1; if (k >= 0 && cand[k]) ids.add(cand[k].userData.pid); }
+  }
+  const got = doc.parts.filter(p => ids.has(p.id)).map(p => p.id), all = d.add ? [...new Set([S.sel, ...S.multi, ...got].filter(Boolean))] : got;
+  S.sel = all[0] || null; S.multi = all.slice(1); S.ring = -1; S.joint = -1; changedSel();
+  say(got.length ? got.length + ' part' + (got.length > 1 ? 's' : '') + ' selected' + (S.shade === 'wire' ? ' (through)' : '') : 'Nothing in the box');
+}
 function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.x = -pt.x; snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
 function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
 renderer.domElement.addEventListener('pointerdown', e => {
@@ -1646,7 +1692,8 @@ renderer.domElement.addEventListener('pointerdown', e => {
   if (hd) cdrag = { kind: 'joint', c: byId(hd.object.userData.pid), j: hd.object.userData.j, plane: camPlane(hd.object.position.clone()) };
   else if (!cdrag && S.mode === 'select') {
     const h = pick(e), par = h && h.p.parent && byId(h.p.parent);
-    if (par) {
+    if (!h) cdrag = { kind: 'box', add: e.shiftKey }; // empty space: box select
+    else if (par) {
       const isEnd = par.kind === 'chain' && par.chain.endId === h.p.id, at = new V3().setFromMatrixPosition(worldM(h.p));
       if (h.ud.mir) at.x = -at.x;
       cdrag = { kind: isEnd ? 'plane' : 'surface', p: h.p, mir: !!h.ud.mir, plane: camPlane(at), alt: e.altKey, end: isEnd };
@@ -1660,6 +1707,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
 renderer.domElement.addEventListener('pointermove', e => {
   if (!cdrag) return;
   e.stopImmediatePropagation();
+  if (cdrag.kind === 'box') { cdrag.moved = cdrag.moved || Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) >= 4; if (cdrag.moved) drawSelBox(cdrag, e); return; }
   if (!cdrag.moved) {
     if (Math.hypot(e.clientX - cdrag.x, e.clientY - cdrag.y) < 4) return;
     cdrag.moved = true; beginLive();
@@ -1679,6 +1727,7 @@ function endDirect(e, click) {
   if (!cdrag) return;
   e.stopImmediatePropagation(); const d = cdrag; cdrag = null; downAt = null;
   orbit.enabled = cam === persp; orbitO.enabled = cam === ortho;
+  if (d.kind === 'box') { $('selBox').style.display = 'none'; if (d.moved) return boxSelect(d, e); if (click && !d.add) { S.multi = []; S.sel = null; S.ring = -1; S.joint = -1; changedSel(); } return; }
   if (d.moved) { endLive(d.kind === 'joint' ? 'Joint moved' : d.kind === 'corner' ? 'Ring corner moved' : 'Moved ' + d.p.name); changed(); return; }
   if (!click || d.kind === 'corner') return;
   if (d.kind === 'joint') { S.sel = d.c.id; S.joint = d.j; if (S.mode !== 'joints') return setMode('joints'); changedSel(); return; }
@@ -2731,7 +2780,7 @@ function chipRow(host, caption, values, get, set, fmt, range) {
 const leftRefresh = [];
 const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['rings', 'RINGS']];
 const HELP = {
-  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, left drag on empty space = move, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
+  select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, middle drag = move, left drag on empty space = box select (Shift = add; WIREFRAME shading selects through), Z = shading, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. GAP > 0 = a chain links them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
@@ -2961,6 +3010,34 @@ addEventListener('pointerup', e => {
   else { placeFloat(b, parseFloat(b.style.left), parseFloat(b.style.top), b.offsetWidth); say(nm + ' floating: drag its title to a side, an edge or into a column to dock it'); }
   tidyDocks(); saveLayout();
 });
+// ---------------------------------------------------------------- SHADING (hold Z): RENDERED / SOLID / WIREFRAME / SILHOUETTE
+const SHADES = [['render', 'Rendered'], ['solid', 'Solid'], ['wire', 'Wireframe'], ['sil', 'Silhouette']];
+const curShade = () => S.sil ? 'sil' : S.shade;
+function setShade(v) { S.sil = v === 'sil'; S.shade = v === 'sil' ? 'render' : v; mats.clear(); changed(); renderVbar();
+  say({ render: 'Rendered: colours', solid: 'Solid: shape only, no colours', wire: 'Wireframe: box select goes through', sil: 'Silhouette: only the outline counts' }[v]); }
+let pie = null, lastPtr = null;
+addEventListener('pointermove', e => { lastPtr = [e.clientX, e.clientY]; if (pie) pieAim(e.clientX, e.clientY); }, true);
+function pieAim(x, y) { const dx = x - pie.x, dy = y - pie.y, far = Math.hypot(dx, dy) > 28;
+  pie.hi = !far ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'wire' : 'solid') : (dy < 0 ? 'render' : 'sil');
+  for (const b of $('pie').querySelectorAll('button')) b.classList.toggle('hi', b.dataset.v === pie.hi);
+  const pt = $('pie').querySelector('.pt'), a = Math.atan2(dy, dx); pt.style.display = far ? 'block' : 'none'; pt.style.transform = `translate(${Math.cos(a) * 13}px,${Math.sin(a) * 13}px)`; }
+function openPie() {
+  const v = $('view').getBoundingClientRect(), inV = lastPtr && lastPtr[0] >= v.left && lastPtr[0] <= v.right && lastPtr[1] >= v.top && lastPtr[1] <= v.bottom;
+  const x = Math.min(Math.max(inV ? lastPtr[0] : (v.left + v.right) / 2, 150), innerWidth - 150), y = Math.min(Math.max(inV ? lastPtr[1] : (v.top + v.bottom) / 2, 110), innerHeight - 100);
+  pie = { x, y, t: performance.now(), hi: null }; const el = $('pie'); el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.remove('hide');
+  for (const b of el.querySelectorAll('button')) { b.classList.toggle('cur', b.dataset.v === curShade()); b.classList.remove('hi'); } el.querySelector('.pt').style.display = 'none';
+}
+function closePie(v) { if (!pie) return; pie = null; $('pie').classList.add('hide'); if (v) setShade(v); }
+for (const b of $('pie').querySelectorAll('button')) b.onclick = () => closePie(b.dataset.v);
+addEventListener('keydown', e => {
+  if (pie && e.key === 'Escape') { e.stopPropagation(); return closePie(); }
+  if (e.key.toLowerCase() !== 'z' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || pie) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  e.preventDefault(); openPie();
+}, true);
+addEventListener('keyup', e => { if (!pie || e.key.toLowerCase() !== 'z') return; if (pie.hi) closePie(pie.hi); else if (performance.now() - pie.t > 350) closePie(); }); // held: release picks; tapped: stays open for a click
+addEventListener('pointerdown', e => { if (pie && !e.target.closest('#pie')) { e.stopPropagation(); e.preventDefault(); pieAim(e.clientX, e.clientY); closePie(pie.hi); } }, true); // a click while aiming picks that one
+
 // ---------------------------------------------------------------- MENU BAR: FILE / EDIT / VIEW / WINDOW / PREFERENCES / HELP
 const btnItem = (id, l, k) => ({ l, k, f: () => $(id) && $(id).click(), on: () => $(id) && $(id).classList.contains('on') ? true : undefined });
 const rowItems = id => [...$(id).querySelectorAll('button')].map(b => ({ l: b.textContent, f: () => b.click(), on: () => b.classList.contains('on') }));
@@ -2973,7 +3050,7 @@ const MENUS = {
     btnItem('bSnap', 'Save point…'), btnItem('bSnaps', 'Snapshots…'), SEP, btnItem('bShare', 'Copy share code'), btnItem('bPasteCode', 'Paste share code…'), btnItem('bCopy', 'Project JSON…')],
   EDIT: () => [{ l: 'Undo', k: 'Ctrl+Z', f: doUndo }, { l: 'Redo', k: 'Ctrl+Y', f: doRedo }, SEP, btnItem('bDup', 'Duplicate', 'Ctrl+D'), btnItem('bDel', 'Delete', 'Del'), SEP,
     btnItem('bMutate', 'Mutate…'), btnItem('bRandom', 'Random creature'), btnItem('bPlant', 'Plant on ground')],
-  VIEW: () => [...[['persp', '3D'], ['front', 'Front'], ['side', 'Side'], ['back', 'Back'], ['top', 'Top']].map(([v, l]) => ({ l, f: () => setView(v), on: () => curView === v })), { l: 'Frame all', k: 'F', f: frameAll }, SEP,
+  VIEW: () => [{ l: 'Shading', k: 'Z', sub: () => SHADES.map(([v, l]) => ({ l, f: () => setShade(v), on: () => curShade() === v })) },...[['persp', '3D'], ['front', 'Front'], ['side', 'Side'], ['back', 'Back'], ['top', 'Top']].map(([v, l]) => ({ l, f: () => setView(v), on: () => curView === v })), { l: 'Frame all', k: 'F', f: frameAll }, SEP,
     { l: 'Silhouette', f: () => { S.sil = !S.sil; changed(); renderVbar(); }, on: () => S.sil }, { l: 'Walk preview', f: toggleWalk, on: () => !!walk },
     btnItem('bXray', 'X-ray'), btnItem('bGrid', 'Grid'), btnItem('bDummy', '5-stud dummy'), SEP,
     { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar }],
@@ -3632,7 +3709,7 @@ function openOv(title, fill) { $('ovTitle').textContent = '// ' + title; const b
 $('ovClose').onclick = () => $('ovBox').classList.add('hide');
 $('ovBox').addEventListener('pointerdown', e => { if (e.target === $('ovBox')) $('ovBox').classList.add('hide'); });
 const KEYS = [['G / R / T', 'gizmo MOVE / ROTATE / SIZE'], ['Ctrl+Z / Ctrl+Y', 'undo / redo (HISTORY box: jump to any step)'], ['Ctrl+C / V / X', 'copy / paste / cut'], ['Ctrl+D', 'duplicate'], ['Del', 'delete (all selected)'],
-  ['F', 'frame the creature'], ['L', 'AUTO LINK on / off'], ['Esc', 'back to SELECT'], ['?', 'this sheet'], ['W A S D, Q / E', 'fly the camera (Shift = faster)'], ['Right drag', 'turn the camera'], ['Left drag on empty space', 'move the camera'], ['Wheel', 'zoom'],
+  ['F', 'frame the creature'], ['L', 'AUTO LINK on / off'], ['Esc', 'back to SELECT'], ['?', 'this sheet'], ['W A S D, Q / E', 'fly the camera (Shift = faster)'], ['Right drag', 'turn the camera'], ['Middle drag', 'move the camera'], ['Left drag on empty space', 'box select (Shift = add; in WIREFRAME it selects through)'], ['Z (hold)', 'shading: RENDERED / SOLID / WIREFRAME / SILHOUETTE'], ['Wheel', 'zoom'],
   ['Click', 'select a part'], ['Shift + click', 'add to / remove from the selection'], ['Double-click', 'focus the camera on a part'], ['Drag a part', 'slide it over its parent (end block: swing its link)'], ['Alt + drag', 'copy a part (end block: its whole limb)'],
   ['Ctrl (SIZE)', 'grow both ends (Y: from the middle)'], ['Shift (ROTATE)', 'no snap'], ['Scroll on a dot', 'thicker / thinner joint, link width, end size'], ['Shift + click (PAINT)', 'take a part\'s colour']];
 function showKeys() { openOv('KEYS', b => { b.innerHTML = '<div class="keys">' + KEYS.map(([k, t]) => `<b>${esc(k)}</b><span>${esc(t)}</span>`).join('') + '</div>'; }); }
@@ -3957,7 +4034,7 @@ extraRefresh.push(() => { for (const b of $('detailRow').children) b.classList.t
 
 // first-visit tips (? TIPS shows them again)
 const TIPS = [
-  ['MOVE THE CAMERA', 'Right drag = turn. Left drag on empty space = move. Wheel = zoom. WASD + Q / E fly, Shift = faster. Double-click a part = focus on it.'],
+  ['MOVE THE CAMERA', 'Right drag = turn. Middle drag = move. Wheel = zoom. Left drag on empty space = box select. WASD + Q / E fly, Shift = faster. Double-click a part = focus on it.'],
   ['SELECT AND MOVE', 'Click a part to select it. Drag it to slide it over the body. G / R / T = move, rotate, size gizmo. Alt + drag = copy it.'],
   ['ADD LIMBS', 'ADD, then pick BLOCK or a limb (WALKER, ARM, NECK, TAIL...) and click the body. Drag the dots to bend a limb.'],
   ['CHECK THE SHAPE', 'SILHOUETTE (top bar) shows only the outline. PAINT colours parts. Each box folds by its title; extras sit in ADVANCED OPTIONS.'],

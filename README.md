@@ -19,7 +19,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - PAINT mode: click parts to paint with the brush colour; Shift + click takes a part's colour.
 - Alt + drag a part = copy it (an end block copies its whole limb). Double-click a part = camera focuses on it.
 - LOOP CUT: clicking an existing ring opens it in RINGS.
-- Camera: right drag = turn, left drag on empty space = move, wheel = zoom. WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
+- Camera: right drag = turn, middle drag = move (or drag the root part), wheel = zoom. WASD move, Q / E down / up, Shift = faster (Roblox Studio style). In FRONT / SIDE / BACK / TOP, WASD pans and Q / E zoom.
 - Gizmo keys: G move, R rotate, T size. SIZE moves only the end you grab (Ctrl = both ends; Y from the middle). ROTATE: X / Y / Z rings only, the part turns with the mouse around the ring (Shift = no snap). A part on the middle line stays single when dragged off it (SYMMETRY X ON gives it a twin). L = AUTO LINK on / off. THEME (top bar): SLATE, ICE, EMBER, MOSS, ROSE, MONO, LIGHT or CUSTOM colours, remembered. Ctrl+C / Ctrl+V / Ctrl+X (paste lands in the same place), Ctrl+D (duplicate in place), Del, Ctrl+Z / Ctrl+Y, F (frame).
 - SNAP TO: GRID (world grid at the SNAP step), EDGE (block edges; corners and edge middles win).
 - JOINTS: pick a link, drag its dots or use the gizmo (MOVE bends, SIZE thickens). ADD JOINT / REMOVE JOINT / UNLINK in the panel. LINK ON = the root slides over the parent to the spot closest to the first joint. LINK TO PARENT on a block makes a new link.
@@ -61,6 +61,8 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - AGE (CREATURE box): BABY / YOUNG / TEEN / ADULT. Younger = bigger head and eyes, shorter legs, neck and tail.
 - ATTACH POINT (ADD > BASIC): a small marker. Exports as `<Name>_Att` (mirror twins `_L_Att` / `_R_Att`); Roblox turns `_Att` meshes into Attachments on import (for weapons, hats, VFX). Listed in `_colors.json` under `attachments`.
 - POSES box: POSE MODE, move parts, SAVE POSE. CLIPS: + KEY adds a pose at a time, PLAY / STOP previews. With BONES IN GLB on, every clip goes into the GLB as an animation. Start each clip with REST: Roblox uses the first frame as the rest pose.
+- BOX SELECT (SELECT tool): left drag on empty space draws a box; the parts in it get selected (Shift = add to the selection). SOLID / RENDERED: only the parts you can see. WIREFRAME: everything in the box, the parts behind too. A click on empty space clears the selection.
+- SHADING: hold Z, move the mouse toward one, let go (or tap Z and click). RENDERED = colours, SOLID = grey shape only (selected = orange), WIREFRAME = triangle edges (box select goes through), SILHOUETTE = flat black outline. Also VIEW > SHADING.
 - MENU BAR (top): FILE, EDIT, VIEW, WINDOW, PREFERENCES, HELP. Every button of the panels is also there; checkmarks show what is on.
 - LAYOUT: drag a panel by its title; a bright line shows where it lands. Docks on all four sides of the 3D view: left and right hold COLUMNS, top and bottom hold ROWS (panels side by side). Drop a panel:
   - into a column or row: it joins it at that spot;
