@@ -54,9 +54,22 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - Ring corners: in RINGS mode a BOX ring shows 4 green dots; drag one to pull that corner (peaks, ridges). RESET CORNERS clears them.
 - REPEAT > AROUND X / Y / Z: COUNT copies spread evenly around the parent's axis (starfish arms, tentacle rings, spider legs).
 - SCATTER (part panel): COUNT spikes, crystals, scales, bumps or tufts over the surface. SIZE, LENGTH, JITTER, SEED, FROM (ALL / TOP / SIDES / FRONT / BACK / BOTTOM), colour. Exports as `<Part>_Scatter`.
+- FUR / HAIR: SCATTER shapes HAIR, CLUMP and CARD (cheap 3-sided strands), LEAN combs them down and back. FUR presets: MANE, BEARD, SHAGGY, TUFTY. Watch the triangle count.
+- MATERIAL (part panel): PLASTIC, SMOOTH, NEON, GLASS, METAL, FOIL, ICE, FORCE (ForceField). Goes into the GLB and `_colors.json` (`material`). Neon gets no shadow in Studio.
+- EYES (ADD library, EYES folder): ROUND, CUTE, SLIT, GOAT, GLOW, BUG, ANGRY. Eye parts get ROLE EYE and blink every few seconds in the preview (the blink is not exported).
+- AGE (CREATURE box): BABY / YOUNG / TEEN / ADULT. Younger = bigger head and eyes, shorter legs, neck and tail.
+- ATTACH POINT (ADD > BASIC): a small marker. Exports as `<Name>_Att` (mirror twins `_L_Att` / `_R_Att`); Roblox turns `_Att` meshes into Attachments on import (for weapons, hats, VFX). Listed in `_colors.json` under `attachments`.
+- POSES box: POSE MODE, move parts, SAVE POSE. CLIPS: + KEY adds a pose at a time, PLAY / STOP previews. With BONES IN GLB on, every clip goes into the GLB as an animation. Start each clip with REST: Roblox uses the first frame as the rest pose.
+- COMPARE box: + THIS CREATURE puts it on a shelf (max 12, kept in the browser; + FROM FILE takes a `.forge.json`). SHOW ROW lines them up next to the creature with name labels, for size checks.
 
 ## Export
 
 EXPORT ZIP gives `<Name>.glb` (one mesh per part, 1 unit = 1 stud, front = -Z), `<Name>_colors.json` (Ice Rescue colors.json format, plus `parent`) and `<Name>.forge.json` (the project, OPEN loads it). The project autosaves in the browser.
 
-BONES IN GLB (FILE > ADVANCED OPTIONS): the GLB also gets a skeleton. A `Root` bone at the origin, one bone per part (and per mirror side), chain joints get their own bones; chain vertices blend 2 bones, other parts follow 1. Off by default (plain meshes). Not yet checked in Blender or Roblox import.
+DETAIL (FILE > ADVANCED OPTIONS): FULL / MED / LOW = fewer rings, segments and scatter. LOD FILES ON = EXPORT also writes `<Name>_LOD1.glb` (half) and `<Name>_LOD2.glb` (quarter). Roblox RenderFidelity Automatic already makes LODs; own LOD files only for big creatures.
+
+PNG (FILE box): PICTURE = 1024 x 1024 `<Name>.png`. TURNTABLE = 8 angles on one sheet, `<Name>_turntable.png`.
+
+SEND TO STUDIO (FILE box): needs Studio Sync running (`studio-sync\sync.py`, port 8777). Writes the export into `creature-forge\inbox\<Name>\` (gitignored). Then in Studio: File > Import 3D the GLB from that folder, select the model, run COLOUR LINE (the button copies it) in the command bar. HttpService must be on. The GLB import itself stays manual: a script cannot make lasting MeshParts from raw geometry.
+
+BONES IN GLB (FILE > ADVANCED OPTIONS): the GLB also gets a skeleton. A `Root` bone at the origin, one bone per part (and per mirror side), chain joints get their own bones; chain vertices blend 2 bones, other parts follow 1. Off by default (plain meshes). Checked in Blender 5.3 (bones, skin, clips, `_Att`); not yet checked in Roblox import.

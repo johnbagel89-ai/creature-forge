@@ -134,10 +134,15 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="row"><span class="cap">START</span><button id="bNew">NEW</button><button id="bWyrm">WYRM</button><button id="bDeer">DEER</button></div>
    <div class="row"><span class="cap">BODY</span><span id="bodyRow" class="row"></span></div>
    <div class="row"><span class="cap">FILE</span><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport" class="pri">EXPORT ZIP</button></div>
+   <div class="row"><span class="cap">STUDIO</span><button id="bSend" class="pri" title="Needs Tools\studio-sync\sync.py running">SEND TO STUDIO</button><button id="bLine">COLOUR LINE</button></div>
+   <div class="row"><span class="cap">PNG</span><button id="bPic">PICTURE</button><button id="bTurn">TURNTABLE</button></div>
    <input type="file" id="fOpen" accept=".json,application/json" class="hide">
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bCopy">COPY JSON</button><button id="bBones" title="Export a skeleton too">BONES IN GLB</button></div>
     <div class="note">BONES IN GLB: a Root bone at the origin, one bone per part (+ one per chain joint), every mesh skinned to them (max 2 bones per vertex). Unverified in Roblox: test-import before you rely on it.</div>
+    <div class="row"><span class="cap">DETAIL</span><span id="detailRow" class="row"></span><button id="bLodFiles" title="EXPORT adds _LOD1 and _LOD2 GLBs">LOD FILES</button></div>
+    <div class="note">DETAIL = tri reducer for the view and the export (fewer bevel segments, round sides, smooth rings and scatter). Roblox makes its own LODs (RenderFidelity Automatic), so LOD FILES (_LOD1 = half, _LOD2 = quarter) only pay off for very big creatures. Rule of thumb: an enemy 3,000-10,000 tris, a boss 10,000-30,000.</div>
+    <div class="note">SEND TO STUDIO: start Tools\studio-sync\sync.py first. The export lands in Tools\creature-forge\inbox\&lt;Name&gt;. Import that GLB in Studio, select it, run the COLOUR LINE in the command bar: colours, materials, Neon and see-through go on by mesh name.</div>
     <div class="note">SAVE = project file (OPEN loads it). EXPORT ZIP = Creature.glb (one mesh per part, 1 unit = 1 stud) + _colors.json (Ice Rescue format) + project .json.</div>
    </div></details>
   </div>
@@ -178,6 +183,22 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
    </div></details>
+  </div>
+  <div class="box" id="poseBox"><div class="t">// POSES + ANIMATION</div>
+   <div class="row"><button id="bPoseMode">POSE MODE</button><span class="note" id="poseNote"></span></div>
+   <div class="lbl">POSES</div>
+   <div id="poseRow" class="row"></div>
+   <div id="poseActs" class="row"></div>
+   <div class="lbl">CLIPS (exported in the GLB with BONES IN GLB on)</div>
+   <div id="clipRow" class="row"></div>
+   <div id="clipEd"></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div class="note">POSE MODE: move and turn parts, bend limbs, open jaws, then + SAVE POSE. Leaving pose mode puts the creature back in its rest pose (only moves and turns are kept in poses; parts added while posing are dropped). A CLIP is poses at times (seconds); PLAY shows the real export: the skinned bones. Roblox's 3D importer brings GLB clips in as KeyframeSequences (ServerStorage.RBX_ANIMSAVES); its Rest Pose Source defaults to the first frame, so start clips with REST.</div></div></details>
+  </div>
+  <div class="box" id="cmpBox"><div class="t">// COMPARE</div>
+   <div class="row"><button id="bCmpShow">SHOW ROW</button><button id="bCmpAdd">+ THIS CREATURE</button><button id="bCmpFile">+ FROM FILE</button></div>
+   <input type="file" id="fCmp" accept=".json,application/json" class="hide" multiple>
+   <div id="cmpList"></div>
+   <div class="note">Saved creatures stand in a row beside this one, true stud scale, next to the 5-STUD DUMMY. Click a name to hide / show it.</div>
   </div>
   <div class="box" id="colBox"><div class="t">// COLORS + VARIANTS</div>
    <div class="lbl">PALETTE: change one = every part with that colour</div>
@@ -249,8 +270,8 @@ const r3 = x => Math.round(x * 1000) / 1000;
 function ring(t, sx = 1, sz = 1, ox = 0, oz = 0) { return { t, sx, sz, ox, oz }; }
 function newPart(o = {}) {
   const p = {
-    id: uid(), name: 'Block', parent: null, kind: 'block', color: '#c27a45', glow: false, sym: null, role: null, smooth: 0, prof: { n: 0, star: 0 }, open: 0, hinge: false,
-    scat: { n: 0, shape: 'spike', size: 0.25, len: 1, jit: 0.4, seed: 1, face: 'all', col: '' },
+    id: uid(), name: 'Block', parent: null, kind: 'block', color: '#c27a45', glow: false, mat: '', sym: null, role: null, smooth: 0, prof: { n: 0, star: 0 }, open: 0, hinge: false,
+    scat: { n: 0, shape: 'spike', size: 0.25, len: 1, jit: 0.4, seed: 1, face: 'all', col: '', lean: 0 },
     pos: [0, 0, 0], rot: [0, 0, 0], at: 0, w: 1, len: 1, d: 1, bev: 0.12, cap: 0.12, seg: 1,
     bend: 0, bendDir: 0, sub: 0, rings: [ring(0), ring(1)],
     rep: { n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1, around: '' },
@@ -276,7 +297,7 @@ function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(s
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
 if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('.sub').insertAdjacentHTML('beforeend', ' <b style="color:var(--red)">// TEST BUILD</b>'); }
-function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', snap()); } catch (e) {} }
+function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', S.pose ? JSON.stringify(restDoc()) : snap()); } catch (e) {} } // posing: the rest pose is what gets kept
 function saveRefs() { try { localStorage.setItem(LS + 'Refs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
 
 // ---------------------------------------------------------------- maths: frames
@@ -440,9 +461,9 @@ function pinMiddle(p) { // before a drag: parts on the middle line stay single w
 
 // ---------------------------------------------------------------- maths: meshes
 function profile(hx, hz, r, seg, k, pf) { // rounded / chamfered rectangle, from +X toward +Z; k = corner offsets; pf = { n, star } other cross-sections
-  const n = Math.max(1, seg | 0), out = [];
+  const n = Math.max(1, Math.round((seg | 0) * LOD)), out = [];
   if (pf && pf.n >= 3) { // n-sided (3 = triangle, 16+ = round) or a star
-    const m = pf.star > 0 ? pf.n * 2 : pf.n;
+    const pn = pf.n >= 8 ? Math.max(6, Math.round(pf.n * LOD)) : pf.n, m = pf.star > 0 ? pn * 2 : pn;
     for (let i = 0; i < m; i++) { const a = Math.PI / 2 + i / m * Math.PI * 2, rr = pf.star > 0 && i % 2 ? 1 - pf.star : 1; out.push([Math.cos(a) * hx * rr, Math.sin(a) * hz * rr]); }
     return out;
   }
@@ -456,7 +477,7 @@ function profile(hx, hz, r, seg, k, pf) { // rounded / chamfered rectangle, from
 function capRings(s, b, seg, dir, room) { // bevel the end of a loft: rings from full size back to the shrunk end face
   b = Math.min(b, s.hx - 1e-3, s.hz - 1e-3, room);
   if (!(b > 0.004)) return [s];
-  const out = [], n = Math.max(1, seg | 0);
+  const out = [], n = Math.max(1, Math.round((seg | 0) * LOD));
   for (let k = 0; k <= n; k++) {
     const a = k / n * Math.PI / 2, back = b - b * Math.sin(a), sh = b * (1 - Math.cos(a));
     out.push({ ...s, c: s.c.clone().addScaledVector(s.T, -dir * back), hx: s.hx - sh, hz: s.hz - sh, r: Math.max(0, s.r - sh) });
@@ -489,7 +510,7 @@ function blockStations(p) {
   const rs = [...p.rings].sort((a, b) => a.t - b.t), all = [];
   for (let i = 0; i < rs.length; i++) {
     all.push(rs[i]);
-    const sub = p.smooth ? Math.max(p.sub | 0, 5) : p.sub | 0;
+    const sub = Math.round((p.smooth ? Math.max(p.sub | 0, 5) : p.sub | 0) * LOD);
     if (i < rs.length - 1) for (let k = 1; k <= sub; k++) all.push(ringAt(p, rs[i].t + (rs[i + 1].t - rs[i].t) * k / (sub + 1)));
   }
   return all.map(r => {
@@ -503,7 +524,7 @@ function chainPieces(c) { // [{ geo, alt }]
   const n = c.chain.n > 0 ? Math.floor(c.chain.n) : Math.max(1, Math.round(cv.total / Math.max(c.w, c.d, 0.2)));
   const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.smooth > 1 ? Math.min(w, d) / 2 : c.bev * Math.min(w / c.w, d / c.d) }; };
   if (c.chain.mode === 'smooth') {
-    const list = []; const m = Math.max(n, 2) * 2;
+    const list = []; const m = Math.max(4, Math.round(Math.max(n, 2) * 2 * LOD));
     for (let i = 0; i <= m; i++) list.push(st(i / m));
     return [{ geo: loft(list, c.cap, c.cap, c.seg, c.prof), alt: false }];
   }
@@ -516,6 +537,7 @@ function chainPieces(c) { // [{ geo, alt }]
   return out;
 }
 function partGeos(p) {
+  if (p.kind === 'point') { const g = new THREE.OctahedronGeometry(Math.max(0.04, p.w / 2)); g.translate(0, Math.max(0.04, p.w / 2), 0); return [{ geo: g.index ? g.toNonIndexed() : g, alt: false, col: '#ffd23f', marker: true }]; }
   const blob = p.smooth > 1, seg = p.smooth ? Math.max(p.seg, blob ? 4 : 3) : p.seg, cap = blob ? Math.min(p.w, p.d) / 2 : p.cap;
   const pcs = p.kind === 'chain' ? chainPieces(p) : p.kind === 'wing' ? wingPieces(p) : p.kind === 'fin' ? finPieces(p) : [{ geo: loft(blockStations(p), cap, cap, seg, p.prof), alt: false }];
   if (p.scat && p.scat.n > 0 && (p.kind === 'block' || p.kind === 'chain')) { const g = scatterGeo(p, pcs); if (g) pcs.push({ geo: g, alt: false, col: p.scat.col || null, name: 'Scatter' }); }
@@ -523,19 +545,22 @@ function partGeos(p) {
   return pcs;
 }
 // ---------------------------------------------------------------- scatter: small shapes spread over a part's surface (spikes, scales, crystals...)
-const SCAT_SHAPES = { spike: 'SPIKES', crystal: 'CRYSTALS', scale: 'SCALES', bump: 'BUMPS', tuft: 'TUFTS' };
-const scatTpl = new Map();
+const SCAT_SHAPES = { spike: 'SPIKES', crystal: 'CRYSTALS', scale: 'SCALES', bump: 'BUMPS', tuft: 'TUFTS', hair: 'HAIR', clump: 'CLUMPS', card: 'CARDS' };
+const scatTpl = new Map(), TRI3 = { n: 3, star: 0 };
 function scatTemplate(k) { // unit shape: base at 0, out along +Y, about 1 wide and 1 long
-  if (scatTpl.has(k)) return scatTpl.get(k);
+  const key = k + ':' + LOD; if (scatTpl.has(key)) return scatTpl.get(key);
   const S0 = (y, h, r = 0) => ({ c: new V3(0, y, 0), X: new V3(1, 0, 0), Z: new V3(0, 0, 1), T: new V3(0, 1, 0), hx: h, hz: h, r });
   let g;
   if (k === 'crystal') g = loft([S0(0, 0.3, 0.3), S0(0.65, 0.42, 0.42), S0(1, 0)], 0, 0, 1);
   else if (k === 'scale') { g = loft([S0(0, 0.5, 0.18), S0(0.7, 0.45, 0.25), S0(1, 0.02)], 0, 0, 2); g.scale(1, 1, 0.22); g.rotateX(-1.1); }
   else if (k === 'bump') g = loft([S0(-0.1, 0.5, 0.5), S0(0.25, 0.42, 0.42)], 0, 0.3, 3);
+  else if (k === 'hair') g = loft([S0(0, 0.07), S0(1, 0)], 0, 0, 1, TRI3); // 3-sided strands: fur stays cheap
+  else if (k === 'clump') g = THREE.BufferGeometryUtils.mergeBufferGeometries([[0, 0.3], [0.3, -0.15], [-0.3, -0.15]].map(([a, b]) => loft([S0(0, 0.07), S0(1, 0)], 0, 0, 1, TRI3).rotateZ(a).rotateX(b)));
+  else if (k === 'card') g = loft([{ ...S0(0, 0.3), hz: 0.012 }, { ...S0(0.6, 0.22), hz: 0.01 }, S0(1, 0)], 0, 0, 1, { n: 4, star: 0 });
   else if (k === 'tuft') { const one = () => loft([S0(0, 0.12), S0(1, 0)], 0, 0, 1); const a = one(), b = one().rotateZ(0.45), c = one().rotateZ(-0.45); g = THREE.BufferGeometryUtils.mergeBufferGeometries([a, b, c]); }
   else g = loft([S0(0, 0.3), S0(1, 0)], 0, 0, 1);
   if (g.index) g = g.toNonIndexed();
-  scatTpl.set(k, g); return g;
+  scatTpl.set(key, g); return g;
 }
 function rng(seed) { let a = (seed * 2654435761) >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function scatterGeo(p, pcs) {
@@ -551,13 +576,15 @@ function scatterGeo(p, pcs) {
       total += ar; tris.push({ A, B, C, n, cum: total });
     } }
   if (!tris.length) return null;
-  const r = rng(sc.seed || 1), tpl = scatTemplate(sc.shape).attributes.position.array, out = new Float32Array(tpl.length * Math.min(600, sc.n | 0));
+  const cnt = Math.min(600, Math.round((sc.n | 0) * LOD)), r = rng(sc.seed || 1), tpl = scatTemplate(sc.shape).attributes.position.array, out = new Float32Array(tpl.length * cnt);
+  const lean = sc.lean || 0, LD = new V3(0, -0.6, 1).normalize().applyMatrix4(R); // LEAN: combed toward the back and down
   let o = 0;
-  for (let k = 0; k < Math.min(600, sc.n | 0); k++) {
+  for (let k = 0; k < cnt; k++) {
     const x = r() * total; let lo = 0, hi = tris.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tris[m].cum < x) lo = m + 1; else hi = m; }
     const t = tris[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
     const P = t.A.clone().addScaledVector(t.B.clone().sub(t.A), u).addScaledVector(t.C.clone().sub(t.A), v);
-    const Y = t.n, h = Math.abs(Y.y) < 0.9 ? new V3(0, 1, 0) : new V3(1, 0, 0), Xa = new V3().crossVectors(h, Y).normalize(), Za = new V3().crossVectors(Xa, Y);
+    const Y = t.n.clone(); if (lean) { const tv = LD.clone().addScaledVector(Y, -Y.dot(LD)); if (tv.length() > 1e-3) Y.multiplyScalar(1 - lean).addScaledVector(tv.normalize(), lean).normalize(); }
+    const h = Math.abs(Y.y) < 0.9 ? new V3(0, 1, 0) : new V3(1, 0, 0), Xa = new V3().crossVectors(h, Y).normalize(), Za = new V3().crossVectors(Xa, Y);
     const z = sc.size * Math.max(0.1, 1 + (r() * 2 - 1) * sc.jit), M = new M4().makeBasis(Xa, Y, Za).multiply(new M4().makeRotationY(r() * Math.PI * 2)).scale(new V3(z, z * sc.len, z)).setPosition(P.addScaledVector(Y, -0.02 * z));
     const e = M.elements;
     for (let i = 0; i < tpl.length; i += 3) { const a = tpl[i], b = tpl[i + 1], c = tpl[i + 2]; out[o++] = e[0] * a + e[4] * b + e[8] * c + e[12]; out[o++] = e[1] * a + e[5] * b + e[9] * c + e[13]; out[o++] = e[2] * a + e[6] * b + e[10] * c + e[14]; }
@@ -935,16 +962,20 @@ new ResizeObserver(resize).observe(view);
 // materials: one per colour (+ glow), shared
 const mats = new Map();
 const SIL = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); // SILHOUETTE: every part flat black
-function mat(hex, glow, op, smooth) { // op: see-through amount for insect wing panes; smooth: SOFT / BLOB parts
+// MATERIAL per part (Roblox Enum.Material names): how it looks here; exported in _colors.json as "material"
+const MATS = { '': [0.78, 0, 1, 0], SmoothPlastic: [0.45, 0, 1, 0], Neon: [0.6, 0, 1, 1], Glass: [0.08, 0.1, 0.45, 0], Metal: [0.38, 0.5, 1, 0], Foil: [0.22, 0.65, 1, 0], Ice: [0.15, 0, 0.75, 0], ForceField: [0.3, 0, 0.3, 0.5] }; // roughness, metalness, opacity, glow
+function mat(hex, glow, op, smooth, mt) { // op: see-through amount for insect wing panes; smooth: SOFT / BLOB parts; mt: material name
   if (S.sil) return SIL;
-  const o = Math.min(S.xray ? 0.45 : 1, op || 1), k = hex + (glow ? 'g' : '') + o + (smooth ? 's' : '');
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0, flatShading: !smooth, side: THREE.DoubleSide,
-    emissive: glow ? hex : 0x000000, emissiveIntensity: glow ? 0.65 : 0, transparent: o < 1, opacity: o, depthWrite: o === 1 }));
+  const M = MATS[mt] || MATS[''], gl = glow ? 0.65 : M[3];
+  const o = Math.min(S.xray ? 0.45 : 1, op || 1, M[2]), k = hex + (glow ? 'g' : '') + o + (smooth ? 's' : '') + (mt || '');
+  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: M[0], metalness: M[1], flatShading: !smooth, side: THREE.DoubleSide,
+    emissive: gl ? hex : 0x000000, emissiveIntensity: gl, transparent: o < 1, opacity: o, depthWrite: o === 1 }));
   return mats.get(k);
 }
 const MIR = new M4().makeScale(-1, 1, 1);
-let meshList = [], heavy = new Map();
+let meshList = [], heavy = new Map(), cmpItems = [];
 const TRI_LIMIT = 20000;
+let LOD = 1; // DETAIL: 1 full, 0.5 med, 0.25 low (bevel segments, round sections, smooth rings, scatter count)
 function rebuild() {
   doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
   if (S.wedit && (S.sel !== S.wedit || !byId(S.wedit))) { S.wedit = null; S.wel = null; } // left EDIT AS SHAPES by picking something else
@@ -964,11 +995,11 @@ function rebuild() {
       inst.forEach((im, i) => {
         for (const side of mir ? [0, 1] : [0]) {
           const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = S.wedit && p.id !== S.wedit; // EDIT AS SHAPES: the rest is see-through
-          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op, p.smooth > 0));
+          const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op, p.smooth > 0, ghost ? '' : p.mat));
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
-          mesh.castShadow = !S.xray; mesh.receiveShadow = true;
-          mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el };
+          mesh.castShadow = !S.xray && !pc.marker; mesh.receiveShadow = true;
+          mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el, marker: !!pc.marker };
           if (ghost) mesh.castShadow = false;
           if (S.wedit ? pc.el === S.wel && pc.el !== undefined : false) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.55; }
           else if (S.wedit) {}
@@ -1000,7 +1031,7 @@ function rebuild() {
   heavy = new Map(); // shortcut: 20,000 tris per MeshPart import = Roblox docs as of October 2026 (fwjelaa vault "Triangle Budget"); recheck before relying on it
   for (const m of meshList) { const t = m.geometry.attributes.position.count / 3, nm = (byId(m.userData.pid) || {}).name; if (t > TRI_LIMIT && nm) heavy.set(nm, Math.max(heavy.get(nm) || 0, t)); }
   if (heavy.size) $('stats').insertAdjacentHTML('beforeend', '<br><b>OVER 20K TRIS IN ONE MESH (Roblox import limit): ' + [...heavy].map(([n, t]) => esc(n) + ' ' + Math.round(t / 1000) + 'K').join(', ') + '</b><br><b>lower SEGMENTS / sections / pattern detail</b>');
-  drawMarks();
+  drawMarks(); layoutCompare();
 }
 
 // ---------------------------------------------------------------- patterns: 2D shapes in a square tile, projected onto parts as raised plates
@@ -1717,7 +1748,7 @@ function zip(files) { // stored (no compression) zip
 }
 function exportScene(skin) { // flat list of named meshes, geometry baked in world space (1 unit = 1 stud); skin: + a skeleton
   rebuild();
-  const out = new THREE.Scene(), colors = {}, used = new Set(), recs = [];
+  const out = new THREE.Scene(), colors = {}, used = new Set(), recs = [], attach = {};
   for (const mesh of meshList) {
     const p = byId(mesh.userData.pid), ud = mesh.userData;
     const x = new V3().setFromMatrixPosition(mesh.matrix).x;
@@ -1728,24 +1759,27 @@ function exportScene(skin) { // flat list of named meshes, geometry baked in wor
     else if (ud.pname) name += '_' + ud.pname;
     if (p.rep.n > 1) name += '_' + (ud.inst + 1);
     if (mirrored(p)) name += x < 0 ? '_L' : '_R';
-    while (used.has(name)) name += 'x';
+    if (ud.marker) name = p.name + (mirrored(p) ? (x < 0 ? '_L' : '_R') : '') + '_Att'; // Roblox's importer turns a mesh named ..._Att into an Attachment
+    while (used.has(name)) name = name.replace(/_Att$/, '') + 'x' + (ud.marker ? '_Att' : '');
     used.add(name);
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
     if (mesh.matrix.determinant() < 0) for (const at of [g.attributes.position, g.attributes.normal]) if (at) { const a = at.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } } // mirrored: fix the winding, keep the (smooth) normals
-    const col = L ? L.color : ud.col || p.color, glow = !L && p.glow, op = !L && ud.op < 1 ? ud.op : 1;
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, emissive: glow ? col : 0x000000, name: col.replace('#', '') + (op < 1 ? '_clear' : ''), transparent: op < 1, opacity: op }));
+    const mt = L ? '' : p.mat || '', M = MATS[mt] || MATS[''], col = L ? L.color : ud.col || p.color, glow = !L && (p.glow || mt === 'Neon'), op = Math.min(!L && ud.op < 1 ? ud.op : 1, M[2]);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: M[0], metalness: M[1], emissive: glow ? col : 0x000000, name: col.replace('#', '') + (mt ? '_' + mt : '') + (op < 1 ? '_clear' : ''), transparent: op < 1, opacity: op }));
     m.name = name; out.add(m); recs.push({ m, src: mesh, p, side: ud.mir ? 1 : 0, layer: !!L });
     const par = p.parent && byId(p.parent);
+    if (ud.marker) { const W = mesh.matrix, Y = new V3().setFromMatrixColumn(W, 1).normalize(), Z = new V3().setFromMatrixColumn(W, 2).normalize(); attach[name] = { parent: par ? par.name : null, pos: new V3().setFromMatrixPosition(W).toArray().map(r3), up: Y.toArray().map(r3), back: Z.toArray().map(r3) }; continue; }
     colors[name] = { color: col.toUpperCase(), keep: false, glow: !!glow, joint: p.name, parent: L ? p.name : par ? par.name : null };
+    if (mt) colors[name].material = mt;
     if (op < 1) colors[name].transparency = r3(1 - op);
   }
   if (skin) addSkeleton(out, recs);
-  return { out, colors };
+  return { out, colors, attach };
 }
 // BONES IN GLB: Root at the origin (no weights), a bone per part (mirror twins get their own), chain joints in between; chains blend 2 bones per vertex
 function addSkeleton(out, recs) {
   const bones = [], at = new Map(), byKey = new Map(), names = new Set();
-  const mk = (name, pos, parent) => { let n = name, i = 2; while (names.has(n)) n = name + i++; names.add(n); const b = new THREE.Bone(); b.name = n; b.position.copy(pos).sub(parent ? at.get(parent) : new V3()); (parent || out).add(b); at.set(b, pos.clone()); b.userData.i = bones.length; bones.push(b); return b; };
+  const mk = (name, pos, parent, src) => { let n = name, i = 2; while (names.has(n)) n = name + i++; names.add(n); const b = new THREE.Bone(); b.name = n; b.position.copy(pos).sub(parent ? at.get(parent) : new V3()); (parent || out).add(b); at.set(b, pos.clone()); b.userData = { i: bones.length, w0: pos.clone(), src }; bones.push(b); return b; };
   const root = mk('Root', new V3(), null);
   const sfx = (p, pos) => mirrored(p) ? (pos.x < 0 ? '_L' : '_R') : '';
   function partBone(p, side) {
@@ -1754,12 +1788,12 @@ function addSkeleton(out, recs) {
     if (par) { const ps = mirrored(par) ? side : 0; pb = partBone(par, ps);
       if (par.kind === 'chain') { const cb = chainBones(par, ps); if (par.chain.endId === p.id) pb = cb[cb.length - 1]; else { let k = 0; cb.jt.forEach((t, i) => { if (t <= p.at + 1e-6) k = i; }); pb = cb[k]; } } }
     const pos = new V3().setFromMatrixPosition(worldM(p)); if (side) pos.x = -pos.x;
-    const b = mk(p.name + sfx(p, pos), pos, pb); byKey.set(key, b); return b;
+    const b = mk(p.name + sfx(p, pos), pos, pb, { pid: p.id, side }); byKey.set(key, b); return b;
   }
   function chainBones(c, side) { // [chain bone, J1..Jn] + .jt (share of the length at each)
     const key = c.id + ':j' + side; if (byKey.has(key)) return byKey.get(key);
     const cb = partBone(c, side), Wc = worldM(c), cv = chainCurve(c), nj = (c.chain.joints || []).length, list = [cb]; let prev = cb;
-    for (let i = 1; i <= nj; i++) { const pos = cv.frame(cv.jt[i]).c.applyMatrix4(Wc); if (side) pos.x = -pos.x; prev = mk(c.name + '_J' + i + sfx(c, pos), pos, prev); list.push(prev); }
+    for (let i = 1; i <= nj; i++) { const pos = cv.frame(cv.jt[i]).c.applyMatrix4(Wc); if (side) pos.x = -pos.x; prev = mk(c.name + '_J' + i + sfx(c, pos), pos, prev, { pid: c.id, side, t: cv.jt[i] }); list.push(prev); }
     list.jt = cv.jt.slice(0, nj + 1); byKey.set(key, list); return list;
   }
   const weights = [];
@@ -1797,23 +1831,28 @@ async function saveFile(filename, data) {
   setTimeout(() => URL.revokeObjectURL(url), 4000); say('Saved ' + filename + ' (if your browser allows downloads here; else use COPY JSON)');
 }
 function safeName() { return (doc.name || 'Creature').replace(/[^A-Za-z0-9_-]+/g, '') || 'Creature'; }
-function doExport() {
-  if (walk) stopWalk();
-  const { out, colors } = exportScene(!!UI.bones);
-  if (!THREE.GLTFExporter) return say('Exporter did not load');
+async function exportFiles() { // [{ name, data }]: GLB (+ clips), LOD GLBs, colours (+ attachments), variant colours, project
+  if (walk) stopWalk(); stopAnim(); if (S.pose) exitPose();
+  if (!THREE.GLTFExporter) throw new Error('Exporter did not load');
   const nm = safeName(), note = 'MeshPart colours (sRGB hex). Made in UltiBuild Creature Forge. 1 unit = 1 stud, front = -Z.', keep = snap(), extra = [];
+  const glbOf = skin => { const r = exportScene(skin), clips = skin ? (doc.clips || []).filter(c => c.keys.length).map(c => buildClip(r.out, c)) : [];
+    return new Promise((ok, no) => new THREE.GLTFExporter().parse(r.out, glb => ok(Object.assign(r, { glb })), no, { binary: true, animations: clips })); };
+  const main = await glbOf(!!UI.bones), over = heavy.size, files = [{ name: nm + '.glb', data: main.glb }];
+  if (UI.lodFiles) { const k = LOD; try { for (const [f, s] of [[0.5, '_LOD1'], [0.25, '_LOD2']]) { LOD = k * f; files.push({ name: nm + s + '.glb', data: (await glbOf(!!UI.bones)).glb }); } } finally { LOD = k; rebuild(); } }
   for (const v of doc.variants || []) { // one colours file per variant: same mesh names, its colours
     applyVariant(v);
     extra.push({ name: nm + '_' + (v.name.replace(/[^A-Za-z0-9_-]+/g, '') || 'Variant') + '_colors.json', data: JSON.stringify({ creature: nm, variant: v.name, note, parts: exportScene().colors }, null, 1) });
     doc = JSON.parse(keep);
   }
   if (extra.length) rebuild();
-  const over = heavy.size;
-  new THREE.GLTFExporter().parse(out, glb => {
-    const cj = JSON.stringify({ creature: nm, note, parts: colors }, null, 1);
-    saveFile(nm + '.zip', zip([{ name: nm + '.glb', data: glb }, { name: nm + '_colors.json', data: cj }, ...extra, { name: nm + '.forge.json', data: keep }]));
-    if (over) say('Exported, but ' + over + ' part(s) have a mesh over 20K tris: Roblox will refuse them (see top right)');
-  }, err => say('Export failed: ' + err), { binary: true });
+  const cj = { creature: nm, note, parts: main.colors }; if (Object.keys(main.attach).length) cj.attachments = main.attach;
+  files.push({ name: nm + '_colors.json', data: JSON.stringify(cj, null, 1) }, ...extra, { name: nm + '.forge.json', data: keep });
+  if ((doc.clips || []).length && !UI.bones) say('Clips are only exported with BONES IN GLB on (FILE > ADVANCED OPTIONS)');
+  return { files, over, nm };
+}
+async function doExport() {
+  try { const { files, over, nm } = await exportFiles(); saveFile(nm + '.zip', zip(files)); if (over) say('Exported, but ' + over + ' part(s) have a mesh over 20K tris: Roblox will refuse them (see top right)'); }
+  catch (e) { say('Export failed: ' + (e && e.message || e)); }
 }
 
 // ---------------------------------------------------------------- starters
@@ -1914,7 +1953,7 @@ function starterDeer() {
   P({ name: 'Tail', parentName: 'Body', w: 0.5, len: 0.75, d: 0.42, color: C.fur, ...bv, pos: [0, 0.05, 0.55], rot: rotFromDir([0, -1, 0.9]) });
 }
 function starterBlank() { doc = { name: 'Creature', sym: true, parts: [] }; P({ name: 'Body', w: 3, len: 4.5, d: 2.4, color: '#c27a45', bev: 0.2, cap: 0.2, seg: 1 }, [0, 2.6, 2.2], [0, 0, -1]); }
-function loadStarter(fn, label) { const keep = doc.patterns; edit(() => { fn(); doc.patterns = keep || []; doc.layers = []; S.sel = null; S.ring = -1; S.layer = null; }, label); frameAll(); } // the pattern library stays
+function loadStarter(fn, label) { S.pose = null; stopAnim(); const keep = doc.patterns; edit(() => { fn(); doc.patterns = keep || []; doc.layers = []; S.sel = null; S.ring = -1; S.layer = null; }, label); frameAll(); } // the pattern library stays
 
 // ---------------------------------------------------------------- asset library: built-in parts (made by code) + saved parts, in folders
 // saved asset: { id, name, folder, parts } - parts as in a creature; a part with no parent sits at the creator origin, UP (+Y) = out of the surface it is added to
@@ -1947,8 +1986,28 @@ Object.assign(GEN, {
   'g:shell': { name: 'SHELL', make: () => [curlChain('Shell', { w: 1.1, d: 1, len: 8, color: '#c98f5a', smooth: 1 }, { n: 18, mode: 'smooth', end: 0.12, curl: 540, spiral: 0.5, curlDir: 90 })] },
   'g:antenna': { name: 'ANTENNA', make: () => [curlChain('Antenna', { w: 0.08, d: 0.08, len: 1.4, color: '#2c2a24' }, { n: 6, mode: 'smooth', end: 0.9, curl: 70, spiral: 0.3, curlDir: 90 })] },
 });
-const LIB_BUILTIN = [['BASIC', ['block']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)],
-  ['FINS', Object.keys(FINS).map(k => 'f:' + k)], ['MOUTHS', ['j:beast', 'j:croc', 'j:beak']], ['CURLS', ['g:tentacle', 'g:horn', 'g:curltail', 'g:shell', 'g:antenna']]];
+function eyeParts(o) { // white (role EYE) + pupil + highlights; +Y = out of the face, +Z = up on the face
+  const w = o.w || 0.5, white = newPart({ name: 'Eye', role: 'eye', w, len: 0.2, d: o.h || w, color: o.white || '#f2efe6', smooth: 2, glow: !!o.glowWhite, mat: o.whiteMat || '' });
+  const ps = [white];
+  if (o.scat) Object.assign(white.scat, o.scat);
+  if (o.iris) ps.push(newPart({ name: 'Iris', parent: white.id, w: w * o.iris, len: 0.08, d: w * o.iris, color: o.irisCol, smooth: 2, glow: !!o.glow, mat: o.glow ? 'Neon' : '', pos: [0, 0.12, 0] }));
+  if (o.pupil) { const pp = newPart({ name: 'Pupil', parent: (ps[1] || white).id, w: w * o.pupil[0], len: 0.08, d: w * o.pupil[1], color: '#15161a', smooth: 2, pos: [0, ps[1] ? 0.04 : 0.12, 0] }); ps.push(pp);
+    for (const [x, z, s] of o.hi || []) ps.push(newPart({ name: 'Shine', parent: pp.id, w: w * s, len: 0.04, d: w * s, color: '#ffffff', smooth: 2, pos: [w * x, 0.05, w * z] })); }
+  if (o.brow) ps.push(newPart({ name: 'Brow', parent: white.id, w: w * 1.2, len: 0.1, d: w * 0.28, color: o.brow, bev: 0.03, cap: 0.03, pos: [0, 0.1, w * 0.55], rot: [0, -18, 0] }));
+  return ps;
+}
+Object.assign(GEN, {
+  'e:round': { name: 'ROUND', make: () => eyeParts({ pupil: [0.5, 0.5], hi: [[0.1, 0.1, 0.15]] }) },
+  'e:cute': { name: 'CUTE', make: () => eyeParts({ w: 0.6, h: 0.7, pupil: [0.7, 0.78], hi: [[0.12, 0.14, 0.2], [-0.1, -0.12, 0.1]] }) },
+  'e:slit': { name: 'SLIT', make: () => eyeParts({ white: '#e8c63a', pupil: [0.14, 0.75] }) },
+  'e:goat': { name: 'GOAT', make: () => eyeParts({ white: '#d9a441', pupil: [0.7, 0.16] }) },
+  'e:glow': { name: 'GLOWING', make: () => eyeParts({ white: '#1a1c26', iris: 0.8, irisCol: '#7fe8ff', glow: true, pupil: [0.28, 0.28] }) },
+  'e:bug': { name: 'COMPOUND', make: () => eyeParts({ w: 0.6, white: '#5a1a1a', scat: { n: 70, shape: 'bump', size: 0.06, len: 0.5, jit: 0.2, face: 'all', col: '#8a3030' } }) },
+  'e:angry': { name: 'ANGRY', make: () => eyeParts({ pupil: [0.45, 0.45], hi: [[0.1, 0.1, 0.13]], brow: '#3a2f2a' }) },
+});
+GEN['p:att'] = { name: 'ATTACH POINT', make: () => [newPart({ name: 'Point', kind: 'point', w: 0.3, len: 0.3, d: 0.3, color: '#ffd23f' })] };
+const LIB_BUILTIN = [['BASIC', ['block', 'p:att']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)],
+  ['FINS', Object.keys(FINS).map(k => 'f:' + k)], ['MOUTHS', ['j:beast', 'j:croc', 'j:beak']], ['CURLS', ['g:tentacle', 'g:horn', 'g:curltail', 'g:shell', 'g:antenna']], ['EYES', ['e:round', 'e:cute', 'e:slit', 'e:goat', 'e:glow', 'e:bug', 'e:angry']]];
 const builtinLabel = k => k === 'block' ? 'BLOCK' : GEN[k] ? GEN[k].name : k.startsWith('w:') ? WINGS[k.slice(2)].label : LIMBS[k].label;
 function finFrame(m) { // the surface frame turned so +Z (a fin's root) runs front to back where it can
   const Y = new V3().setFromMatrixColumn(m, 1).normalize(); let Z = null;
@@ -1981,7 +2040,7 @@ const libAsset = k => {
   if (k && GEN[k]) { if (!genCache.has(k)) genCache.set(k, { id: k, name: GEN[k].name, folder: '', parts: GEN[k].make() }); return genCache.get(k); }
   return k && k.startsWith('a:') ? lib.assets.find(a => a.id === k.slice(2)) || null : null;
 };
-const libFolders = () => [...LIB_BUILTIN.map(f => f[0]), ...lib.folders];
+const libFolders = () => [...new Set([...LIB_BUILTIN.map(f => f[0]), ...lib.folders])];
 
 // scratch documents: build or measure parts without touching the creature, undo or the screen
 function withDoc(d, fn) {
@@ -1989,16 +2048,19 @@ function withDoc(d, fn) {
   doc = d; quiet = true; chainCache.clear(); worldCache.clear();
   try { return fn(); } finally { doc = keep.doc; S.sel = keep.sel; S.limb = keep.limb; S.limbSize = keep.size; S.addGap = keep.gap; quiet = keep.q; ray.ray.direction.copy(keep.dir); chainCache.clear(); worldCache.clear(); }
 }
-function buildGeos(parts, skip) { // parts -> [{ geo, m, col, op }] (call inside withDoc)
+function buildGeos(parts, skip, o = {}) { // parts -> [{ geo, m, col, op }] (call inside withDoc); o.mir: mirror twins too, o.noMarker: no attach points
   relinkAll(); solveAllIK();
   const out = [];
   for (const p of doc.parts) {
-    if (p.id === skip) continue;
+    if (p.id === skip || (o.noMarker && p.kind === 'point')) continue;
     let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
-    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) out.push({ geo: pc.geo, m: im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op, smooth: p.smooth > 0 });
+    const sides = o.mir && mirrored(p) ? [0, 1] : [0];
+    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) for (const sd of sides) out.push({ geo: pc.geo, m: sd ? MIR.clone().multiply(im) : im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op, smooth: p.smooth > 0, glow: p.glow || p.mat === 'Neon', mt: p.mat || '' });
   }
   return out;
 }
+function shotMat(g) { const M = MATS[g.mt] || MATS[''], o = Math.min(g.op || 1, M[2]);
+  return new THREE.MeshStandardMaterial({ color: g.col, roughness: M[0], metalness: M[1], flatShading: !g.smooth, side: THREE.DoubleSide, emissive: g.glow ? g.col : 0x000000, emissiveIntensity: g.glow ? 0.65 : 0, transparent: o < 1, opacity: o, depthWrite: o === 1 }); }
 const scratch = parts => norm({ name: 'Scratch', sym: false, parts: JSON.parse(JSON.stringify(parts)) });
 function builtinScratch(k) { // a built-in added to a plain body, as ADD would make it; returns { d, skip }
   const body = newPart({ name: 'Body', w: 2, len: 2, d: 3, pos: [0, 3, 0] }), d = { name: 'Scratch', sym: false, parts: [body], patterns: [], layers: [] };
@@ -2093,11 +2155,11 @@ function renderLib() {
     if (!n) return; if (folders.includes(n)) return say('That folder is there already');
     lib.folders.push(n); UI.folder = n; saveLib(); saveUI(); renderLib(); say('Folder ' + n + ': save parts into it from the part creator');
   }; fr.appendChild(nf);
-  const bi = LIB_BUILTIN.find(f => f[0] === UI.folder), keys = bi ? bi[1] : lib.assets.filter(a => a.folder === UI.folder).map(a => 'a:' + a.id);
+  const bi = LIB_BUILTIN.find(f => f[0] === UI.folder), keys = [...(bi ? bi[1] : []), ...lib.assets.filter(a => a.folder === UI.folder).map(a => 'a:' + a.id)]; // EYES: built-ins + saved eyes
   const g = $('libGrid'); g.innerHTML = '';
   for (const k of keys) {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.l = k; t.classList.toggle('on', k === S.limb);
-    const name = bi ? builtinLabel(k) : libAsset(k).name.toUpperCase();
+    const name = k.startsWith('a:') ? libAsset(k).name.toUpperCase() : builtinLabel(k);
     t.title = name; t.innerHTML = `<img alt="" src="${thumbOf(k)}"><span>${esc(name)}</span>`;
     t.onclick = () => { S.limb = k; renderLib(); refreshLeft(); };
     t.draggable = true; // drag a tile onto the creature = add it there
@@ -2108,7 +2170,7 @@ function renderLib() {
   if (!keys.length) g.innerHTML = '<div class="note" style="grid-column:1/-1">Empty folder. + NEW PART builds one, or EDIT ALONE on any part (PARTS panel) and save it here.</div>';
   const ar = $('libActs'); ar.innerHTML = '';
   const act = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; ar.appendChild(b); };
-  if (!S.creator) act('+ NEW PART', () => openCreator({ parts: [newPart({ name: 'Part', w: 1, len: 1, d: 1 })], name: 'Part', folder: bi ? (lib.folders[0] || 'NOSE') : UI.folder }), 'pri');
+  if (!S.creator) act('+ NEW PART', () => openCreator({ parts: [newPart({ name: 'Part', w: 1, len: 1, d: 1 })], name: 'Part', folder: lib.folders.includes(UI.folder) ? UI.folder : (lib.folders[0] || 'NOSE') }), 'pri');
   const as = libAsset(S.limb);
   if (as && S.limb.startsWith('a:') && as.folder === UI.folder) {
     if (!S.creator) act('EDIT', () => openCreator({ parts: JSON.parse(JSON.stringify(as.parts)), name: as.name, folder: as.folder, assetId: as.id }));
@@ -2270,6 +2332,21 @@ function toggleWalk() {
   tc.detach(); hoverMark = null; renderVbar(); say('WALK preview: nothing changes. WALK again or any edit stops it.');
 }
 function stopWalk() { if (!walk) return; walk = null; /* doc is already the real one between frames */ renderVbar(); rebuild(); syncProxy(); }
+function blinkFrame(now) { // WALK preview: eyes (role EYE, or parts named Eye...) shut for a moment every few seconds
+  const on = now % 3400 < 160, tops = new Map();
+  for (const p of doc.parts) { const eye = q => q.role === 'eye' || (!q.role && /^eye/i.test(q.name) && !/pupil/i.test(q.name));
+    if (!eye(p)) continue; const par = p.parent && byId(p.parent); if (par && eye(par)) continue; for (const q of subtree(p)) tops.set(q.id, p); }
+  for (const m of partsGroup.children) {
+    const top = tops.get(m.userData.pid); if (!top) continue;
+    if (!m.userData.m0) m.userData.m0 = m.matrix.clone();
+    m.matrix.copy(m.userData.m0);
+    if (on) { const W = m.userData.mir ? MIR.clone().multiply(worldM(top)) : worldM(top).clone(), X = new V3().setFromMatrixColumn(W, 0), Z = new V3().setFromMatrixColumn(W, 2);
+      const a = (Math.abs(X.y) > Math.abs(Z.y) ? X : Z).normalize(), c = new V3().setFromMatrixPosition(W).addScaledVector(new V3().setFromMatrixColumn(W, 1).normalize(), top.len / 2), k = -0.88;
+      const Sq = new M4().set(1 + k * a.x * a.x, k * a.x * a.y, k * a.x * a.z, 0, k * a.y * a.x, 1 + k * a.y * a.y, k * a.y * a.z, 0, k * a.z * a.x, k * a.z * a.y, 1 + k * a.z * a.z, 0, 0, 0, 0, 1);
+      m.matrix.premultiply(new M4().makeTranslation(-c.x, -c.y, -c.z)).premultiply(Sq).premultiply(new M4().makeTranslation(c.x, c.y, c.z)); }
+    m.matrixWorld.copy(m.matrix);
+  }
+}
 function walkFrame(now) {
   if (now - walk.last < 33) return; walk.last = now;
   const ph0 = (now - walk.t0) / 1000 * Math.PI * 2 * 0.8;
@@ -2294,7 +2371,7 @@ function walkFrame(now) {
         const mir = mirrored(p); if (side && !mir) continue;
         let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
         for (const im of instances(p)) for (const pc of pcs) if (pc.geo) {
-          const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op, p.smooth > 0));
+          const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op, p.smooth > 0, p.mat));
           mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
           mesh.castShadow = !S.xray; mesh.receiveShadow = true; mesh.userData = { pid: p.id, inst: 0, piece: 0, mir: !!side };
           partsGroup.add(mesh); meshList.push(mesh);
@@ -2323,7 +2400,7 @@ function faceSpot(name, f, r, u) { // a point on a part's surface: f / r / u = h
   return new V3(0, h.len / 2, 0).applyMatrix4(M).addScaledVector(F, ext(F) * f).addScaledVector(R, ext(R) * r).addScaledVector(U, ext(U) * u).toArray();
 }
 function eyesOn(name, s = 1, nm = 'Eye', f = 0.85, r = 0.5, u = 0.3) {
-  P({ name: nm, parentName: name, w: 0.45 * s, len: 0.16 * s, d: 0.45 * s, smooth: 2, color: '#f2efe6' }, faceSpot(name, f, r, u), [0.5, 0.15, -1]);
+  P({ name: nm, parentName: name, role: 'eye', w: 0.45 * s, len: 0.16 * s, d: 0.45 * s, smooth: 2, color: '#f2efe6' }, faceSpot(name, f, r, u), [0.5, 0.15, -1]);
   P({ name: nm + 'Pupil', parentName: nm, w: 0.24 * s, len: 0.08 * s, d: 0.24 * s, smooth: 2, color: '#15161a', pos: [0, 0.12 * s, 0] });
 }
 const STARTERS = {
@@ -2368,11 +2445,11 @@ for (const [k, fn] of Object.entries(STARTERS)) { const b = document.createEleme
 
 const extraRefresh = []; // run by refreshLeft (declared before the left panel code)
 // PROPORTIONS: sliders that resize every part with that ROLE (one undo step per drag)
-const PROPS = [['head', 'HEAD'], ['body', 'BODY'], ['leg', 'LEGS'], ['arm', 'ARMS'], ['neck', 'NECK'], ['tail', 'TAIL']];
+const PROPS = [['head', 'HEAD'], ['body', 'BODY'], ['leg', 'LEGS'], ['arm', 'ARMS'], ['neck', 'NECK'], ['tail', 'TAIL'], ['eye', 'EYES']];
 function applyProp(role, k) {
   chainCache.clear(); worldCache.clear();
   const tops = doc.parts.filter(p => p.role === role && !(p.parent && byId(p.parent) && byId(p.parent).role === role));
-  if (role === 'head') for (const t of tops) { const pos = t.pos.slice(); for (const q of subtree(t)) scalePart(q, k); t.pos = pos; }
+  if (role === 'head' || role === 'eye') for (const t of tops) { const pos = t.pos.slice(); for (const q of subtree(t)) scalePart(q, k); t.pos = pos; }
   else if (role === 'body') for (const t of tops) { for (const f of ['w', 'len', 'd']) t[f] = r3(t[f] * k); for (const c of kids(t)) c.pos = c.pos.map(x => r3(x * k)); }
   else {
     let drop = 0, nl = 0;
@@ -2395,6 +2472,23 @@ for (const [role, label] of PROPS) {
   sl.onchange = () => { endLive(label + ' ' + parseFloat(sl.value).toFixed(2)); changed(); };
   $('propRows').appendChild(r);
   extraRefresh.push(() => { const v = (doc.props || {})[role] || 1; if (document.activeElement !== sl) sl.value = v; out.textContent = (+v).toFixed(2); r.style.opacity = doc.parts.some(p => p.role === role) ? 1 : 0.4; });
+}
+
+// AGE: baby (0) .. adult (1). Babies: big head and eyes, short legs, neck and tail. Applied as role ratios, one undo step per drag.
+const AGE = [['body', -0.12], ['leg', -0.35], ['arm', -0.25], ['neck', -0.3], ['tail', -0.2], ['head', 0.55], ['eye', 0.3]];
+{
+  const r = document.createElement('div'); r.className = 'propRow';
+  const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 1; sl.step = 0.01; const out = document.createElement('span');
+  r.append(Object.assign(document.createElement('span'), { textContent: 'AGE' }), sl, out);
+  const word = a => a < 0.2 ? 'BABY' : a < 0.6 ? 'YOUNG' : a < 0.95 ? 'TEEN' : 'ADULT';
+  let cur = 1;
+  sl.onpointerdown = sl.onfocus = () => { cur = doc.age == null ? 1 : doc.age; };
+  sl.oninput = () => { const v = parseFloat(sl.value); if (!doc.parts.some(p => p.role)) return say('AGE needs parts with a ROLE (body starters have them)'); beginLive();
+    for (const [role, k] of AGE) if (doc.parts.some(p => p.role === role)) applyProp(role, (1 + k * (1 - v)) / (1 + k * (1 - cur)));
+    cur = v; doc.age = v; out.textContent = word(v); changed(true); };
+  sl.onchange = () => { endLive('Age: ' + word(parseFloat(sl.value)).toLowerCase()); changed(); };
+  $('propRows').appendChild(r);
+  extraRefresh.push(() => { const v = doc.age == null ? 1 : doc.age; if (document.activeElement !== sl) sl.value = v; out.textContent = word(v); r.style.opacity = doc.parts.some(p => p.role) ? 1 : 0.4; });
 }
 
 // MUTATE: six random takes, pick one
@@ -2470,13 +2564,18 @@ function scatterProps(p) {
   toggles(b, 'SHAPE', Object.entries(SCAT_SHAPES), () => sc.shape, v => sc.shape = v);
   toggles(b, 'FROM', [['all', 'ALL'], ['top', 'TOP'], ['sides', 'SIDES'], ['front', 'FRONT'], ['back', 'BACK'], ['bottom', 'BOTTOM']], () => sc.face, v => sc.face = v);
   field(b, 'SIZE', () => sc.size, v => sc.size = Math.max(0.01, v), 0.01, { range: [0.02, 1.5] });
-  field(b, 'LENGTH', () => sc.len, v => sc.len = Math.max(0.05, v), 0.05, { range: [0.1, 4] });
+  field(b, 'LENGTH', () => sc.len, v => sc.len = Math.max(0.05, v), 0.05, { range: [0.1, 6] });
+  field(b, 'LEAN', () => sc.lean || 0, v => sc.lean = Math.min(1, Math.max(0, v)), 0.05, { range: [0, 1] });
+  const fr = prow(b, 'FUR');
+  for (const [label, o] of [['MANE', { n: 220, shape: 'clump', size: 0.12, len: 4, jit: 0.4, face: 'top', lean: 0.6 }], ['BEARD', { n: 160, shape: 'hair', size: 0.1, len: 4, jit: 0.5, face: 'bottom', lean: 0.3 }],
+    ['SHAGGY', { n: 450, shape: 'card', size: 0.25, len: 2.2, jit: 0.5, face: 'all', lean: 0.7 }], ['TUFTY', { n: 60, shape: 'tuft', size: 0.2, len: 1.6, jit: 0.4, face: 'all', lean: 0.3 }]])
+    pbt(fr, label, () => edit(() => Object.assign(sc, o), 'Fur: ' + label.toLowerCase()));
   const a = adv(b);
   field(a, 'RANDOM', () => sc.jit, v => sc.jit = Math.min(1, Math.max(0, v)), 0.05, { range: [0, 1] });
   const r = prow(a, 'COLOR'), c = document.createElement('input'); c.type = 'color'; c.value = sc.col || p.color;
   c.onchange = () => edit(() => { sc.col = c.value; }, 'Scatter colour'); r.appendChild(c); pbt(r, 'SAME AS PART', () => edit(() => { sc.col = ''; }, 'Scatter takes the part colour'));
   pbt(prow(a), 'RESHUFFLE', () => edit(() => { sc.seed = (sc.seed || 1) + 1; }, 'Scatter reshuffled'));
-  a.insertAdjacentHTML('beforeend', '<div class="note">Spikes, crystals, scales, bumps or tufts spread over this part, standing out of the surface. FROM keeps them on one side (TOP = a spiky back). Exports as <Part>_Scatter. Big counts cost triangles (top right).</div>');
+  a.insertAdjacentHTML('beforeend', '<div class="note">FUR presets: MANE (top), BEARD (bottom), SHAGGY (all over), TUFTY. HAIR / CLUMPS / CARDS are strands; LEAN combs them back and down. Spikes, crystals, scales, bumps or tufts spread over this part, standing out of the surface. FROM keeps them on one side (TOP = a spiky back). Exports as <Part>_Scatter. Big counts cost triangles (top right).</div>');
 }
 
 // ---------------------------------------------------------------- UI: left panel
@@ -2571,7 +2670,7 @@ function renderTree() {
   const walk = (p, depth) => {
     const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : '');
     b.style.paddingLeft = (5 + depth * 12) + 'px';
-    const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
+    const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : p.kind === 'point' ? 'ATT' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
     b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span>`;
     b.onclick = () => { S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
     t.appendChild(b);
@@ -2686,7 +2785,7 @@ function renderProps() {
   if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Select a part in the view or the list. ADD grows new parts out of a selected creature.</div>'); return; }
   if (S.wedit === p.id) return shapeProps(p);
   const par = p.parent && byId(p.parent);
-  const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : 'BLOCK');
+  const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : p.kind === 'point' ? 'ATTACH POINT' : 'BLOCK');
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
   nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
   const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
@@ -2703,19 +2802,22 @@ function renderProps() {
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
   toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; });
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
-  if (p.kind !== 'wing' && p.kind !== 'fin') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
+  if (p.kind !== 'point') toggles(b, 'MATERIAL', [['', 'PLASTIC'], ['SmoothPlastic', 'SMOOTH'], ['Neon', 'NEON'], ['Glass', 'GLASS'], ['Metal', 'METAL'], ['Foil', 'FOIL'], ['Ice', 'ICE'], ['ForceField', 'FORCE']], () => p.mat || '', v => p.mat = v);
+  if (p.kind === 'point') b.insertAdjacentHTML('beforeend', '<div class="note">ATTACH POINT: exports as a tiny mesh named ' + esc(p.name) + '_Att; Roblox\'s 3D importer turns it into an Attachment (weapons, saddles, hats, VFX). Name it for its job (Mouth, Saddle, HandGrip). +Y (yellow tip) = the attachment\'s up. Mirror twins get _L / _R. Listed in _colors.json under "attachments".</div>');
+  if (p.kind !== 'wing' && p.kind !== 'fin' && p.kind !== 'point') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
   if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
   if (p.hinge || p.open) field(b, 'OPEN °', () => p.open, v => p.open = Math.max(-45, Math.min(150, v)), 1, { range: [0, 90] });
   const ba = adv(b);
   toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
-  toggles(ba, 'ROLE', [[null, 'NONE'], ['body', 'BODY'], ['head', 'HEAD'], ['neck', 'NECK'], ['leg', 'LEG'], ['arm', 'ARM'], ['tail', 'TAIL']], () => p.role || null, v => p.role = v);
+  toggles(ba, 'ROLE', [[null, 'NONE'], ['body', 'BODY'], ['head', 'HEAD'], ['neck', 'NECK'], ['leg', 'LEG'], ['arm', 'ARM'], ['tail', 'TAIL'], ['eye', 'EYE']], () => p.role || null, v => p.role = v);
   if (!p.hinge && !p.open) field(ba, 'HINGE °', () => p.open, v => p.open = v, 1, { range: [-90, 90] });
   field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
   field(ba, 'ROT', () => p.rot, v => p.rot = v, 5);
   if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(ba, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
   if (p.kind === 'wing') return wingProps(p);
   if (p.kind === 'fin') return finProps(p);
+  if (p.kind === 'point') return;
   // shape
   const sh = section('SHAPE');
   const pr = document.createElement('div'); pr.className = 'row';
@@ -2921,7 +3023,7 @@ function shapeProps(p) {
 function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
 
 // ---------------------------------------------------------------- wiring
-function changed(fromInput) { if (walk) stopWalk(); rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
+function changed(fromInput) { if (walk) stopWalk(); if (S.anim) stopAnim(); rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
 function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); }
 $('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
 $('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
@@ -2945,11 +3047,11 @@ function norm(d) { // fill fields an older or hand-made file lacks
   return d;
 }
 function loadJson(t) {
-  try { const d = norm(JSON.parse(t));
+  try { const d = norm(JSON.parse(t)); S.pose = null; stopAnim();
     edit(() => { doc = d; S.sel = null; }, 'Loaded ' + (d.name || 'creature')); frameAll(); $('modal').classList.add('hide');
   } catch (e) { say('Not a Creature Forge file: ' + e.message); }
 }
-$('bCopy').onclick = () => { $('mText').value = JSON.stringify(doc, null, 1); $('mTitle').textContent = '// PROJECT JSON (copy, or paste one and LOAD THIS)'; $('modal').classList.remove('hide'); };
+$('bCopy').onclick = () => { $('mLoad').classList.remove('hide'); $('mText').value = JSON.stringify(doc, null, 1); $('mTitle').textContent = '// PROJECT JSON (copy, or paste one and LOAD THIS)'; $('modal').classList.remove('hide'); };
 $('mCopy').onclick = () => { const t = $('mText'); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => say('Copied'), () => { document.execCommand && document.execCommand('copy'); say('Copied (select + Ctrl+C if not)'); }); };
 $('mLoad').onclick = () => loadJson($('mText').value);
 $('mClose').onclick = () => $('modal').classList.add('hide');
@@ -3204,6 +3306,162 @@ renderer.domElement.addEventListener('dblclick', e => {
   ctl.target.add(d); cam.position.add(d); ctl.update(); say('Focus: ' + h.p.name);
 });
 
+// ---------------------------------------------------------------- POSES + ANIMATION
+// pose: { id, name, parts: { partId: { pos, rot, at, open, j: joint points } } }; clip: { id, name, keys: [{ pose: id ('' = REST), t: seconds }] }
+const poseOf = d => { const o = {}; for (const p of d.parts) o[p.id] = { pos: p.pos.slice(), rot: p.rot.slice(), at: p.at, open: p.open || 0, j: (p.chain.joints || []).map(J => J.p.slice()) }; return o; };
+function putPose(d, ps) { for (const p of d.parts) { const s = ps[p.id]; if (!s) continue; p.pos = s.pos.slice(); p.rot = s.rot.slice(); p.at = s.at; p.open = s.open; (p.chain.joints || []).forEach((J, i) => { if (s.j[i]) J.p = s.j[i].slice(); }); } }
+function restDoc() { return S.pose ? Object.assign(JSON.parse(S.pose.rest), { poses: doc.poses || [], clips: doc.clips || [] }) : JSON.parse(snap()); }
+function enterPose() { if (S.pose) return; stopAnim(); if (walk) stopWalk(); S.pose = { rest: snap(), cur: '' }; say('POSE MODE: move and turn parts, then + SAVE POSE. EXIT puts the rest pose back.'); refreshLeft(); }
+function exitPose() { if (!S.pose) return; const d = restDoc(); S.pose = null; edit(() => { doc = d; }, 'Rest pose back'); }
+function buildClip(out, c) { // bone tracks: every bone follows its part (or its chain frame at its joint) from the rest pose to each key's pose
+  const bones = []; out.traverse(o => { if (o.isBone) bones.push(o); });
+  const rest = restDoc(), poses = new Map((rest.poses || []).map(p => [p.id, p.parts])), keys = [...c.keys].sort((a, b) => a.t - b.t);
+  const Xof = b => { const s = b.userData.src, p = s && byId(s.pid); if (!p) return null; const X = worldM(p).clone(); if (s.t != null) X.multiply(chainFrameM(p, s.t)); return s.side ? MIR.clone().multiply(X).multiply(MIR) : X; };
+  const measure = d => withDoc(d, () => { relinkAll(); solveAllIK(); return bones.map(Xof); });
+  const X0 = measure(JSON.parse(JSON.stringify(rest))), B0 = bones.map(b => new M4().makeTranslation(b.userData.w0.x, b.userData.w0.y, b.userData.w0.z));
+  const times = [], P = bones.map(() => []), R = bones.map(() => []);
+  for (const k of keys) {
+    const d = JSON.parse(JSON.stringify(rest)); if (k.pose && poses.has(k.pose)) putPose(d, poses.get(k.pose));
+    const X1 = measure(d), Bw = bones.map((b, i) => X0[i] && X1[i] ? X1[i].clone().multiply(X0[i].clone().invert()).multiply(B0[i]) : B0[i].clone());
+    bones.forEach((b, i) => { const pi = bones.indexOf(b.parent), L = pi >= 0 ? Bw[pi].clone().invert().multiply(Bw[i]) : Bw[i], v = new V3(), q = new Q(); L.decompose(v, q, new V3());
+      const n = R[i].length; if (n && q.x * R[i][n - 4] + q.y * R[i][n - 3] + q.z * R[i][n - 2] + q.w * R[i][n - 1] < 0) q.set(-q.x, -q.y, -q.z, -q.w); // no flips between keys
+      P[i].push(v.x, v.y, v.z); R[i].push(q.x, q.y, q.z, q.w); });
+    times.push(Math.max(0, +k.t || 0));
+  }
+  const tracks = []; bones.forEach((b, i) => tracks.push(new THREE.VectorKeyframeTrack(b.name + '.position', times, P[i]), new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, R[i])));
+  return new THREE.AnimationClip((c.name || 'Clip').replace(/[^A-Za-z0-9_]+/g, '') || 'Clip', -1, tracks);
+}
+function playClip(c) {
+  stopAnim(); if (walk) stopWalk(); if (S.pose) exitPose();
+  if (c.keys.length < 2) return say('A clip needs 2 keys or more');
+  const { out } = exportScene(true), clip = buildClip(out, c);
+  out.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+  const mixer = new THREE.AnimationMixer(out); mixer.clipAction(clip).play();
+  scene.add(out); partsGroup.visible = false; marks.visible = false; tc.detach();
+  S.anim = { out, mixer, t: performance.now(), id: c.id }; refreshLeft(); say('Playing ' + c.name + ': the export itself (skinned bones). STOP or any edit ends it.');
+}
+function stopAnim() { if (!S.anim) return; scene.remove(S.anim.out); S.anim.out.traverse(o => { if (o.geometry) o.geometry.dispose(); }); S.anim = null; partsGroup.visible = true; marks.visible = true; syncProxy(); refreshLeft(); }
+function renderPoses() {
+  const pm = $('bPoseMode'); pm.textContent = S.pose ? 'EXIT POSE MODE' : 'POSE MODE'; pm.className = S.pose ? 'on' : 'pri';
+  $('poseNote').textContent = S.pose ? 'posing: move / turn parts, + SAVE POSE' : 'rest pose';
+  const ps = doc.poses || [], cur = S.pose ? S.pose.cur : null, pr = $('poseRow'); pr.innerHTML = '';
+  const pb = (host, label, fn, cls, on) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; if (on) b.classList.add('on'); b.onclick = fn; host.appendChild(b); return b; };
+  for (const p of [{ id: '', name: 'REST' }, ...ps]) pb(pr, p.name.toUpperCase(), () => { enterPose(); edit(() => putPose(doc, p.id ? p.parts : poseOf(JSON.parse(S.pose.rest))), 'Pose ' + p.name); S.pose.cur = p.id; refreshLeft(); }, '', cur === p.id);
+  const pa = $('poseActs'); pa.innerHTML = '';
+  pb(pa, '+ SAVE POSE', () => { const n = (prompt('Pose name (e.g. Roar, Sit, Attack)') || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 20); if (!n) return;
+    const id = uid(); edit(() => { doc.poses = doc.poses || []; doc.poses.push({ id, name: n, parts: poseOf(doc) }); }, 'Pose ' + n + ' saved'); if (S.pose) S.pose.cur = id; refreshLeft(); }, 'pri');
+  const P = ps.find(p => p.id === cur);
+  if (P) { pb(pa, 'UPDATE', () => edit(() => { P.parts = poseOf(doc); }, 'Pose ' + P.name + ' = now'));
+    pb(pa, 'DELETE', () => { edit(() => { doc.poses = doc.poses.filter(p => p !== P); for (const c of doc.clips || []) for (const k of c.keys) if (k.pose === P.id) k.pose = ''; }, 'Pose ' + P.name + ' deleted'); S.pose.cur = ''; refreshLeft(); }, 'warn'); }
+  const cs = doc.clips || [], cr = $('clipRow'); cr.innerHTML = '';
+  if (!cs.some(c => c.id === S.clip)) S.clip = cs.length ? cs[0].id : null;
+  for (const c of cs) pb(cr, c.name.toUpperCase(), () => { S.clip = c.id; refreshLeft(); }, '', c.id === S.clip);
+  pb(cr, '+ CLIP', () => { const n = (prompt('Clip name (e.g. Idle, Attack, Roar)') || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 20); if (!n) return;
+    const id = uid(), p1 = (doc.poses || [])[0]; edit(() => { doc.clips = doc.clips || []; doc.clips.push({ id, name: n, keys: [{ pose: '', t: 0 }, { pose: p1 ? p1.id : '', t: 0.6 }, { pose: '', t: 1.2 }] }); }, 'Clip ' + n + ' made'); S.clip = id; refreshLeft(); });
+  const ed = $('clipEd'), ae = document.activeElement; if (ed.contains(ae) && ae.tagName === 'INPUT') return; ed.innerHTML = ''; // not while typing a time
+  const C = cs.find(c => c.id === S.clip); if (!C) return;
+  C.keys.forEach((k, i) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="cap">KEY ' + (i + 1) + '</span>';
+    const s = document.createElement('select'); for (const p of [{ id: '', name: 'REST' }, ...(doc.poses || [])]) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name.toUpperCase(); o.selected = p.id === k.pose; s.appendChild(o); }
+    s.onchange = () => edit(() => { k.pose = s.value; }, 'Key ' + (i + 1) + ' pose');
+    const tm = document.createElement('input'); tm.type = 'number'; tm.step = 0.1; tm.min = 0; tm.value = k.t; tm.style.width = '56px'; tm.title = 'seconds';
+    tm.onchange = () => edit(() => { k.t = Math.max(0, parseFloat(tm.value) || 0); }, 'Key ' + (i + 1) + ' time');
+    r.append(s, tm, Object.assign(document.createElement('span'), { className: 'note', textContent: 's' })); pb(r, 'X', () => edit(() => { C.keys.splice(i, 1); }, 'Key removed'), 'warn'); ed.appendChild(r); });
+  const ar = document.createElement('div'); ar.className = 'row'; ed.appendChild(ar);
+  pb(ar, '+ KEY', () => edit(() => { const last = C.keys[C.keys.length - 1]; C.keys.push({ pose: '', t: r3((last ? last.t : 0) + 0.5) }); }, 'Key added'));
+  pb(ar, S.anim && S.anim.id === C.id ? 'STOP' : 'PLAY', () => S.anim && S.anim.id === C.id ? stopAnim() : playClip(C), 'pri', !!(S.anim && S.anim.id === C.id));
+  pb(ar, 'RENAME', () => { const n = (prompt('Clip name', C.name) || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 20); if (n) edit(() => { C.name = n; }, 'Clip renamed'); });
+  pb(ar, 'DELETE', () => edit(() => { doc.clips = doc.clips.filter(c => c !== C); }, 'Clip ' + C.name + ' deleted'), 'warn');
+}
+$('bPoseMode').onclick = () => S.pose ? exitPose() : enterPose();
+extraRefresh.push(renderPoses);
+
+// ---------------------------------------------------------------- COMPARE: saved creatures in a row at true scale
+const shelf = (() => { try { return JSON.parse(localStorage.getItem(LS + 'Shelf')) || []; } catch (e) { return []; } })();
+function saveShelf() { try { localStorage.setItem(LS + 'Shelf', JSON.stringify(shelf)); } catch (e) { say('Compare shelf too big to remember between visits: remove some'); } }
+const cmpGroup = new THREE.Group(); scene.add(cmpGroup);
+function textSprite(text) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(10,12,20,0.75)'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#e8ecf5'; x.font = 'bold 30px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text.toUpperCase().slice(0, 28), 256, 33);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.5, 1); s.renderOrder = 5; return s;
+}
+function buildCompare() {
+  cmpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  cmpGroup.clear(); cmpItems = [];
+  if (UI.cmp) for (const e of shelf) {
+    if (e.off) continue; let d; try { d = norm(JSON.parse(e.doc)); } catch (er) { continue; }
+    const gs = withDoc(d, () => buildGeos(null, null, { mir: true, noMarker: true })), g = new THREE.Group(), box = new THREE.Box3();
+    for (const x of gs) { const m = new THREE.Mesh(x.geo, shotMat(x)); m.matrixAutoUpdate = false; m.matrix.copy(x.m); m.castShadow = true; m.receiveShadow = true; g.add(m); x.geo.computeBoundingBox(); box.union(x.geo.boundingBox.clone().applyMatrix4(x.m)); }
+    if (box.isEmpty()) continue;
+    const lab = textSprite(e.name + '  ' + (box.max.y - Math.min(0, box.min.y)).toFixed(1) + ' STUDS TALL'); lab.position.set((box.min.x + box.max.x) / 2, box.max.y + 0.7, (box.min.z + box.max.z) / 2); g.add(lab);
+    cmpGroup.add(g); cmpItems.push({ g, box });
+  }
+  layoutCompare(); renderCompare();
+}
+function layoutCompare() { // the row starts 2 studs right of this creature
+  if (!cmpItems.length) return;
+  const box = new THREE.Box3(); for (const m of meshList) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); }
+  let x = box.isEmpty() ? 2 : box.max.x + 2;
+  for (const it of cmpItems) { it.g.position.x = x - it.box.min.x; x += it.box.max.x - it.box.min.x + 2; }
+}
+function renderCompare() {
+  $('bCmpShow').classList.toggle('on', !!UI.cmp);
+  const l = $('cmpList'); l.innerHTML = '';
+  if (!shelf.length) l.innerHTML = '<div class="note">Empty: + THIS CREATURE keeps a copy of the one you are making.</div>';
+  shelf.forEach((e, i) => { const r = document.createElement('div'); r.className = 'row';
+    const b = document.createElement('button'); b.textContent = e.name.toUpperCase(); b.classList.toggle('on', !e.off); b.onclick = () => { e.off = !e.off; saveShelf(); buildCompare(); };
+    const x = document.createElement('button'); x.textContent = 'REMOVE'; x.className = 'warn'; x.onclick = () => { shelf.splice(i, 1); saveShelf(); buildCompare(); };
+    r.append(b, x); l.appendChild(r); });
+}
+function shelfAdd(d, label) { if (shelf.length >= 12) return say('The compare shelf holds 12: remove one first'); shelf.push({ id: uid(), name: (d.name || 'Creature').slice(0, 24), doc: JSON.stringify(d) }); UI.cmp = true; saveUI(); saveShelf(); buildCompare(); say(label); }
+$('bCmpShow').onclick = () => { UI.cmp = !UI.cmp; saveUI(); buildCompare(); say(UI.cmp ? 'Compare row shown' : 'Compare row hidden'); };
+$('bCmpAdd').onclick = () => shelfAdd(restDoc(), 'Copied ' + doc.name + ' to the compare row');
+$('bCmpFile').onclick = () => $('fCmp').click();
+$('fCmp').onchange = e => { for (const f of e.target.files) f.text().then(tx => { try { shelfAdd(norm(JSON.parse(tx)), 'Added ' + f.name + ' to the compare row'); } catch (er) { say('Not a Creature Forge file: ' + f.name); } }); e.target.value = ''; };
+buildCompare();
+
+// ---------------------------------------------------------------- PICTURE / TURNTABLE PNG (transparent background)
+function renderShots(dirs, size, draw) {
+  if (!thumbR) { thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setPixelRatio(1); }
+  thumbR.setSize(size, size);
+  const gs = withDoc(JSON.parse(JSON.stringify(restDoc())), () => buildGeos(null, null, { mir: true, noMarker: true })), box = new THREE.Box3(), ms = [];
+  for (const g of gs) { const m = new THREE.Mesh(g.geo, shotMat(g)); m.matrixAutoUpdate = false; m.matrix.copy(g.m); m.matrixWorld.copy(g.m); thumbScene.add(m); ms.push(m); g.geo.computeBoundingBox(); box.union(g.geo.boundingBox.clone().applyMatrix4(g.m)); }
+  const c = box.isEmpty() ? new V3() : box.getCenter(new V3()), r = box.isEmpty() ? 1 : Math.max(0.2, box.getSize(new V3()).length() / 2);
+  dirs.forEach((dir, i) => { thumbCam.position.copy(c).addScaledVector(dir.clone().normalize(), r / Math.sin(15 * D2R) * 1.02); thumbCam.near = r * 0.05; thumbCam.far = r * 20; thumbCam.updateProjectionMatrix(); thumbCam.lookAt(c); thumbR.render(thumbScene, thumbCam); draw(thumbR.domElement, i); });
+  for (const m of ms) { thumbScene.remove(m); m.material.dispose(); } for (const g of new Set(gs.map(x => x.geo))) g.dispose();
+}
+function savePng(cv, name) { cv.toBlob(b => b ? saveFile(name, b) : say('PNG failed'), 'image/png'); }
+$('bPic').onclick = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 1024; renderShots([new V3(0.75, 0.55, -1)], 1024, src => cv.getContext('2d').drawImage(src, 0, 0)); savePng(cv, safeName() + '.png'); };
+$('bTurn').onclick = () => { // 8 angles, 45 degrees apart, front first: a 4 x 2 sheet
+  const n = 384, cv = document.createElement('canvas'); cv.width = n * 4; cv.height = n * 2; const x = cv.getContext('2d');
+  renderShots([...Array(8)].map((_, i) => new V3(Math.sin(i * Math.PI / 4), 0.45, -Math.cos(i * Math.PI / 4))), n, (src, i) => x.drawImage(src, (i % 4) * n, Math.floor(i / 4) * n));
+  savePng(cv, safeName() + '_turntable.png');
+};
+
+// ---------------------------------------------------------------- SEND TO STUDIO (via Studio Sync on 127.0.0.1:8777)
+const SYNC = 'http://127.0.0.1:8777', CLINE = 'loadstring(game:GetService("HttpService"):GetAsync("' + SYNC + '/creature.luau", true))()()';
+function showLine(title, where) {
+  $('mTitle').textContent = title; $('mLoad').classList.add('hide');
+  $('mText').value = '1. Studio: File > Import 3D > ' + (where || 'Tools\\creature-forge\\inbox\\<Name>') + '\\' + safeName() + '.glb' + (UI.bones ? ' (Rig: Custom)' : '') + '\n2. Select the imported model.\n3. Command bar (View > Command Bar), paste and Enter: colours, materials, Neon and see-through go on by mesh name.\n\n' + CLINE;
+  $('modal').classList.remove('hide');
+}
+$('bLine').onclick = () => showLine('// COLOUR LINE (Studio Sync must run)');
+$('bSend').onclick = async () => {
+  say('Exporting for Studio...');
+  let r; try { r = await exportFiles(); } catch (e) { return say('Export failed: ' + (e && e.message || e)); }
+  const b64 = d => { const u = typeof d === 'string' ? new TextEncoder().encode(d) : new Uint8Array(d); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  let res; try { res = await fetch(SYNC + '/creature', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: r.nm, files: Object.fromEntries(r.files.map(f => [f.name, b64(f.data)])) }) }); }
+  catch (e) { return say('Studio Sync not reachable on 127.0.0.1:8777: run Tools\\studio-sync\\sync.py first'); }
+  const tx = (await res.text()).trim(); if (!res.ok) return say('Studio Sync refused it: ' + tx);
+  showLine('// SENT: ' + r.files.length + ' FILES', tx); say('Sent to ' + tx + (r.over ? ' (some meshes are over 20K tris!)' : ''));
+};
+
+// ---------------------------------------------------------------- DETAIL (tri reducer) + LOD FILES
+const DETAIL = [['full', 'FULL', 1], ['med', 'MED', 0.5], ['low', 'LOW', 0.25]];
+for (const [k, label, f] of DETAIL) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { UI.detail = k; saveUI(); LOD = f; changed(); say('Detail ' + label + ': see the tri count top right'); }; $('detailRow').appendChild(b); }
+LOD = (DETAIL.find(d => d[0] === UI.detail) || DETAIL[0])[2];
+$('bLodFiles').onclick = () => { UI.lodFiles = !UI.lodFiles; saveUI(); refreshLeft(); say('LOD FILES ' + (UI.lodFiles ? 'ON: EXPORT adds _LOD1 and _LOD2' : 'OFF')); };
+extraRefresh.push(() => { for (const b of $('detailRow').children) b.classList.toggle('on', b.dataset.k === (UI.detail || 'full')); $('bLodFiles').classList.toggle('on', !!UI.lodFiles); });
+
 // first-visit tips (? TIPS shows them again)
 const TIPS = [
   ['MOVE THE CAMERA', 'Right drag = turn. Left drag on empty space = move. Wheel = zoom. WASD + Q / E fly, Shift = faster. Double-click a part = focus on it.'],
@@ -3242,7 +3500,7 @@ function fly() {
   v.normalize().multiplyScalar((has('shift') ? 3 : 1) * (cam === persp ? 6 : 6 / ortho.zoom) * dt); // studs per second
   cam.position.add(v); (cam === persp ? orbit : orbitO).target.add(v);
 }
-(function loop() { requestAnimationFrame(loop); fly(); if (walk) walkFrame(performance.now()); if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
+(function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList };
 }
 </script>
