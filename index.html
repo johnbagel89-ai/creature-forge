@@ -948,7 +948,7 @@ const proxy = new THREE.Object3D(); scene.add(proxy);
 let dragging = false;
 tc.addEventListener('dragging-changed', e => {
   dragging = e.value; orbit.enabled = !e.value && cam === persp; orbitO.enabled = !e.value && cam === ortho;
-  if (e.value) startDrag(); else { endLive(dragLabel()); proxy.scale.set(1, 1, 1); syncProxy(); renderProps(); }
+  if (e.value) startDrag(); else { rebuild(); endLive(dragLabel()); proxy.scale.set(1, 1, 1); syncProxy(); renderProps(); }
 });
 tc.addEventListener('objectChange', () => { if (dragging) onDrag(); });
 
@@ -982,7 +982,7 @@ function rebuild() {
   doc.patterns = doc.patterns || []; doc.layers = doc.layers || [];
   if (S.wedit && (S.sel !== S.wedit || !byId(S.wedit))) { S.wedit = null; S.wel = null; } // left EDIT AS SHAPES by picking something else
   chainCache.clear(); worldCache.clear();
-  relinkAll();
+  if (!dragging) relinkAll(); // gizmo drags: links re-seat once on release (live, the gizmo and the re-seat fought and the end flew off)
   solveAllIK();
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear(); meshList = [];
