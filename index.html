@@ -16,7 +16,18 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
-#app{--lw:286px;--rw:316px;display:grid;grid-template-columns:var(--lw) minmax(0,1fr) var(--rw);height:calc(100vh - 30px);position:relative}
+#app{display:flex;height:calc(100vh - 30px);position:relative}
+.dock{display:flex;flex:none;min-width:0;min-height:0}
+#dockL,#dockR{flex-direction:row;height:100%}#dockT,#dockB{flex-direction:column}
+#center{flex:1;min-width:0;display:flex;flex-direction:column}
+#center>#view{flex:1;min-height:0}
+.side.col{flex:none;width:290px;height:100%;box-sizing:border-box}
+.side.rowd{flex:none;height:230px;flex-direction:row;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;align-items:stretch}
+.side.rowd>.box{flex:0 0 300px;overflow:hidden auto;clip-path:none}
+.side.col>.box[data-pane]:only-child{flex:1 0 auto}
+.dsplit{flex:none;background:var(--bg)}.dsplit:hover{background:rgba(var(--accRGB),.35)}
+#dockL>.dsplit,#dockR>.dsplit{width:6px;cursor:col-resize}#dockT>.dsplit,#dockB>.dsplit{height:6px;cursor:row-resize}
+#app.noL #dockL,#app.noR #dockR,#app.noT #dockT,#app.noB #dockB{display:none}
 #menubar{height:30px;display:flex;align-items:stretch;gap:2px;background:var(--panel);border-bottom:1px solid rgba(var(--accRGB),.45);padding:0 8px;position:relative;z-index:40;user-select:none}
 #menubar .brand{font:300 15px/30px Inter,system-ui,sans-serif;color:var(--light);margin-right:10px;white-space:nowrap}
 #menubar .top{background:none;border:0;min-height:0;height:30px;color:var(--text);padding:0 10px;font-weight:500}
@@ -33,12 +44,9 @@ body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono
 .box.gone{display:none!important}
 #floats>.box{position:fixed;width:290px;max-height:calc(100vh - 40px);overflow:hidden auto;box-sizing:border-box;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.55);resize:both;clip-path:none}
 #floats>.box.dragging{opacity:.85;z-index:35;resize:none}
-#dropMark{position:fixed;height:3px;background:var(--light);z-index:36;pointer-events:none;display:none;box-shadow:0 0 8px var(--light)}
-.split{position:absolute;top:0;bottom:0;width:8px;cursor:col-resize;z-index:6}.split:hover{background:rgba(var(--accRGB),.35)}
-#splitL{left:calc(var(--lw) - 4px)}#splitR{right:calc(var(--rw) - 4px)}#app.noL #splitL,#app.noR #splitR{display:none}
+#dropMark{position:fixed;background:var(--light);z-index:36;pointer-events:none;display:none;box-shadow:0 0 8px var(--light)}
 #propsBox{background:none;outline:none;padding:0;clip-path:none}#propsBox::after{content:none}
 #floats>#propsBox{background:var(--bg);padding:6px}
-#app.noL{--lw:0px}#app.noR{--rw:0px}#app.noL #left,#app.noR #right{display:none}
 .side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
 h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 .sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(var(--accRGB),.4);padding-bottom:8px}
@@ -118,8 +126,8 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #modal textarea{width:100%;height:240px;background:var(--ink);color:var(--light);border:1px solid var(--faint);font:11px "Roboto Mono",monospace}
 @media(max-width:1000px){
  body{overflow:auto}
- #app{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto auto;height:auto}
- #view{grid-row:1}#left{grid-row:2}#right{grid-row:3}
+ #app{flex-direction:column;height:auto}#center{order:-1;min-height:62vh}
+ .dock{flex-direction:column!important;height:auto!important}.side.col,.side.rowd{width:auto!important;height:auto!important}.dsplit{display:none}
  .side{overflow:visible}
 }
 #libGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
@@ -151,8 +159,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 <body>
 <nav id="menubar"><span class="brand" title="ULTIBUILD // BLOCKS THAT KNOW THEY ARE ANIMALS">Creature Forge</span><span id="menus" style="display:flex"></span><div class="status" id="status">Ready</div></nav>
 <div id="app">
- <div class="split" id="splitL" title="Drag: dock width"></div><div class="split" id="splitR" title="Drag: dock width"></div>
- <aside class="side" id="left">
+ <div class="dock" id="dockL"><aside class="side col" id="left" style="width:286px">
   <div class="box hide" id="creatorBox"><div class="t">// PART CREATOR</div>
    <div class="row"><span class="cap">NAME</span><input type="text" id="crName" style="width:150px"></div>
    <div class="lbl">SAVE IN FOLDER</div>
@@ -261,20 +268,21 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="note">Set SIZE to the creature's length in studs for a 1:1 match.</div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="refAdv"></div><div class="note">Shown behind the model in that view (FRONT / SIDE / TOP) and faint in 3D.</div></div></details>
   </div>
- </aside>
+ </aside></div>
+ <div id="center"><div class="dock" id="dockT"></div>
  <main id="view">
   <div id="vbar"></div>
   <div id="stats"></div>
   <div id="hint"></div>
- </main>
- <aside class="side" id="right">
+ </main><div class="dock" id="dockB"></div></div>
+ <div class="dock" id="dockR"><aside class="side col" id="right" style="width:316px">
   <div class="box" id="partsBox"><div class="t">// PARTS</div>
    <input type="text" id="treeQ" class="q" placeholder="SEARCH PARTS">
    <div id="tree"></div>
    <div class="row"><button id="bRoot">+ ROOT BLOCK</button><button id="bDup">DUPLICATE</button><button id="bDel" class="warn">DELETE</button></div>
   </div>
   <div class="box" id="propsBox"><div class="t">// PART PANEL</div><div id="props"></div></div>
- </aside>
+ </aside></div>
 </div>
 <div id="floats"></div><div id="dropMark"></div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
@@ -2861,25 +2869,45 @@ function section(title, open) { const b = document.createElement('div'); b.class
 for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
 if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
 
-// ---------------------------------------------------------------- LAYOUT: panels dock left / right or float; drag a title to move it (Adobe style)
+// ---------------------------------------------------------------- LAYOUT: docks on all four sides of the view. Left / right hold columns, top / bottom hold rows,
+// each full of panels; drag a title to move a panel: into a column / row, onto an edge (= a new column / row), or over the view (= floating)
 const panes = () => [...document.querySelectorAll('.box[data-pane]')];
 const CONTEXT = new Set(['// PART CREATOR', '// ADD', '// PAINT', '// LOOP CUT']); // show up with their tool
 for (const b of document.querySelectorAll('#left > .box, #right > .box')) b.dataset.pane = boxKey(b);
+const DOCKS = { L: 'dockL', R: 'dockR', T: 'dockT', B: 'dockB' }, ROWS = d => d === 'T' || d === 'B', INNER = { L: true, R: false, T: true, B: false }; // INNER: the view is after the dock's last child
+const DOCK_NAMES = { L: 'left', R: 'right', T: 'top', B: 'bottom' };
+const cols = d => [...$(DOCKS[d]).children].filter(c => c.classList.contains('side'));
+function newCol(d, size) { const c = document.createElement('aside'); c.className = 'side ' + (ROWS(d) ? 'rowd' : 'col'); c.style[ROWS(d) ? 'height' : 'width'] = (size || (ROWS(d) ? 230 : 290)) + 'px'; return c; }
+function tidyDocks() { // empty columns / rows go; each keeps one splitter on its view side
+  for (const d of 'LRTB') { const k = $(DOCKS[d]); k.querySelectorAll(':scope > .dsplit').forEach(x => x.remove());
+    for (const c of cols(d)) { if (!c.querySelector(':scope > .box[data-pane]')) { c.remove(); continue; }
+      const sp = document.createElement('div'); sp.className = 'dsplit'; sp.title = 'Drag: ' + (ROWS(d) ? 'height' : 'width'); k.insertBefore(sp, INNER[d] ? c.nextSibling : c); hookSplit(sp, c, d); } }
+}
+function hookSplit(sp, c, d) {
+  sp.onpointerdown = e => { const R = ROWS(d), p0 = R ? e.clientY : e.clientX, s0 = R ? c.offsetHeight : c.offsetWidth, sg = INNER[d] ? 1 : -1; sp.setPointerCapture(e.pointerId);
+    sp.onpointermove = ev => { c.style[R ? 'height' : 'width'] = Math.round(Math.max(R ? 80 : 180, Math.min(R ? innerHeight * 0.7 : 900, s0 + ((R ? ev.clientY : ev.clientX) - p0) * sg))) + 'px'; };
+    sp.onpointerup = () => { sp.onpointermove = sp.onpointerup = null; saveLayout(); }; };
+}
 function layoutNow() {
-  const L = { left: [], right: [], float: {}, hid: [], lw: $('app').style.getPropertyValue('--lw') || '', rw: $('app').style.getPropertyValue('--rw') || '', noL: $('app').classList.contains('noL'), noR: $('app').classList.contains('noR') };
-  for (const b of panes()) { const k = b.dataset.pane, d = b.parentElement.id; if (b.classList.contains('gone')) L.hid.push(k);
-    if (d === 'floats') L.float[k] = [parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0, b.offsetWidth || parseFloat(b.style.width) || 290, parseFloat(b.style.height) || 0]; else if (L[d]) L[d].push(k); }
+  const a = $('app'), L = { v: 2, docks: {}, float: {}, hid: [] };
+  for (const d of 'LRTB') { L.docks[d] = cols(d).map(c => ({ size: parseFloat(c.style[ROWS(d) ? 'height' : 'width']) || 0, panes: [...c.children].filter(x => x.dataset && x.dataset.pane).map(x => x.dataset.pane) })); L['no' + d] = a.classList.contains('no' + d); }
+  for (const b of panes()) { const k = b.dataset.pane; if (b.classList.contains('gone')) L.hid.push(k);
+    if (b.parentElement.id === 'floats') L.float[k] = [parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0, b.offsetWidth || parseFloat(b.style.width) || 290, parseFloat(b.style.height) || 0]; }
   return L;
 }
+tidyDocks();
 const LAYOUT0 = layoutNow(); // the built-in layout (RESET)
 function applyLayout(L) {
-  const by = new Map(panes().map(b => [b.dataset.pane, b]));
-  for (const b of by.values()) { b.classList.remove('gone', 'dragging'); b.style.cssText = ''; }
-  for (const d of ['left', 'right']) for (const k of L[d] || []) if (by.has(k)) $(d).appendChild(by.get(k));
-  for (const [k, [x, y, w, h]] of Object.entries(L.float || {})) { const b = by.get(k); if (!b) continue; $('floats').appendChild(b); placeFloat(b, x, y, w, h); }
+  if (!L.v) L = { docks: { L: [{ size: parseFloat(L.lw) || 286, panes: L.left || [] }], R: [{ size: parseFloat(L.rw) || 316, panes: L.right || [] }] }, float: L.float, hid: L.hid, noL: L.noL, noR: L.noR }; // saved by the one-column version
+  const a = $('app'), by = new Map(panes().map(b => [b.dataset.pane, b])), hold = document.createDocumentFragment();
+  for (const b of by.values()) { b.classList.remove('gone', 'dragging'); b.style.cssText = ''; hold.appendChild(b); }
+  for (const d of 'LRTB') { for (const c of cols(d)) c.remove();
+    for (const col of (L.docks || {})[d] || []) { const c = newCol(d, col.size); for (const k of col.panes) { const b = by.get(k); if (b && b.parentNode === hold) c.appendChild(b); } if (c.children.length) $(DOCKS[d]).appendChild(c); } }
+  for (const [k, [x, y, w, h]] of Object.entries(L.float || {})) { const b = by.get(k); if (!b || b.parentNode !== hold) continue; $('floats').appendChild(b); placeFloat(b, x, y, w, h); }
+  if (hold.children.length) { let c = cols('L')[0] || cols('R')[0]; if (!c) { c = newCol('L'); $('dockL').appendChild(c); } c.append(...hold.children); } // panels newer than the saved layout
   for (const k of L.hid || []) if (by.has(k)) by.get(k).classList.add('gone');
-  const a = $('app'); a.style.setProperty('--lw', L.lw || ''); a.style.setProperty('--rw', L.rw || ''); if (!L.lw) a.style.removeProperty('--lw'); if (!L.rw) a.style.removeProperty('--rw');
-  a.classList.toggle('noL', !!L.noL); a.classList.toggle('noR', !!L.noR); UI.noL = !!L.noL; UI.noR = !!L.noR;
+  for (const d of 'LRTB') a.classList.toggle('no' + d, !!L['no' + d]); UI.noL = !!L.noL; UI.noR = !!L.noR;
+  tidyDocks();
 }
 function placeFloat(b, x, y, w, h) { b.style.width = Math.max(200, w || 290) + 'px'; if (h) b.style.height = h + 'px';
   b.style.left = Math.max(0, Math.min(innerWidth - 80, x)) + 'px'; b.style.top = Math.max(30, Math.min(innerHeight - 30, y)) + 'px'; }
@@ -2891,42 +2919,45 @@ document.addEventListener('pointerdown', e => {
   const t = e.target.closest && e.target.closest('.box[data-pane] > .t'); if (!t || e.button !== 0 || e.target.closest('button,input,select')) return;
   pdrag = { b: t.parentElement, x: e.clientX, y: e.clientY, on: false };
 });
-function dropSpot(x, y, b) { // the dock under the pointer and the pane to go in front of
-  for (const id of ['left', 'right']) { const d = $(id); if ($('app').classList.contains(id === 'left' ? 'noL' : 'noR')) continue; const r = d.getBoundingClientRect();
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-    const list = [...d.children].filter(c => c !== b && c.offsetParent); let before = null, my = r.top + 6;
-    for (const c of list) { const cr = c.getBoundingClientRect(); if (y < cr.top + cr.height / 2) { before = c; my = cr.top - 5; break; } my = cr.bottom + 3; }
-    return { d, before, r, my };
-  }
-  return null;
+function dropSpot(x, y, b) { // { c, before }: into a column / row; { d, at }: a new column / row; null: float
+  const a = $('app'), E = 26, inR = r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  for (const d of 'LRTB') { if (a.classList.contains('no' + d)) continue; const R = ROWS(d);
+    for (const c of cols(d)) { const r = c.getBoundingClientRect(); if (!inR(r)) continue;
+      const lo = R ? y - r.top : x - r.left, hi = R ? r.bottom - y : r.right - x;
+      if (lo < E || hi < E) { const after = hi < lo; // its edge: a new column / row beside it
+        return { d, at: after ? c.nextSibling : c, mark: R ? [r.left, (after ? r.bottom : r.top) - 3, r.width, 6] : [(after ? r.right : r.left) - 3, r.top, 6, r.height] }; }
+      let before = null, m = null;
+      for (const q of [...c.children].filter(q => q !== b && q.dataset && q.dataset.pane && q.offsetParent)) { const qr = q.getBoundingClientRect();
+        if (R ? x < qr.left + qr.width / 2 : y < qr.top + qr.height / 2) { before = q; m = (R ? qr.left : qr.top) - 5; break; } m = (R ? qr.right : qr.bottom) + 3; }
+      if (m == null) m = (R ? r.left : r.top) + 6;
+      return { c, before, mark: R ? [m, r.top + 6, 3, r.height - 12] : [r.left + 8, m, r.width - 16, 3] }; } }
+  const v = $('view').getBoundingClientRect(); if (!inR(v)) return null;
+  const Z = 48, z = x - v.left < Z ? 'L' : v.right - x < Z ? 'R' : y - v.top < Z ? 'T' : v.bottom - y < Z ? 'B' : '';
+  if (!z) return null; // the middle of the view: float
+  return { d: z, at: INNER[z] ? null : $(DOCKS[z]).firstChild, mark: z === 'L' ? [v.left, v.top, 6, v.height] : z === 'R' ? [v.right - 6, v.top, 6, v.height] : z === 'T' ? [v.left, v.top, v.width, 6] : [v.left, v.bottom - 6, v.width, 6] };
 }
 addEventListener('pointermove', e => {
   if (!pdrag) return;
   const b = pdrag.b;
   if (!pdrag.on) { if (Math.hypot(e.clientX - pdrag.x, e.clientY - pdrag.y) < 6) return;
-    const r = b.getBoundingClientRect(); pdrag.on = true; pdrag.ox = e.clientX - r.left; pdrag.oy = e.clientY - r.top;
-    if (b.parentElement.id !== 'floats') { pdrag.w = r.width; $('floats').appendChild(b); b.style.width = Math.max(240, r.width) + 'px'; b.style.height = ''; }
+    const r = b.getBoundingClientRect(); pdrag.on = true; pdrag.ox = Math.min(e.clientX - r.left, 260); pdrag.oy = e.clientY - r.top;
+    if (b.parentElement.id !== 'floats') { $('floats').appendChild(b); b.style.width = Math.max(240, Math.min(320, r.width)) + 'px'; b.style.height = ''; }
     b.classList.add('dragging'); document.body.style.cursor = 'grabbing'; document.body.style.userSelect = 'none'; getSelection().removeAllRanges(); }
   b.style.left = (e.clientX - pdrag.ox) + 'px'; b.style.top = (e.clientY - pdrag.oy) + 'px';
   const sp = dropSpot(e.clientX, e.clientY, b), m = $('dropMark');
-  if (sp) Object.assign(m.style, { display: 'block', left: sp.r.left + 8 + 'px', width: sp.r.width - 16 + 'px', top: sp.my + 'px' }); else m.style.display = 'none';
+  if (sp) { const [l, t, w, h] = sp.mark; Object.assign(m.style, { display: 'block', left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' }); } else m.style.display = 'none';
 });
 addEventListener('pointerup', e => {
   if (!pdrag) { if (e.target.closest && e.target.closest('#floats > .box')) saveLayout(); return; } // a float was resized
   const { b, on } = pdrag; pdrag = null; if (!on) return;
   paneMoved = performance.now(); b.classList.remove('dragging'); document.body.style.cursor = document.body.style.userSelect = ''; $('dropMark').style.display = 'none';
-  const sp = dropSpot(e.clientX, e.clientY, b);
-  if (sp) { sp.d.insertBefore(b, sp.before); b.style.cssText = ''; say(b.dataset.pane.replace('// ', '') + ' docked ' + sp.d.id); }
-  else { placeFloat(b, parseFloat(b.style.left), parseFloat(b.style.top), b.offsetWidth); say(b.dataset.pane.replace('// ', '') + ' floating: drag its title into a side to dock it'); }
-  saveLayout();
+  const sp = dropSpot(e.clientX, e.clientY, b), nm = b.dataset.pane.replace('// ', '');
+  if (sp && sp.d) { const c = newCol(sp.d); b.style.cssText = ''; c.appendChild(b); $(DOCKS[sp.d]).insertBefore(c, sp.at || null); $('app').classList.remove('no' + sp.d);
+    say(nm + ': new ' + DOCK_NAMES[sp.d] + (ROWS(sp.d) ? ' row' : ' column') + ' (drag its inner edge to size it)'); }
+  else if (sp) { sp.c.insertBefore(b, sp.before); b.style.cssText = ''; say(nm + ' docked'); }
+  else { placeFloat(b, parseFloat(b.style.left), parseFloat(b.style.top), b.offsetWidth); say(nm + ' floating: drag its title to a side, an edge or into a column to dock it'); }
+  tidyDocks(); saveLayout();
 });
-// dock width: drag the edge
-for (const [id, v, sgn] of [['splitL', '--lw', 1], ['splitR', '--rw', -1]]) $(id).onpointerdown = e => {
-  const x0 = e.clientX, w0 = (id === 'splitL' ? $('left') : $('right')).offsetWidth; $(id).setPointerCapture(e.pointerId);
-  $(id).onpointermove = ev => $('app').style.setProperty(v, Math.max(200, Math.min(620, w0 + (ev.clientX - x0) * sgn)) + 'px');
-  $(id).onpointerup = () => { $(id).onpointermove = $(id).onpointerup = null; saveLayout(); };
-};
-
 // ---------------------------------------------------------------- MENU BAR: FILE / EDIT / VIEW / WINDOW / PREFERENCES / HELP
 const btnItem = (id, l, k) => ({ l, k, f: () => $(id) && $(id).click(), on: () => $(id) && $(id).classList.contains('on') ? true : undefined });
 const rowItems = id => [...$(id).querySelectorAll('button')].map(b => ({ l: b.textContent, f: () => b.click(), on: () => b.classList.contains('on') }));
@@ -2945,12 +2976,12 @@ const MENUS = {
     { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar }],
   WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), on: () => !b.classList.contains('gone'),
       f: () => { b.classList.toggle('gone'); if (!b.classList.contains('gone')) { b.classList.remove('closed'); b.scrollIntoView({ block: 'nearest' }); } saveLayout(); } })), SEP,
-    ...[['noL', 'Left dock'], ['noR', 'Right dock']].map(([c, l]) => ({ l, on: () => !$('app').classList.contains(c), f: () => { $('app').classList.toggle(c); UI[c] = $('app').classList.contains(c); saveLayout(); renderVbar(); } })), SEP,
+    ...[['noL', 'Left dock'], ['noR', 'Right dock'], ['noT', 'Top dock'], ['noB', 'Bottom dock']].map(([c, l]) => ({ l, on: () => !$('app').classList.contains(c), f: () => { $('app').classList.toggle(c); UI[c] = $('app').classList.contains(c); saveLayout(); renderVbar(); } })), SEP,
     { l: 'Workspace', sub: () => [{ l: 'Default', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Default layout'); } }, ...Object.keys(workspaces()).map(n => ({ l: n, f: () => { applyLayout(workspaces()[n]); saveLayout(); say('Workspace ' + n); } })), SEP,
       { l: 'Save current as…', f: () => { const n = (prompt('Workspace name (e.g. Modeling, Painting, Animating)') || '').trim().slice(0, 24); if (n) { workspaces()[n] = layoutNow(); saveUI(); say('Workspace ' + n + ' saved'); } } },
       { l: 'Delete…', f: () => { const n = prompt('Delete which workspace? ' + Object.keys(workspaces()).join(', ')); if (n && workspaces()[n]) { delete workspaces()[n]; saveUI(); say('Workspace ' + n + ' deleted'); } } }] },
     { l: 'Show all panels', f: () => { panes().forEach(b => b.classList.remove('gone')); saveLayout(); } },
-    { l: 'Dock all floating panels', f: () => { [...$('floats').children].forEach(b => { b.style.cssText = ''; $('right').appendChild(b); }); saveLayout(); } },
+    { l: 'Dock all floating panels', f: () => { let c = cols('R')[0] || cols('L')[0]; if (!c) { c = newCol('R'); $('dockR').appendChild(c); } [...$('floats').children].forEach(b => { b.style.cssText = ''; c.appendChild(b); }); tidyDocks(); saveLayout(); } },
     { l: 'Reset layout', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Layout reset'); } }],
   PREFERENCES: () => [{ l: 'Theme…', f: toggleTheme }, SEP, btnItem('bLink', 'Auto link', 'L'), btnItem('bBones', 'Bones in GLB'), btnItem('bLodFiles', 'LOD files on export'), SEP,
     { l: 'Detail', sub: () => rowItems('detailRow') }, { l: 'Snap', sub: () => rowItems('snapRow') }, { l: 'Rotate snap', sub: () => rowItems('rsnapRow') }, { l: 'Gizmo space', sub: () => rowItems('spaceRow') }, { l: 'Snap to', sub: () => rowItems('snapToRow') }],
