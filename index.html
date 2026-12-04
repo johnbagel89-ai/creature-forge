@@ -17,13 +17,13 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
 #app{display:flex;height:calc(100vh - 30px);position:relative}
-.dock{display:flex;flex:none;min-width:0;min-height:0}
+.dock{display:flex;flex:0 1 auto;min-width:0;min-height:0} /* docks give way before the view gets too small */
 #dockL,#dockR{flex-direction:row;height:100%}#dockT,#dockB{flex-direction:column}
-#center{flex:1;min-width:0;display:flex;flex-direction:column}
-#center>#view{flex:1;min-height:0}
-.side.col{flex:none;width:290px;height:100%;box-sizing:border-box}
-.side.rowd{flex:none;height:230px;flex-direction:row;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;align-items:stretch}
-.side.rowd>.box{flex:0 0 300px;overflow:hidden auto;clip-path:none}
+#center{flex:1 1 360px;min-width:360px;display:flex;flex-direction:column}
+#center>#view{flex:1 1 55%;min-height:180px}
+.side.col{flex:0 1 auto;min-width:220px;width:290px;height:100%;box-sizing:border-box}
+.side.rowd{flex:0 3 auto;min-height:90px;height:230px;flex-direction:row;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;align-items:stretch}
+.side.rowd>.box{flex:1 1 300px;min-width:240px;overflow:hidden auto;clip-path:none} /* panels in a row share its width */
 .side.col>.box[data-pane]:only-child{flex:1 0 auto}
 .dsplit{flex:none;background:var(--bg)}.dsplit:hover{background:rgba(var(--accRGB),.35)}
 #dockL>.dsplit,#dockR>.dsplit{width:6px;cursor:col-resize}#dockT>.dsplit,#dockB>.dsplit{height:6px;cursor:row-resize}
@@ -79,7 +79,7 @@ details.adv>summary:hover{color:var(--light)}
 .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .cap{font-size:11px;color:var(--tdim);width:66px;flex:none}
 .row.slide{flex-wrap:nowrap}
-.row.slide input[type=range]{flex:1;width:auto;min-width:50px}
+.row.slide input[type=range]{flex:1;width:auto;min-width:40px}.row.slide input[type=number]{flex:none} /* the slider gives way, the number stays readable */
 button{font:700 12px "Roboto Mono",monospace;color:var(--accent);background:var(--panel);border:1px solid rgba(var(--accRGB),.65);min-height:28px;padding:0 9px;cursor:pointer;white-space:nowrap}
 button:hover{background:var(--hover)}
 button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
@@ -93,13 +93,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid2 button{min-height:32px}
 input,select{font:700 12px "Roboto Mono",monospace;color:var(--light);background:var(--ink);border:1px solid var(--faint);height:28px;padding:0 6px}
-input[type=number]{width:62px}
+input[type=number]{width:62px;-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0} /* no arrows: the number fits (type it or use the slider) */
 input[type=text]{width:100%}
 input[type=color]{width:40px;padding:1px;height:28px}
 input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:none;border:0}
 .note{font-size:11px;color:var(--tdim)}
 .status{font-size:11px;color:var(--tdim);min-height:16px}
-#view{position:relative;background:var(--view);overflow:hidden}
+#view{position:relative;background:var(--view);overflow:hidden;container-type:size}
+@container (max-height:420px){#hint{display:none}} /* small view: the help text would cover the creature */
+@container (max-width:620px){#vbar button{padding:0 5px;min-height:22px;font-size:10px}#stats{display:none}}
 #view canvas{display:block;width:100%;height:100%}
 #vbar{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px;z-index:2}
 #vbar button{background:color-mix(in srgb,var(--panel) 85%,transparent)}
@@ -126,7 +129,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #modal textarea{width:100%;height:240px;background:var(--ink);color:var(--light);border:1px solid var(--faint);font:11px "Roboto Mono",monospace}
 @media(max-width:1000px){
  body{overflow:auto}
- #app{flex-direction:column;height:auto}#center{order:-1;min-height:62vh}
+ #app{flex-direction:column;height:auto}#center{order:-1}#center>#view{flex:none;height:62vh;order:-1}.side.rowd{flex-direction:column;overflow:visible}.side.rowd>.box{flex:none;overflow:visible}
  .dock{flex-direction:column!important;height:auto!important}.side.col,.side.rowd{width:auto!important;height:auto!important}.dsplit{display:none}
  .side{overflow:visible}
 }
