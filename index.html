@@ -306,7 +306,8 @@ function localM(p, extraPos, extraRot, sc) {
   const pos = new V3(...p.pos); if (extraPos) pos.add(extraPos);
   const r = extraRot ? [p.rot[0] + extraRot[0], p.rot[1] + extraRot[1], p.rot[2] + extraRot[2]] : p.rot;
   const m = new M4().compose(pos, new Q().setFromEuler(eul(r)), new V3(sc || 1, sc || 1, sc || 1));
-  return p.open ? m.multiply(new M4().makeRotationX(-p.open * D2R)) : m; // OPEN: a jaw swings down about its hinge
+  if (p.open) m.multiply(new M4().makeRotationX(-p.open * D2R)); // OPEN: a jaw swings down about its hinge
+  return p.tilt ? m.multiply(new M4().makeRotationFromEuler(eul(p.tilt))) : m; // TILT: end block turned by the gizmo; its link ignores it
 }
 function basisToRot(X, Y, Z) { const e = new THREE.Euler().setFromRotationMatrix(new M4().makeBasis(X, Y, Z), 'XYZ'); return [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)]; }
 function rotFromDir(dir, hint) { // rotation whose +Y = dir, +X as close to hint as possible
@@ -762,6 +763,7 @@ function wingElM(p, key) { // world matrix of one wing element's gizmo (no size)
 
 // ---------------------------------------------------------------- link: a chain's root slides over its parent to the spot closest to its first joint
 function setLM(p, L) { // part's local matrix -> pos / rot
+  if (p.tilt) L = L.clone().multiply(new M4().makeRotationFromEuler(eul(p.tilt)).invert()); // keep TILT out of rot
   if (p.open) L = L.clone().multiply(new M4().makeRotationX(p.open * D2R)); // keep OPEN out of rot
   const pos = new V3(), q = new Q(); L.decompose(pos, q, new V3());
   const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
@@ -1362,13 +1364,18 @@ function onDrag() {
       if (tc.axis === 'X' && !both) off.x = drag0.side * (p.w - p0.w) / 2;
       if (tc.axis === 'Z' && !both) off.z = drag0.side * (p.d - p0.d) / 2;
       if (tc.axis === 'Y') off.y = both ? -(p.len - p0.len) / 2 : drag0.side > 0 ? 0 : -(p.len - p0.len);
-      p.pos = new V3(...p0.pos).add(off.applyEuler(eul(p0.rot))).toArray().map(r3);
+      p.pos = new V3(...p0.pos).add(off.applyQuaternion(new Q().setFromRotationMatrix(localM(p0)))).toArray().map(r3);
     }
   } else {
     if (drag0.rot) dragTurn();
     if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
     const par = p.parent && byId(p.parent);
     const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld); // fresh: a linked chain may have moved
+    if (S.gizmo === 'rotate' && par && par.kind === 'chain' && par.chain.endId === p.id) { // turning a foot / head: only it turns, the link keeps its curve
+      const t = localM({ ...p, tilt: null }).invert().multiply(l), e = new THREE.Euler().setFromRotationMatrix(t, 'XYZ');
+      p.tilt = [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)];
+      rebuild(); renderPropsValues(); return;
+    }
     const pos = new V3(), q = new Q(); l.decompose(pos, q, new V3());
     const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
     p.pos = [r3(pos.x), r3(pos.y), r3(pos.z)]; p.rot = [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)];
@@ -2814,6 +2821,7 @@ function renderProps() {
   if (!p.hinge && !p.open) field(ba, 'HINGE °', () => p.open, v => p.open = v, 1, { range: [-90, 90] });
   field(ba, 'POS', () => p.pos, v => p.pos = v, 0.05);
   field(ba, 'ROT', () => p.rot, v => p.rot = v, 5);
+  if (par && par.kind === 'chain' && par.chain.endId === p.id) field(ba, 'TURN', () => p.tilt || [0, 0, 0], v => p.tilt = v, 5); // gizmo ROTATE sets it; the link ignores it
   if (par && par.kind === 'chain' && par.chain.endId !== p.id) field(ba, 'ALONG', () => p.at, v => p.at = Math.min(1, Math.max(0, v)), 0.01);
   if (p.kind === 'wing') return wingProps(p);
   if (p.kind === 'fin') return finProps(p);
@@ -3308,8 +3316,8 @@ renderer.domElement.addEventListener('dblclick', e => {
 
 // ---------------------------------------------------------------- POSES + ANIMATION
 // pose: { id, name, parts: { partId: { pos, rot, at, open, j: joint points } } }; clip: { id, name, keys: [{ pose: id ('' = REST), t: seconds }] }
-const poseOf = d => { const o = {}; for (const p of d.parts) o[p.id] = { pos: p.pos.slice(), rot: p.rot.slice(), at: p.at, open: p.open || 0, j: (p.chain.joints || []).map(J => J.p.slice()) }; return o; };
-function putPose(d, ps) { for (const p of d.parts) { const s = ps[p.id]; if (!s) continue; p.pos = s.pos.slice(); p.rot = s.rot.slice(); p.at = s.at; p.open = s.open; (p.chain.joints || []).forEach((J, i) => { if (s.j[i]) J.p = s.j[i].slice(); }); } }
+const poseOf = d => { const o = {}; for (const p of d.parts) o[p.id] = { pos: p.pos.slice(), rot: p.rot.slice(), tilt: p.tilt ? p.tilt.slice() : null, at: p.at, open: p.open || 0, j: (p.chain.joints || []).map(J => J.p.slice()) }; return o; };
+function putPose(d, ps) { for (const p of d.parts) { const s = ps[p.id]; if (!s) continue; p.pos = s.pos.slice(); p.rot = s.rot.slice(); p.tilt = s.tilt ? s.tilt.slice() : null; p.at = s.at; p.open = s.open; (p.chain.joints || []).forEach((J, i) => { if (s.j[i]) J.p = s.j[i].slice(); }); } }
 function restDoc() { return S.pose ? Object.assign(JSON.parse(S.pose.rest), { poses: doc.poses || [], clips: doc.clips || [] }) : JSON.parse(snap()); }
 function enterPose() { if (S.pose) return; stopAnim(); if (walk) stopWalk(); S.pose = { rest: snap(), cur: '' }; say('POSE MODE: move and turn parts, then + SAVE POSE. EXIT puts the rest pose back.'); refreshLeft(); }
 function exitPose() { if (!S.pose) return; const d = restDoc(); S.pose = null; edit(() => { doc = d; }, 'Rest pose back'); }
