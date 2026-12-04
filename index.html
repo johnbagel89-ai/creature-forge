@@ -111,6 +111,15 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #stats b{color:var(--red);font-weight:700}
 #mutBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
 #mutBox>.box{width:min(760px,94vw);box-sizing:border-box;max-height:92vh;overflow:auto}
+.q{width:100%;box-sizing:border-box;margin:0 0 5px}
+.node .ico{opacity:.22;font-size:11px;padding:0 1px;flex:none}.node .ico.on{opacity:1}.node .ico:hover{opacity:.8}.node.hid>span:nth-child(2){opacity:.45;text-decoration:line-through}
+.node.multi{outline:1px dashed var(--faint)}
+#histList{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}#histList button{text-align:left;width:100%}#histList button.fut{opacity:.45}
+#ovBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
+#ovBox>.box{width:min(560px,94vw);box-sizing:border-box;max-height:88vh;overflow:auto}
+.keys{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;font-size:12px}.keys b{color:var(--light)}
+#drawBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
+#drawCv{display:block;width:256px;height:256px;margin:4px 0;background:repeating-conic-gradient(#3a3f4b 0 25%,#2a2e38 0 50%) 0 0/16px 16px;touch-action:none;cursor:crosshair}
 #mutGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
 #mutGrid button{padding:0;min-height:0}#mutGrid img{width:100%;aspect-ratio:1;display:block;background:var(--ink)}
 .propRow{display:grid;grid-template-columns:52px 1fr 40px;gap:6px;align-items:center;font-size:11px;color:var(--tdim)}
@@ -136,6 +145,8 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="row"><span class="cap">FILE</span><button id="bOpen">OPEN</button><button id="bSave">SAVE</button><button id="bExport" class="pri">EXPORT ZIP</button></div>
    <div class="row"><span class="cap">STUDIO</span><button id="bSend" class="pri" title="Needs Tools\studio-sync\sync.py running">SEND TO STUDIO</button><button id="bLine">COLOUR LINE</button></div>
    <div class="row"><span class="cap">PNG</span><button id="bPic">PICTURE</button><button id="bTurn">TURNTABLE</button></div>
+   <div class="row"><span class="cap">SAVES</span><button id="bSnap">+ SAVE POINT</button><button id="bSnaps">SNAPSHOTS</button></div>
+   <div class="row"><span class="cap">SHARE</span><button id="bShare">COPY CODE</button><button id="bPasteCode">PASTE CODE</button></div>
    <input type="file" id="fOpen" accept=".json,application/json" class="hide">
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bCopy">COPY JSON</button><button id="bBones" title="Export a skeleton too">BONES IN GLB</button></div>
@@ -156,8 +167,13 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
    </div></details>
   </div>
+  <div class="box" id="histBox"><div class="t">// HISTORY</div>
+   <div id="histList"></div>
+   <div class="note">Every change, newest last. Click one to go back (or forward) to it.</div>
+  </div>
   <div class="box" id="addBox"><div class="t">// ADD</div>
    <div class="lbl">LIBRARY</div>
+   <input type="text" id="libQ" class="q" placeholder="SEARCH THE LIBRARY">
    <div id="libFolders" class="row"></div>
    <div id="libGrid"></div>
    <div id="libActs" class="row"></div>
@@ -178,6 +194,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
    <div id="propRows"></div>
    <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
+   <div class="row"><button id="bRandom">RANDOM CREATURE</button><span class="note">a new one: random body, shape, colours (Ctrl+Z = back)</span></div>
    <div class="row"><button id="bPlant">PLANT ON GROUND</button><span class="note">lowest point (feet) sits on the grid</span></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
@@ -191,6 +208,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div id="poseActs" class="row"></div>
    <div class="lbl">CLIPS (exported in the GLB with BONES IN GLB on)</div>
    <div id="clipRow" class="row"></div>
+   <div class="row"><span class="cap">PRESET</span><button id="cpIdle">IDLE</button><button id="cpWalk">WALK</button><button id="cpAttack">ATTACK</button></div>
    <div id="clipEd"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div class="note">POSE MODE: move and turn parts, bend limbs, open jaws, then + SAVE POSE. Leaving pose mode puts the creature back in its rest pose (only moves and turns are kept in poses; parts added while posing are dropped). A CLIP is poses at times (seconds); PLAY shows the real export: the skinned bones. Roblox's 3D importer brings GLB clips in as KeyframeSequences (ServerStorage.RBX_ANIMSAVES); its Rest Pose Source defaults to the first frame, so start clips with REST.</div></div></details>
   </div>
@@ -216,7 +234,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   <div class="box"><div class="t">// REFERENCE IMAGE</div>
    <div class="row"><span class="cap">VIEW</span><span id="refViewRow" class="row"></span></div>
    <div class="row"><button id="bRefLoad">LOAD IMAGE</button><button id="bRefClear" class="warn">CLEAR</button></div>
-   <input type="file" id="fRef" accept="image/*" class="hide">
+   <input type="file" id="fRef" accept="image/*" class="hide"><input type="file" id="fDecal" accept="image/*" class="hide">
    <div id="refRows"></div>
    <div class="note">Set SIZE to the creature's length in studs for a 1:1 match.</div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn"><div id="refAdv"></div><div class="note">Shown behind the model in that view (FRONT / SIDE / TOP) and faint in 3D.</div></div></details>
@@ -230,6 +248,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  </main>
  <aside class="side" id="right">
   <div class="box"><div class="t">// PARTS</div>
+   <input type="text" id="treeQ" class="q" placeholder="SEARCH PARTS">
    <div id="tree"></div>
    <div class="row"><button id="bRoot">+ ROOT BLOCK</button><button id="bDup">DUPLICATE</button><button id="bDel" class="warn">DELETE</button></div>
   </div>
@@ -242,6 +261,12 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  <div class="row"><span class="cap">AMOUNT</span><span id="mutAmt" class="row"></span></div>
  <div class="row"><span class="cap">CHANGE</span><span id="mutWhat" class="row"></span><button id="mutAgain" class="pri">AGAIN</button><button id="mutClose">CLOSE</button></div>
  <div id="mutGrid"></div><div class="note">Click one to use it (Ctrl+Z goes back). AGAIN = 6 new ones.</div></div></div>
+<div id="ovBox" class="hide"><div class="box"><div class="t" id="ovTitle"></div><div id="ovBody"></div><div class="row"><button id="ovClose">CLOSE</button></div></div></div>
+<div id="drawBox" class="hide"><div class="box"><div class="t">// DRAW A DECAL</div>
+ <canvas id="drawCv" width="256" height="256"></canvas>
+ <div class="row"><span class="cap">BRUSH</span><input type="color" id="drawCol" value="#1b1d24"><button id="drawS">THIN</button><button id="drawM" class="on">MEDIUM</button><button id="drawL">THICK</button><button id="drawE">ERASER</button><button id="drawClear" class="warn">CLEAR</button></div>
+ <div class="row"><button id="drawDone" class="pri">PLACE IT</button><button id="drawCancel">CANCEL</button></div>
+ <div class="note">The chequered background stays see-through. PLACE IT, then click on the part where it goes.</div></div></div>
 <div id="patEd" class="hide"><div class="box" id="peBox"><div class="t">// PATTERN EDITOR <button id="peClose" class="pri">DONE</button></div>
  <div id="peBody">
   <div class="pecol" id="peLeft"></div>
@@ -275,9 +300,10 @@ function newPart(o = {}) {
     pos: [0, 0, 0], rot: [0, 0, 0], at: 0, w: 1, len: 1, d: 1, bev: 0.12, cap: 0.12, seg: 1,
     bend: 0, bendDir: 0, sub: 0, rings: [ring(0), ring(1)],
     rep: { n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1, around: '' },
-    chain: { n: 0, mode: 'segments', gap: 0.06, end: 1, bulge: 0, curve: 0.5, match: true, endId: null, alt: '', joints: [], link: true, pinch: 0, ik: false, lock: false, bones: null, pole: null, curl: 0, spiral: 0, curlDir: 0 },
+    chain: { n: 0, mode: 'segments', gap: 0.06, end: 1, bulge: 0, curve: 0.5, match: true, endId: null, alt: '', joints: [], link: true, pinch: 0, ik: false, lock: false, bones: null, pole: null, curl: 0, spiral: 0, curlDir: 0, grad: '' },
   };
-  return Object.assign(p, o);
+  Object.assign(p, o); if (!p.size0) p.size0 = [p.w, p.len, p.d]; // RESET SIZE goes back to this
+  return p;
 }
 let doc = { name: 'Creature', sym: true, parts: [] };
 let refs = { front: null, side: null, top: null }; // { src, size, ox, oy, op }
@@ -285,19 +311,25 @@ const S = { sel: null, mode: 'select', gizmo: 'translate', space: 'local', snap:
   addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1, sil: false, paint: '#c27a45' };
 const byId = id => doc.parts.find(p => p.id === id);
 const kids = p => doc.parts.filter(c => c.parent === p.id);
+const flagUp = (p, k) => { for (let q = p, i = 0; q && i < 64; q = q.parent && byId(q.parent), i++) if (q[k]) return true; return false; }; // HIDE / LOCK pass down to children
+S.soft = 0; // RINGS: SOFT pull radius (share of the length), 0 = off
+S.multi = []; // Shift + click: more selected parts (gizmo move / turn, colour and delete act on all)
+const multiParts = () => S.multi.map(byId).filter(q => q && q.id !== S.sel);
 
 // undo: snapshots of the document
-let undo = [], redo = [], live = null;
+let undo = [], redo = [], live = null, undoLab = [], redoLab = [];
+function pushUndo(t, label) { undo.push(t); undoLab.push(label || 'Edit'); if (undo.length > 200) { undo.shift(); undoLab.shift(); } }
 const snap = () => JSON.stringify(doc);
 let quiet = false; // building thumbnails in a scratch doc: edits run without undo or redraw
-function edit(fn, label) { if (quiet) return fn(); const before = snap(); fn(); undo.push(before); if (undo.length > 200) undo.shift(); redo = []; changed(); if (label) say(label); }
+function edit(fn, label) { if (quiet) return fn(); const before = snap(); fn(); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
 function beginLive() { if (live === null) live = snap(); }
-function endLive(label) { if (live !== null) { undo.push(live); redo = []; live = null; save(); if (label) say(label); } }
-function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
-function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
+function endLive(label) { if (live !== null) { pushUndo(live, label); redo = []; redoLab = []; live = null; save(); if (label) say(label); } }
+function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
+function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
 if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('.sub').insertAdjacentHTML('beforeend', ' <b style="color:var(--red)">// TEST BUILD</b>'); }
-function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', S.pose ? JSON.stringify(restDoc()) : snap()); } catch (e) {} } // posing: the rest pose is what gets kept
+function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', S.pose ? JSON.stringify(restDoc()) : snap()); } catch (e) {} if (Date.now() - lastAuto > 180000) { lastAuto = Date.now(); snapNow('auto', true); } }
+let lastAuto = Date.now(); // posing: the rest pose is what gets kept
 function saveRefs() { try { localStorage.setItem(LS + 'Refs', JSON.stringify(refs)); } catch (e) { say('Reference image too big to remember between visits'); } }
 
 // ---------------------------------------------------------------- maths: frames
@@ -463,6 +495,7 @@ function pinMiddle(p) { // before a drag: parts on the middle line stay single w
 // ---------------------------------------------------------------- maths: meshes
 function profile(hx, hz, r, seg, k, pf) { // rounded / chamfered rectangle, from +X toward +Z; k = corner offsets; pf = { n, star } other cross-sections
   const n = Math.max(1, Math.round((seg | 0) * LOD)), out = [];
+  if (pf && pf.pts && pf.pts.length >= 3) return pf.pts.map(([x, z]) => [x * hx, z * hz]); // DRAW: the owner's own shape, -1..1 of the size
   if (pf && pf.n >= 3) { // n-sided (3 = triangle, 16+ = round) or a star
     const pn = pf.n >= 8 ? Math.max(6, Math.round(pf.n * LOD)) : pf.n, m = pf.star > 0 ? pn * 2 : pn;
     for (let i = 0; i < m; i++) { const a = Math.PI / 2 + i / m * Math.PI * 2, rr = pf.star > 0 && i % 2 ? 1 - pf.star : 1; out.push([Math.cos(a) * hx * rr, Math.sin(a) * hz * rr]); }
@@ -524,16 +557,20 @@ function chainPieces(c) { // [{ geo, alt }]
   const cv = chainCurve(c);
   const n = c.chain.n > 0 ? Math.floor(c.chain.n) : Math.max(1, Math.round(cv.total / Math.max(c.w, c.d, 0.2)));
   const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.smooth > 1 ? Math.min(w, d) / 2 : c.bev * Math.min(w / c.w, d / c.d) }; };
+  const fade = c.chain.grad ? t => '#' + new THREE.Color(c.color).lerp(new THREE.Color(c.chain.grad), t).getHexString() : null; // FADE TO: base colour -> grad colour
   if (c.chain.mode === 'smooth') {
     const list = []; const m = Math.max(4, Math.round(Math.max(n, 2) * 2 * LOD));
     for (let i = 0; i <= m; i++) list.push(st(i / m));
+    if (fade) { const B = Math.min(8, m), out = []; // one band per colour step (Roblox: one colour per mesh)
+      for (let b = 0; b < B; b++) { const i0 = Math.round(b * m / B), i1 = Math.round((b + 1) * m / B); out.push({ geo: loft(list.slice(i0, i1 + 1), b ? 0 : c.cap, b < B - 1 ? 0 : c.cap, c.seg, c.prof), alt: false, col: fade(b / (B - 1)) }); }
+      return out; }
     return [{ geo: loft(list, c.cap, c.cap, c.seg, c.prof), alt: false }];
   }
   const out = [], g = Math.min(c.chain.gap, cv.total / n * 0.6) / cv.total;
   for (let i = 0; i < n; i++) {
     const ta = i / n + (i ? g / 2 : 0), tb = (i + 1) / n - (i < n - 1 ? g / 2 : 0);
     const pin = 1 - (c.chain.pinch || 0), geo = loft([st(ta, pin), st(ta + (tb - ta) * 0.3), st(ta + (tb - ta) * 0.7), st(tb, pin)], c.cap, c.cap, c.seg, c.prof);
-    if (geo) out.push({ geo, alt: i % 2 === 1 });
+    if (geo) out.push({ geo, alt: i % 2 === 1, col: fade ? fade(n > 1 ? i / (n - 1) : 0) : undefined });
   }
   return out;
 }
@@ -914,6 +951,7 @@ const dummy = new THREE.Group(); // a 5-stud blocky avatar for scale
   }
   dummy.position.set(-7, 0, 0); scene.add(dummy); }
 const partsGroup = new THREE.Group(); scene.add(partsGroup);
+const decalTex = new Map(); // DECALS: decal id -> { src, tex, mat } (up here: the first rebuild needs it)
 const marks = new THREE.Group(); scene.add(marks);
 const dotGeo = new THREE.SphereGeometry(1, 12, 8), dots = [], wheelDots = []; // joint handles; wheelDots also hold the root and end // rings, ghosts (always on top)
 const refPlanes = {};
@@ -993,6 +1031,7 @@ function rebuildNow() {
   partsGroup.clear(); meshList = [];
   let tris = 0; const piecesOf = new Map();
   for (const p of doc.parts) {
+    const hid = flagUp(p, 'hide');
     let pieces; try { pieces = partGeos(p); } catch (e) { console.error(e); continue; }
     piecesOf.set(p.id, pieces);
     const inst = instances(p), mir = mirrored(p);
@@ -1004,14 +1043,14 @@ function rebuildNow() {
           const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = S.wedit && p.id !== S.wedit; // EDIT AS SHAPES: the rest is see-through
           const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? 0.16 : pc.op, p.smooth > 0, ghost ? '' : p.mat));
           mesh.matrixAutoUpdate = false;
-          mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); // raycasts before the next render need it
+          mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; // raycasts before the next render need it
           mesh.castShadow = !S.xray && !pc.marker; mesh.receiveShadow = true;
           mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el, marker: !!pc.marker };
           if (ghost) mesh.castShadow = false;
           if (S.wedit ? pc.el === S.wel && pc.el !== undefined : false) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.55; }
           else if (S.wedit) {}
-          else if (p.id === S.sel && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
-          else if (p.id === S.sel) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
+          else if ((p.id === S.sel || S.multi.includes(p.id)) && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
+          else if (p.id === S.sel || S.multi.includes(p.id)) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
           partsGroup.add(mesh); meshList.push(mesh);
         }
       });
@@ -1029,10 +1068,20 @@ function rebuildNow() {
         const mesh = new THREE.Mesh(geo, mat(L.color, false, S.wedit ? 0.16 : 1));
         mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
         mesh.castShadow = !S.xray; mesh.receiveShadow = true;
-        mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, layer: L.id, li };
+        mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, layer: L.id, li }; mesh.visible = !flagUp(p, 'hide');
         partsGroup.add(mesh); meshList.push(mesh);
       } });
     }
+  });
+  (doc.decals || []).forEach((d, di) => { // DECALS: a textured square on the surface, riding its part (copies and mirror twin too)
+    const p = byId(d.pid); if (!p) return;
+    const L = decalLocal(d), hid = flagUp(p, 'hide'), mir = mirrored(p), mt = decalMat(d);
+    instances(p).forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.size, d.size * (d.aspect || 1)).toNonIndexed(), mt);
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy((side ? MIR.clone().multiply(im) : im).clone().multiply(L)); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; mesh.renderOrder = 2;
+      mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, decal: d.id, di };
+      partsGroup.add(mesh); meshList.push(mesh);
+    } });
   });
   $('stats').textContent = `${doc.parts.length} PARTS // ${meshList.length} MESHES // ${Math.round(tris)} TRIS`;
   heavy = new Map(); // shortcut: 20,000 tris per MeshPart import = Roblox docs as of October 2026 (fwjelaa vault "Triangle Budget"); recheck before relying on it
@@ -1302,6 +1351,8 @@ function startDrag() {
   drag0 = { p: JSON.parse(JSON.stringify(p)), m: proxy.matrixWorld.clone(), inv: null };
   const par = p.parent && byId(p.parent);
   drag0.attachInv = (par ? attachM(par, p) : new M4()).invert();
+  const ms = new Set([S.sel, ...S.multi]), under = q => { for (let a = q.parent && byId(q.parent); a; a = a.parent && byId(a.parent)) if (ms.has(a.id)) return true; return false; };
+  drag0.multi = S.mode === 'select' && !S.wedit ? multiParts().filter(q => !under(q)).map(q => ({ q, W0: worldM(q).clone() })) : []; // the others ride along
   if (S.mode === 'select') pinMiddle(p);
   if (S.gizmo === 'rotate' && /^[XYZ]$/.test(tc.axis)) { // our own turn: the angle of the mouse around the gizmo centre, 1 : 1
     const q0 = proxy.quaternion.clone(), ax = new V3(...{ X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }[tc.axis]);
@@ -1357,6 +1408,10 @@ function onDrag() {
       r.ox = r3(r0.ox + d.x); r.oz = r3(r0.oz + d.z);
       if (r0.t > 0 && r0.t < 1) r.t = r3(Math.min(0.999, Math.max(0.001, r0.t + d.y / p.len)));
     } else if (S.gizmo === 'scale') { r.sx = r3(Math.max(0, r0.sx * proxy.scale.x)); r.sz = r3(Math.max(0, r0.sz * proxy.scale.z)); }
+    if (S.soft > 0) p.rings.forEach((q, i) => { if (i === S.ring) return; const q0 = drag0.p.rings[i]; if (!q0) return; // SOFT: the rings near it follow, less the further away
+      const dt = Math.abs(q0.t - r0.t), w = dt < S.soft ? 0.5 * (1 + Math.cos(Math.PI * dt / S.soft)) : 0;
+      q.ox = r3(q0.ox + (r.ox - r0.ox) * w); q.oz = r3(q0.oz + (r.oz - r0.oz) * w);
+      if (S.gizmo === 'scale') { q.sx = r3(Math.max(0, q0.sx * (1 + (proxy.scale.x - 1) * w))); q.sz = r3(Math.max(0, q0.sz * (1 + (proxy.scale.z - 1) * w))); } });
   } else if (S.gizmo === 'scale' && p.kind === 'fin') {
     p.fin.h = r3(Math.max(0.05, drag0.p.fin.h * proxy.scale.y)); p.fin.root = r3(Math.max(0, drag0.p.fin.root * proxy.scale.z));
   } else if (S.gizmo === 'scale' && p.kind === 'wing') {
@@ -1374,6 +1429,7 @@ function onDrag() {
   } else {
     if (drag0.rot) dragTurn();
     if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
+    if (drag0.multi.length) { const D = proxy.matrixWorld.clone().multiply(drag0.m.clone().invert()); for (const o of drag0.multi) setWorldOf(o.q, D.clone().multiply(o.W0)); } // first: the selected part may sit on one of them
     const par = p.parent && byId(p.parent);
     const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld); // fresh: a linked chain may have moved
     if (S.gizmo === 'rotate' && par && par.kind === 'chain' && par.chain.endId === p.id) { // turning a foot / head: only it turns, the link keeps its curve
@@ -1391,10 +1447,11 @@ const dragLabel = () => S.mode === 'rings' ? 'Ring edited' : ({ translate: 'Move
 
 // ---------------------------------------------------------------- picking
 const ray = new THREE.Raycaster();
+const pickable = m => m.visible && !m.userData.decal && (S.mode === 'add' || S.mode === 'cut' || !flagUp(byId(m.userData.pid), 'lock')); // hidden: never; locked: only ADD / LOOP CUT see it
 function pick(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), cam);
-  const hit = ray.intersectObjects(S.wedit ? meshList.filter(m => m.userData.el !== undefined) : meshList, false)[0];
+  const hit = ray.intersectObjects((S.wedit ? meshList.filter(m => m.userData.el !== undefined) : meshList).filter(pickable), false)[0];
   if (!hit) return null;
   const mesh = hit.object, inv = mesh.matrix.clone().invert();
   return { mesh, p: byId(mesh.userData.pid), local: hit.point.clone().applyMatrix4(inv), n: hit.face.normal.clone(), ud: mesh.userData };
@@ -1546,6 +1603,7 @@ function surfaceDrag(d) {
 function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.x = -pt.x; snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
 function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (S.placeDecal && e.button === 0) { const h = pick(e); if (h) { e.stopImmediatePropagation(); placeDecal(h); } return; } // DECAL: this click places it
   if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints' && S.mode !== 'rings') || S.wedit) return;
   setRay(e);
   const hcn = S.mode === 'rings' && ray.intersectObjects(cornerDots, false)[0];
@@ -1575,7 +1633,7 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (cdrag.kind !== 'joint' && cdrag.kind !== 'corner' && !cdrag.alt) pinMiddle(cdrag.p);
     if (cdrag.alt) { // Alt + drag: copy in place, then drag the copy (an end block copies its whole limb). One undo step.
       const src = cdrag.end ? byId(cdrag.p.parent) : cdrag.p;
-      S.sel = src.id; dup(); undo.pop();
+      S.sel = src.id; dup(); undo.pop(); undoLab.pop();
       const c = byId(S.sel); cdrag.p = (cdrag.end && byId(c.chain.endId)) || c;
     }
     if (cdrag.kind === 'joint') { S.sel = cdrag.c.id; S.joint = cdrag.j; } else S.sel = cdrag.p.id;
@@ -1591,7 +1649,8 @@ function endDirect(e, click) {
   if (d.moved) { endLive(d.kind === 'joint' ? 'Joint moved' : d.kind === 'corner' ? 'Ring corner moved' : 'Moved ' + d.p.name); changed(); return; }
   if (!click || d.kind === 'corner') return;
   if (d.kind === 'joint') { S.sel = d.c.id; S.joint = d.j; if (S.mode !== 'joints') return setMode('joints'); changedSel(); return; }
-  S.sel = d.p.id; S.ring = -1; S.joint = -1; changedSel();
+  if (e.shiftKey && S.sel && d.p.id !== S.sel && S.mode === 'select') return toggleMulti(d.p.id);
+  S.multi = []; S.sel = d.p.id; S.ring = -1; S.joint = -1; changedSel();
 }
 renderer.domElement.addEventListener('pointerup', e => endDirect(e, true), true);
 let wheelT = 0;
@@ -1657,7 +1716,8 @@ renderer.domElement.addEventListener('pointerup', e => {
     h.p.rings.forEach((r, i) => { if (Math.abs(r.t - t) < bd) { bd = Math.abs(r.t - t); bi = i; } });
     S.ring = bi; drawMarks(); syncProxy(); renderProps(); return;
   }
-  S.sel = h ? h.p.id : null; S.ring = -1; S.joint = -1;
+  if (e.shiftKey && h && S.sel && h.p.id !== S.sel && S.mode === 'select') return toggleMulti(h.p.id);
+  S.multi = []; S.sel = h ? h.p.id : null; S.ring = -1; S.joint = -1;
   changedSel();
 });
 
@@ -1667,8 +1727,8 @@ function subtree(p) { const out = [p]; for (const c of kids(p)) out.push(...subt
 function del() {
   if (S.wedit) { const p = byId(S.wedit); if (!S.wel) return say('Click a piece of the wing first'); return edit(() => { p.wing.ov = p.wing.ov || {}; const o = p.wing.ov[S.wel] = p.wing.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; o.hide = true; S.wel = null; }, 'Piece hidden (SHOW ALL brings it back)'); }
   const p = byId(S.sel); if (!p) return say('Select a part first');
-  const gone = new Set(subtree(p).map(x => x.id));
-  edit(() => { doc.parts = doc.parts.filter(x => !gone.has(x.id)); for (const c of doc.parts) if (gone.has(c.chain.endId)) c.chain.endId = null; S.sel = p.parent && byId(p.parent) ? p.parent : null; }, `Deleted ${p.name} (${gone.size} parts)`);
+  const gone = new Set([p, ...multiParts()].flatMap(q => subtree(q).map(x => x.id)));
+  edit(() => { doc.parts = doc.parts.filter(x => !gone.has(x.id)); for (const c of doc.parts) if (gone.has(c.chain.endId)) c.chain.endId = null; doc.decals = (doc.decals || []).filter(d => !gone.has(d.pid)); S.multi = []; S.sel = p.parent && byId(p.parent) ? p.parent : null; }, `Deleted ${p.name} (${gone.size} parts)`);
 }
 let clip = null;
 function copySel(silent) {
@@ -1767,6 +1827,7 @@ function exportScene(skin) { // flat list of named meshes, geometry baked in wor
     const L = ud.layer && doc.layers.find(l => l.id === ud.layer);
     let name = p.name;
     if (L) name += '_Pattern' + (ud.li + 1);
+    else if (ud.decal) name += '_Decal' + (ud.di + 1);
     else if (p.kind === 'chain') name += '_' + (ud.piece + 1);
     else if (ud.pname) name += '_' + ud.pname;
     if (p.rep.n > 1) name += '_' + (ud.inst + 1);
@@ -1776,6 +1837,12 @@ function exportScene(skin) { // flat list of named meshes, geometry baked in wor
     used.add(name);
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
     if (mesh.matrix.determinant() < 0) for (const at of [g.attributes.position, g.attributes.normal]) if (at) { const a = at.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } } // mirrored: fix the winding, keep the (smooth) normals
+    if (ud.decal) { // texture inside the GLB; colour stays white
+      if (mesh.matrix.determinant() < 0 && g.attributes.uv) { const a = g.attributes.uv.array; for (let i = 0; i < a.length; i += 6) for (let k = 0; k < 2; k++) { const t = a[i + 2 + k]; a[i + 2 + k] = a[i + 4 + k]; a[i + 4 + k] = t; } }
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: mesh.material.map, transparent: true, alphaTest: 0.04, roughness: 0.8, side: THREE.DoubleSide, name: 'Decal_' + name }));
+      m.name = name; out.add(m); recs.push({ m, src: mesh, p, side: ud.mir ? 1 : 0, layer: true });
+      colors[name] = { color: '#FFFFFF', keep: true, glow: false, joint: p.name, parent: p.name, decal: true }; continue;
+    }
     const mt = L ? '' : p.mat || '', M = MATS[mt] || MATS[''], col = L ? L.color : ud.col || p.color, glow = !L && (p.glow || mt === 'Neon'), op = Math.min(!L && ud.op < 1 ? ud.op : 1, M[2]);
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: M[0], metalness: M[1], emissive: glow ? col : 0x000000, name: col.replace('#', '') + (mt ? '_' + mt : '') + (op < 1 ? '_clear' : ''), transparent: op < 1, opacity: op }));
     m.name = name; out.add(m); recs.push({ m, src: mesh, p, side: ud.mir ? 1 : 0, layer: !!L });
@@ -2127,6 +2194,7 @@ function forgetAsset(id) { thumbs.delete('a:' + id); const g = ghostCache.get(id
 function scalePart(p, k) {
   if (k === 1) return;
   for (const f of ['w', 'len', 'd', 'bev', 'cap']) p[f] = r3(p[f] * k);
+  if (p.size0) p.size0 = p.size0.map(x => r3(x * k));
   p.pos = p.pos.map(x => r3(x * k)); p.rep.step = p.rep.step.map(x => r3(x * k));
   for (const r of p.rings) { r.ox = r3(r.ox * k); r.oz = r3(r.oz * k); }
   for (const j of p.chain.joints) j.p = j.p.map(x => r3(x * k));
@@ -2167,7 +2235,9 @@ function renderLib() {
     if (!n) return; if (folders.includes(n)) return say('That folder is there already');
     lib.folders.push(n); UI.folder = n; saveLib(); saveUI(); renderLib(); say('Folder ' + n + ': save parts into it from the part creator');
   }; fr.appendChild(nf);
-  const bi = LIB_BUILTIN.find(f => f[0] === UI.folder), keys = [...(bi ? bi[1] : []), ...lib.assets.filter(a => a.folder === UI.folder).map(a => 'a:' + a.id)]; // EYES: built-ins + saved eyes
+  const bi = LIB_BUILTIN.find(f => f[0] === UI.folder); let keys = [...(bi ? bi[1] : []), ...lib.assets.filter(a => a.folder === UI.folder).map(a => 'a:' + a.id)];
+  const lq = ($('libQ').value || '').trim().toLowerCase(); // SEARCH: every folder
+  if (lq) keys = [...new Set([...LIB_BUILTIN.flatMap(f => f[1]), ...lib.assets.map(a => 'a:' + a.id)])].filter(k => (k.startsWith('a:') ? libAsset(k).name : builtinLabel(k)).toLowerCase().includes(lq)); // EYES: built-ins + saved eyes
   const g = $('libGrid'); g.innerHTML = '';
   for (const k of keys) {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.l = k; t.classList.toggle('on', k === S.limb);
@@ -2179,7 +2249,8 @@ function renderLib() {
     t.ondragend = () => { libDrag = false; hoverMark = null; drawMarks(); renderLib(); };
     g.appendChild(t);
   }
-  if (!keys.length) g.innerHTML = '<div class="note" style="grid-column:1/-1">Empty folder. + NEW PART builds one, or EDIT ALONE on any part (PARTS panel) and save it here.</div>';
+  if (!keys.length && lq) g.innerHTML = '<div class="note" style="grid-column:1/-1">Nothing matches.</div>';
+  else if (!keys.length) g.innerHTML = '<div class="note" style="grid-column:1/-1">Empty folder. + NEW PART builds one, or EDIT ALONE on any part (PARTS panel) and save it here.</div>';
   const ar = $('libActs'); ar.innerHTML = '';
   const act = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; ar.appendChild(b); };
   if (!S.creator) act('+ NEW PART', () => openCreator({ parts: [newPart({ name: 'Part', w: 1, len: 1, d: 1 })], name: 'Part', folder: lib.folders.includes(UI.folder) ? UI.folder : (lib.folders[0] || 'NOSE') }), 'pri');
@@ -2195,9 +2266,9 @@ function renderLib() {
 // S.creator = { main, undo, redo, sel, name, folder, assetId, rep: { W, parent, at, ids } (EDIT ALONE: where it goes back), savedAt }
 function openCreator(o) {
   if (S.creator) return say('Already in the part creator');
-  S.creator = { main: doc, undo, redo, sel: S.sel, name: o.name, folder: o.folder, assetId: o.assetId || null, rep: o.rep || null, savedAt: 0, cam: camState() };
+  S.creator = { main: doc, undo, redo, undoLab, redoLab, sel: S.sel, name: o.name, folder: o.folder, assetId: o.assetId || null, rep: o.rep || null, savedAt: 0, cam: camState() };
   doc = { name: o.name, sym: false, autoLink: doc.autoLink, parts: o.parts, patterns: [], layers: [] };
-  undo = []; redo = []; S.wedit = null; S.wel = null;
+  undo = []; redo = []; undoLab = []; redoLab = []; S.wedit = null; S.wel = null;
   const top = o.parts.find(p => !p.parent); S.sel = top ? top.id : null; S.ring = -1; S.joint = -1;
   $('app').classList.add('creating'); setMode('select'); changed(); renderLib(); frameAll();
   say('PART CREATOR: build the part, then SAVE TO LIBRARY' + (o.rep ? ' or APPLY TO CREATURE' : '') + '. UP = out of the surface.');
@@ -2206,7 +2277,7 @@ function closeCreator(apply) {
   const C = S.creator; if (!C) return;
   if (!apply && undo.length !== C.savedAt && !confirm('Leave the part creator? Changes not saved to the library are lost.')) return;
   const made = JSON.parse(snap()).parts;
-  doc = C.main; undo = C.undo; redo = C.redo; S.sel = byId(C.sel) ? C.sel : null; S.creator = null; S.wedit = null; S.wel = null; S.ring = -1; S.joint = -1;
+  doc = C.main; undo = C.undo; redo = C.redo; undoLab = C.undoLab; redoLab = C.redoLab; S.sel = byId(C.sel) ? C.sel : null; S.creator = null; S.wedit = null; S.wel = null; S.ring = -1; S.joint = -1;
   $('app').classList.remove('creating');
   if (apply && C.rep && made.length) {
     edit(() => {
@@ -2294,7 +2365,7 @@ function setCam(c) {
 // palette + colour variants: every colour slot in the creature
 function colorSlots(d = doc) {
   const out = [], add = (key, o, f) => { if (o && typeof o[f] === 'string' && o[f]) out.push({ key, o, f }); };
-  for (const p of d.parts) { add(p.id, p, 'color'); add(p.id + '.alt', p.chain, 'alt'); add(p.id + '.f2', p.fin, 'c2'); add(p.id + '.sc', p.scat, 'col'); if (p.wing) { add(p.id + '.c2', p.wing, 'c2'); (p.wing.layers || []).forEach((L, i) => add(p.id + '.L' + i, L, 'color')); } }
+  for (const p of d.parts) { add(p.id, p, 'color'); add(p.id + '.alt', p.chain, 'alt'); add(p.id + '.g', p.chain, 'grad'); add(p.id + '.f2', p.fin, 'c2'); add(p.id + '.sc', p.scat, 'col'); if (p.wing) { add(p.id + '.c2', p.wing, 'c2'); (p.wing.layers || []).forEach((L, i) => add(p.id + '.L' + i, L, 'color')); } }
   for (const L of d.layers || []) add('layer.' + L.id, L, 'color');
   return out;
 }
@@ -2359,6 +2430,19 @@ function blinkFrame(now) { // WALK preview: eyes (role EYE, or parts named Eye..
     m.matrixWorld.copy(m.matrix);
   }
 }
+function walkStep(ph0, side) { // move the feet / swing the legs to walk phase ph0 (side 1 = the mirror twin, half a cycle later)
+  const legs = walkLegs(), at = legs.map(c => new V3().setFromMatrixPosition(worldM(c)));
+  const zs = [...at, ...swingLegs().map(p => new V3().setFromMatrixPosition(worldM(p)))].map(v => v.z), zMid = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const plan = legs.map((c, i) => {
+    const e = byId(c.chain.endId), W = worldM(e).clone(), L = (c.chain.bones || measureBones(c)).reduce((a, b) => a + b, 0);
+    const ph = ph0 + (side ? Math.PI : 0) + (at[i].x < -0.05 ? Math.PI : 0) + (at[i].z < zMid - 0.3 ? Math.PI : 0);
+    const foot = new V3().setFromMatrixPosition(W).y < L * 0.6; // near the ground = a leg (lifts); else an arm (swings)
+    return { e, W: W.premultiply(new M4().makeTranslation(0, foot ? Math.max(0, Math.cos(ph)) * L * 0.18 : 0, -Math.sin(ph) * L * 0.28)) };
+  });
+  const sw = swingLegs().map(p => { const W = worldM(p).clone(), o = new V3().setFromMatrixPosition(W), ph = ph0 + (side ? Math.PI : 0) + (o.x < -0.05 ? Math.PI : 0) + (o.z < zMid - 0.3 ? Math.PI : 0);
+    return { e: p, W: new M4().makeTranslation(o.x, o.y, o.z).multiply(new M4().makeRotationX(Math.sin(ph) * 0.4)).multiply(new M4().makeTranslation(-o.x, -o.y, -o.z)).multiply(W) }; });
+  for (const q of [...plan, ...sw]) setWorldOf(q.e, q.W);
+}
 function walkFrame(now) {
   if (now - walk.last < 33) return; walk.last = now;
   const ph0 = (now - walk.t0) / 1000 * Math.PI * 2 * 0.8;
@@ -2367,17 +2451,7 @@ function walkFrame(now) {
   try {
     for (const side of [0, 1]) {
       doc = JSON.parse(walk.text); chainCache.clear(); worldCache.clear();
-      const legs = walkLegs(), at = legs.map(c => new V3().setFromMatrixPosition(worldM(c)));
-      const zs = [...at, ...swingLegs().map(p => new V3().setFromMatrixPosition(worldM(p)))].map(v => v.z), zMid = (Math.min(...zs) + Math.max(...zs)) / 2;
-      const plan = legs.map((c, i) => {
-        const e = byId(c.chain.endId), W = worldM(e).clone(), L = (c.chain.bones || measureBones(c)).reduce((a, b) => a + b, 0);
-        const ph = ph0 + (side ? Math.PI : 0) + (at[i].x < -0.05 ? Math.PI : 0) + (at[i].z < zMid - 0.3 ? Math.PI : 0);
-        const foot = new V3().setFromMatrixPosition(W).y < L * 0.6; // near the ground = a leg (lifts); else an arm (swings)
-        return { e, W: W.premultiply(new M4().makeTranslation(0, foot ? Math.max(0, Math.cos(ph)) * L * 0.18 : 0, -Math.sin(ph) * L * 0.28)) };
-      });
-      const sw = swingLegs().map(p => { const W = worldM(p).clone(), o = new V3().setFromMatrixPosition(W), ph = ph0 + (side ? Math.PI : 0) + (o.x < -0.05 ? Math.PI : 0) + (o.z < zMid - 0.3 ? Math.PI : 0);
-        return { e: p, W: new M4().makeTranslation(o.x, o.y, o.z).multiply(new M4().makeRotationX(Math.sin(ph) * 0.4)).multiply(new M4().makeTranslation(-o.x, -o.y, -o.z)).multiply(W) }; });
-      for (const q of [...plan, ...sw]) setWorldOf(q.e, q.W);
+      walkStep(ph0, side);
       relinkAll(); solveAllIK();
       for (const p of doc.parts) {
         const mir = mirrored(p); if (side && !mir) continue;
@@ -2542,6 +2616,22 @@ $('bPlant').onclick = () => { // move the whole creature up / down so its lowest
   const dy = -box.min.y; if (Math.abs(dy) < 0.001) return say('Already on the ground');
   edit(() => { for (const r of doc.parts.filter(p => !p.parent)) r.pos[1] = r3(r.pos[1] + dy); }, (dy > 0 ? 'Lifted ' : 'Dropped ') + Math.abs(dy).toFixed(2) + ' studs: feet on the ground');
 };
+$('bRandom').onclick = () => { // RANDOM CREATURE: a random starter, mutated, recoloured, renamed: one undo step
+  if (walk) stopWalk(); S.pose = null; stopAnim();
+  const r = rng((Date.now() ^ (Math.random() * 1e9)) >>> 0), ks = Object.keys(STARTERS), k = ks[Math.floor(r() * ks.length)], keep = doc.patterns, km = { amt: MUT.amt, what: MUT.what };
+  const syl = ['gor', 'ka', 'zu', 'mo', 'rix', 'tha', 'vel', 'nub', 'kro', 'sa', 'li', 'dar', 'pip', 'osk', 'ur'], nm = Array.from({ length: 2 + Math.floor(r() * 2) }, () => syl[Math.floor(r() * syl.length)]).join('');
+  edit(() => {
+    STARTERS[k](); doc.patterns = keep || []; doc.layers = []; S.sel = null; S.ring = -1; S.layer = null; S.multi = [];
+    MUT.amt = 0.3 + r() * 0.2; MUT.what = 'shape'; try { doc.parts = mutated(Math.floor(r() * 1e9)).parts; } finally { Object.assign(MUT, km); }
+    const h0 = r(), map = new Map();
+    for (const sl of colorSlots()) { const c0 = sl.o[sl.f].toLowerCase(), c = new THREE.Color(c0), h = {}; c.getHSL(h);
+      if (h.s < 0.12 || h.l > 0.85 || h.l < 0.12) continue; // whites (eyes, teeth) and blacks (pupils) stay
+      if (!map.has(c0)) map.set(c0, '#' + c.setHSL((h0 + (r() - 0.5) * 0.18 + 1) % 1, 0.3 + r() * 0.45, Math.min(0.75, Math.max(0.2, h.l + (r() - 0.5) * 0.2))).getHexString());
+      sl.o[sl.f] = map.get(c0); }
+    doc.name = nm[0].toUpperCase() + nm.slice(1);
+  }, 'Random creature: ' + nm);
+  frameAll();
+};
 $('bMutate').onclick = () => { if (walk) stopWalk(); $('mutBox').classList.remove('hide'); renderMut(); };
 $('mutAgain').onclick = renderMut;
 $('mutClose').onclick = () => $('mutBox').classList.add('hide');
@@ -2673,18 +2763,24 @@ function renderVbar() {
   sl.onclick = () => { S.sil = !S.sil; changed(); renderVbar(); say(S.sil ? 'Silhouette: only the outline counts' : 'Colours back'); }; $('vbar').appendChild(sl);
   const wk = document.createElement('button'); wk.textContent = 'WALK'; wk.className = walk ? 'on' : ''; wk.title = 'Preview: the IK legs walk in place'; wk.onclick = toggleWalk; $('vbar').appendChild(wk);
   const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
+  const ky = document.createElement('button'); ky.textContent = 'KEYS'; ky.title = 'Every shortcut (key ?)'; ky.onclick = showKeys; $('vbar').appendChild(ky);
   for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
 }
 
 // ---------------------------------------------------------------- UI: parts tree + properties
 function renderTree() {
   const t = $('tree'); t.innerHTML = '';
+  const q = ($('treeQ').value || '').trim().toLowerCase(), hit = p => !q || p.name.toLowerCase().includes(q) || kids(p).some(hit);
   const walk = (p, depth) => {
-    const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : '');
+    if (!hit(p)) return;
+    const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : S.multi.includes(p.id) ? ' on multi' : '') + (flagUp(p, 'hide') ? ' hid' : '');
     b.style.paddingLeft = (5 + depth * 12) + 'px';
     const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : p.kind === 'point' ? 'ATT' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
-    b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span>`;
-    b.onclick = () => { S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
+    b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span><span class="ico${p.hide ? ' on' : ''}" data-f="hide" title="HIDE in the view (export keeps it)">${p.hide ? '◌' : '👁'}</span><span class="ico${p.lock ? ' on' : ''}" data-f="lock" title="LOCK: clicks in the view go through it">🔒</span>`;
+    b.onclick = e => { const f = e.target.dataset && e.target.dataset.f;
+      if (f) { const on = !p[f]; return edit(() => { p[f] = on; }, (f === 'hide' ? (on ? 'Hidden: ' : 'Shown: ') : (on ? 'Locked: ' : 'Unlocked: ')) + p.name); }
+      if (e.shiftKey && S.sel && p.id !== S.sel) return toggleMulti(p.id);
+      S.multi = []; S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
     t.appendChild(b);
     for (const c of kids(p)) walk(c, depth + 1);
   };
@@ -2801,14 +2897,15 @@ function renderProps() {
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
   nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
   const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
+  if (multiParts().length) b.insertAdjacentHTML('beforeend', '<div class="note"><b>+ ' + multiParts().length + ' MORE SELECTED</b> (Shift + click adds / removes): gizmo MOVE / ROTATE, COLOR and DELETE act on all of them.</div>');
   // colour
   const cr = document.createElement('div'); cr.className = 'row'; cr.innerHTML = '<span class="cap">COLOR</span>';
   const ci = document.createElement('input'); ci.type = 'color'; ci.value = p.color;
-  ci.oninput = () => { beginLive(); p.color = ci.value; changed(true); };
+  ci.oninput = () => { beginLive(); p.color = ci.value; for (const q of multiParts()) q.color = ci.value; changed(true); };
   ci.onchange = () => { endLive('Colour ' + ci.value); renderTree(); };
   cr.appendChild(ci);
   const chips = document.createElement('div'); chips.className = 'chips';
-  for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 14)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.onclick = () => edit(() => { p.color = c; }, 'Colour ' + c); chips.appendChild(s); }
+  for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 14)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.onclick = () => edit(() => { p.color = c; for (const q of multiParts()) q.color = c; }, 'Colour ' + c); chips.appendChild(s); }
   cr.appendChild(chips); b.appendChild(cr);
   // SYMMETRY X: set on this part, its children (and theirs) follow it again
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
@@ -2818,7 +2915,11 @@ function renderProps() {
   if (p.kind === 'point') b.insertAdjacentHTML('beforeend', '<div class="note">ATTACH POINT: exports as a tiny mesh named ' + esc(p.name) + '_Att; Roblox\'s 3D importer turns it into an Attachment (weapons, saddles, hats, VFX). Name it for its job (Mouth, Saddle, HandGrip). +Y (yellow tip) = the attachment\'s up. Mirror twins get _L / _R. Listed in _colors.json under "attachments".</div>');
   if (p.kind !== 'wing' && p.kind !== 'fin' && p.kind !== 'point') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
-  if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
+  if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); pbt(er, 'COPY PART CODE', () => partCode(p)); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
+  if (p.kind !== 'point') { const rr = prow(b, 'RESET'), isEnd = par && par.kind === 'chain' && par.chain.endId === p.id;
+    pbt(rr, 'TURN', () => edit(() => { if (isEnd) p.tilt = null; else p.rot = [0, 0, 0]; }, 'Turn reset: ' + p.name));
+    if (p.size0) pbt(rr, 'SIZE', () => edit(() => { [p.w, p.len, p.d] = p.size0; }, 'Size reset: ' + p.name));
+    if (par && !isEnd) pbt(rr, 'POINT OUT', () => edit(() => pointOut(p), p.name + ' points out of ' + par.name)); }
   if (p.hinge || p.open) field(b, 'OPEN °', () => p.open, v => p.open = Math.max(-45, Math.min(150, v)), 1, { range: [0, 90] });
   const ba = adv(b);
   toggles(ba, 'GLOW', [[false, 'OFF'], [true, 'ON']], () => !!p.glow, v => p.glow = v);
@@ -2837,7 +2938,9 @@ function renderProps() {
   for (const k of Object.keys(PRESETS)) { if (p.kind === 'chain' && !['box', 'bevel', 'round', 'oct', 'diamond'].includes(k)) continue; const x = document.createElement('button'); x.textContent = k.toUpperCase(); x.onclick = () => applyPreset(k); pr.appendChild(x); }
   sh.appendChild(pr);
   toggles(sh, 'SURFACE', [[0, 'FLAT'], [1, 'SOFT'], [2, 'BLOB']], () => p.smooth || 0, v => p.smooth = v);
-  toggles(sh, 'CROSS', [[0, 'BOX'], [3, 'TRI'], [6, 'HEX'], [16, 'ROUND'], [-5, 'STAR']], () => p.prof && p.prof.n ? (p.prof.star ? -p.prof.n : p.prof.n) : 0, v => { p.prof = v < 0 ? { n: -v, star: 0.45 } : { n: v, star: 0 }; });
+  toggles(sh, 'CROSS', [[0, 'BOX'], [3, 'TRI'], [6, 'HEX'], [16, 'ROUND'], [-5, 'STAR'], ['draw', 'DRAW']], () => p.prof && p.prof.pts ? 'draw' : p.prof && p.prof.n ? (p.prof.star ? -p.prof.n : p.prof.n) : 0,
+    v => { p.prof = v === 'draw' ? { n: 0, star: 0, pts: (p.prof && p.prof.pts) || XS.LEAF.map(q => q.slice()) } : v < 0 ? { n: -v, star: 0.45 } : { n: v, star: 0 }; });
+  if (p.prof && p.prof.pts) crossEditor(sh, p);
   if (p.kind === 'block') field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
   const sa = adv(sh);
   field(sa, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
@@ -2870,6 +2973,12 @@ function renderProps() {
     ai.onchange = () => edit(() => { p.chain.alt = ai.value; }, 'Alternate colour');
     const an = document.createElement('button'); an.textContent = 'NONE'; an.onclick = () => edit(() => { p.chain.alt = ''; }, 'No alternate colour');
     ar.append(ai, an); ca.appendChild(ar);
+    const gr = document.createElement('div'); gr.className = 'row'; gr.innerHTML = '<span class="cap">FADE TO</span>';
+    const gi = document.createElement('input'); gi.type = 'color'; gi.value = p.chain.grad || p.color;
+    gi.onchange = () => edit(() => { p.chain.grad = gi.value; }, 'Colour fade along ' + p.name);
+    const gn = document.createElement('button'); gn.textContent = 'NONE'; gn.onclick = () => edit(() => { p.chain.grad = ''; }, 'No colour fade');
+    gr.append(gi, gn); ca.appendChild(gr);
+    ca.insertAdjacentHTML('beforeend', '<div class="note">FADE TO: the link runs from its COLOR at the base to this colour at the end (each segment one step; SMOOTH links are cut into 8 bands).</div>');
     ca.insertAdjacentHTML('beforeend', '<div class="note">The chain runs from its base to its END block: move that block and the chain follows. Parts parented to a chain sit ALONG its curve.</div>');
   }
   if (p.kind === 'chain') {
@@ -2920,6 +3029,7 @@ function renderProps() {
   field(rp, 'END SCALE', () => p.rep.sc, v => p.rep.sc = Math.max(0.01, v), 0.05);
   rp.insertAdjacentHTML('beforeend', '<div class="note">Copies for spines, fins, teeth, claws. On a chain: spread ALONG it from ALONG to TO. AROUND = radial copies.</div>');
   if (p.kind === 'block' || p.kind === 'chain') scatterProps(p);
+  if (p.kind !== 'point') decalProps(p);
   // rings
   if (p.kind === 'block') {
     const rg = section('RINGS', S.mode === 'rings');
@@ -2936,6 +3046,8 @@ function renderProps() {
       field(rg, 'AT', () => r.t, v => r.t = Math.min(1, Math.max(0, v)), 0.01, { range: [0, 1] });
       field(rg, 'SIZE', () => [r.sx, r.sz], v => { r.sx = Math.max(0, v[0]); r.sz = Math.max(0, v[1]); }, 0.01, { range: [0, 2.5], labels: ['X', 'Z'] });
       field(rg, 'OFFSET', () => [r.ox, r.oz], v => { r.ox = v[0]; r.oz = v[1]; }, 0.01, { range: [-3, 3], labels: ['X', 'Z'] });
+      const sr = prow(rg, 'SOFT'); for (const [v, l] of [[0, 'OFF'], [0.15, 'SMALL'], [0.3, 'MED'], [0.6, 'BIG']]) pbt(sr, l, () => { S.soft = v; renderProps(); }, S.soft === v ? 'on' : '');
+      rg.insertAdjacentHTML('beforeend', '<div class="note">SOFT: gizmo MOVE / SIZE on this ring pulls the rings near it too (sculpt). Needs a few rings: LOOP CUT adds them.</div>');
       const rr = document.createElement('div'); rr.className = 'row';
       const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; rr.appendChild(x); };
       mk('POINT', () => edit(() => { r.sx = 0; r.sz = 0; }, 'Ring merged to a point'));
@@ -3056,7 +3168,9 @@ $('fOpen').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text
 function norm(d) { // fill fields an older or hand-made file lacks
   if (!d || !Array.isArray(d.parts)) throw new Error('no parts');
   if (!Array.isArray(d.patterns)) d.patterns = []; if (!Array.isArray(d.layers)) d.layers = [];
-  for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined) p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); if (p.mirror === false && p.sym == null) p.sym = false; delete p.mirror; p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; if (p.kind === 'wing') p.wing = Object.assign(JSON.parse(JSON.stringify(WING_BASE)), p.wing); if (p.kind === 'fin') p.fin = Object.assign(JSON.parse(JSON.stringify(FIN_BASE)), p.fin); p.scat = Object.assign(def.scat, p.scat); p.prof = Object.assign(def.prof, p.prof); }
+  for (const p of d.parts) { const def = newPart(); for (const k in def) if (p[k] === undefined && k !== 'size0') p[k] = def[k]; p.rep = Object.assign(def.rep, p.rep); if (p.mirror === false && p.sym == null) p.sym = false; delete p.mirror; p.chain = Object.assign(def.chain, p.chain); if (!Array.isArray(p.rings) || p.rings.length < 2) p.rings = def.rings; if (p.kind === 'wing') p.wing = Object.assign(JSON.parse(JSON.stringify(WING_BASE)), p.wing); if (p.kind === 'fin') p.fin = Object.assign(JSON.parse(JSON.stringify(FIN_BASE)), p.fin); p.scat = Object.assign(def.scat, p.scat); p.prof = Object.assign(def.prof, p.prof); }
+  for (const p of d.parts) if (!p.size0) p.size0 = [p.w, p.len, p.d];
+  if (!Array.isArray(d.decals)) d.decals = [];
   return d;
 }
 function loadJson(t) {
@@ -3064,9 +3178,31 @@ function loadJson(t) {
     edit(() => { doc = d; S.sel = null; }, 'Loaded ' + (d.name || 'creature')); frameAll(); $('modal').classList.add('hide');
   } catch (e) { say('Not a Creature Forge file: ' + e.message); }
 }
-$('bCopy').onclick = () => { $('mLoad').classList.remove('hide'); $('mText').value = JSON.stringify(doc, null, 1); $('mTitle').textContent = '// PROJECT JSON (copy, or paste one and LOAD THIS)'; $('modal').classList.remove('hide'); };
+$('bCopy').onclick = () => { S.mLoad = null; $('mLoad').classList.remove('hide'); $('mText').value = JSON.stringify(doc, null, 1); $('mTitle').textContent = '// PROJECT JSON (copy, or paste one and LOAD THIS)'; $('modal').classList.remove('hide'); };
 $('mCopy').onclick = () => { const t = $('mText'); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => say('Copied'), () => { document.execCommand && document.execCommand('copy'); say('Copied (select + Ctrl+C if not)'); }); };
-$('mLoad').onclick = () => loadJson($('mText').value);
+$('mLoad').onclick = () => (S.mLoad || loadJson)($('mText').value);
+// SHARE CODE: the creature (or one part + children) as one line of text: deflate + base64. CF = creature, CP = part
+const b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+const flate = (u, C) => new Response(new Blob([u]).stream().pipeThrough(new C('deflate-raw'))).arrayBuffer().then(b => new Uint8Array(b));
+async function packCode(obj, tag) { const u = new TextEncoder().encode(JSON.stringify(obj)); try { return tag + 'Z:' + b64(await flate(u, CompressionStream)); } catch (e) { return tag + 'R:' + b64(u); } }
+async function unpackCode(t) { const m = /^(CF|CP)(Z|R):([A-Za-z0-9+/=]+)$/.exec(t.replace(/\s+/g, '')); if (!m) return null;
+  let u = Uint8Array.from(atob(m[3]), c => c.charCodeAt(0)); if (m[2] === 'Z') u = await flate(u, DecompressionStream);
+  return { kind: m[1], obj: JSON.parse(new TextDecoder().decode(u)) }; }
+function showCode(title, code) { S.mLoad = null; $('mLoad').classList.add('hide'); $('mTitle').textContent = title; $('mText').value = code; $('modal').classList.remove('hide');
+  if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => say('Code copied: paste it to a friend (' + Math.round(code.length / 1024) + ' KB)'), () => {}); }
+async function loadCode(t) {
+  if (!/^\s*C[FP][ZR]:/.test(t)) return loadJson(t); // plain project JSON still works here
+  let r = null; try { r = await unpackCode(t); } catch (e) { } if (!r || !r.obj) return say('Not a Creature Forge code (copy all of it)');
+  if (r.kind === 'CF') { S.mLoad = null; return loadJson(JSON.stringify(r.obj)); }
+  const a = r.obj; if (!Array.isArray(a.parts) || !a.parts.length) return say('Not a Creature Forge part code');
+  if (!lib.folders.includes('SHARED')) lib.folders.push('SHARED');
+  lib.assets.push({ id: uid(), name: String(a.name || 'Part').slice(0, 24), folder: 'SHARED', parts: a.parts }); UI.folder = 'SHARED'; saveLib(); saveUI(); renderLib();
+  S.mLoad = null; $('modal').classList.add('hide'); say('Part ' + (a.name || '') + ' added to the library: ADD > folder SHARED');
+}
+$('bShare').onclick = async () => showCode('// CREATURE CODE (copied): anyone pastes it with FILE > PASTE CODE', await packCode(JSON.parse(snap()), 'CF'));
+$('bPasteCode').onclick = () => { S.mLoad = loadCode; $('mLoad').classList.remove('hide'); $('mTitle').textContent = '// PASTE A CREATURE OR PART CODE, then LOAD THIS'; $('mText').value = ''; $('modal').classList.remove('hide'); $('mText').focus(); };
+async function partCode(p) { const parts = JSON.parse(JSON.stringify(subtree(p))); Object.assign(parts[0], { parent: null, pos: [0, 0, 0], rot: [0, 0, 0], at: 0 });
+  showCode('// PART CODE (copied): ' + p.name + ' + children. FILE > PASTE CODE puts it in the library (folder SHARED)', await packCode({ name: p.name, parts }, 'CP')); }
 $('mClose').onclick = () => $('modal').classList.add('hide');
 $('bRefLoad').onclick = () => $('fRef').click();
 $('fRef').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { refs[S.refView] = { src: rd.result, size: 16, ox: 0, oy: 0, op: 0.6 }; buildRefPlane(S.refView); saveRefs(); setView(S.refView); refreshLeft(); say('Reference image on ' + S.refView.toUpperCase()); }; rd.readAsDataURL(f); e.target.value = ''; };
@@ -3293,9 +3429,10 @@ window.addEventListener('keydown', e => {
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && FLY.includes(k)) held.add(k);
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; refreshLeft(); syncProxy(); }
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
-  else if (k === 'escape') { if (S.wedit) exitShapes(); else setMode('select'); }
+  else if (k === 'escape') { if (S.placeDecal) { S.placeDecal = null; say('Decal cancelled'); } else if (S.wedit) exitShapes(); else setMode('select'); }
   else if (k === 'f') frameAll();
   else if (k === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey) $('bLink').click(); // AUTO LINK on / off
+  else if (e.key === '?') showKeys();
 });
 
 // start: last session, else the wyrm
@@ -3318,6 +3455,153 @@ renderer.domElement.addEventListener('dblclick', e => {
   const ctl = cam === persp ? orbit : orbitO, d = box.getCenter(new V3()).sub(ctl.target);
   ctl.target.add(d); cam.position.add(d); ctl.update(); say('Focus: ' + h.p.name);
 });
+
+// ---------------------------------------------------------------- overlay list (SNAPSHOTS, KEYS)
+function openOv(title, fill) { $('ovTitle').textContent = '// ' + title; const b = $('ovBody'); b.innerHTML = ''; fill(b); $('ovBox').classList.remove('hide'); }
+$('ovClose').onclick = () => $('ovBox').classList.add('hide');
+$('ovBox').addEventListener('pointerdown', e => { if (e.target === $('ovBox')) $('ovBox').classList.add('hide'); });
+const KEYS = [['G / R / T', 'gizmo MOVE / ROTATE / SIZE'], ['Ctrl+Z / Ctrl+Y', 'undo / redo (HISTORY box: jump to any step)'], ['Ctrl+C / V / X', 'copy / paste / cut'], ['Ctrl+D', 'duplicate'], ['Del', 'delete (all selected)'],
+  ['F', 'frame the creature'], ['L', 'AUTO LINK on / off'], ['Esc', 'back to SELECT'], ['?', 'this sheet'], ['W A S D, Q / E', 'fly the camera (Shift = faster)'], ['Right drag', 'turn the camera'], ['Left drag on empty space', 'move the camera'], ['Wheel', 'zoom'],
+  ['Click', 'select a part'], ['Shift + click', 'add to / remove from the selection'], ['Double-click', 'focus the camera on a part'], ['Drag a part', 'slide it over its parent (end block: swing its link)'], ['Alt + drag', 'copy a part (end block: its whole limb)'],
+  ['Ctrl (SIZE)', 'grow both ends (Y: from the middle)'], ['Shift (ROTATE)', 'no snap'], ['Scroll on a dot', 'thicker / thinner joint, link width, end size'], ['Shift + click (PAINT)', 'take a part\'s colour']];
+function showKeys() { openOv('KEYS', b => { b.innerHTML = '<div class="keys">' + KEYS.map(([k, t]) => `<b>${esc(k)}</b><span>${esc(t)}</span>`).join('') + '</div>'; }); }
+
+// ---------------------------------------------------------------- HISTORY: every undo step by name
+function jumpHist(n) {
+  if (n === undo.length) return;
+  while (undo.length > n) { redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); }
+  while (undo.length < n && redo.length) { undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); }
+  if (!byId(S.sel)) S.sel = null; changed(); say('History: step ' + n);
+}
+function renderHist() {
+  const h = $('histList'); if ($('histBox').classList.contains('closed')) return; h.innerHTML = '';
+  const b = (label, n, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = () => jumpHist(n); h.appendChild(x); };
+  const from = Math.max(0, undo.length - 30);
+  b(from ? '... ' + from + ' older' : 'START', from, undo.length === from ? 'on' : '');
+  for (let i = from; i < undo.length; i++) b((i + 1) + '. ' + undoLab[i], i + 1, i === undo.length - 1 ? 'on' : '');
+  for (let k = 0; k < redoLab.length; k++) b((undo.length + k + 1) + '. ' + redoLab[redoLab.length - 1 - k], undo.length + k + 1, 'fut');
+  h.scrollTop = h.scrollHeight;
+}
+extraRefresh.push(renderHist);
+
+// ---------------------------------------------------------------- SNAPSHOTS: save points + an automatic one every 3 minutes (kept in the browser)
+function getSnaps() { try { return JSON.parse(localStorage.getItem(LS + "Snaps")) || []; } catch (e) { return []; } }
+function putSnaps(a) { for (;;) { try { localStorage.setItem(LS + 'Snaps', JSON.stringify(a)); return true; } catch (e) { if (!a.length) return false; const i = a.findIndex(x => x.auto); a.splice(i < 0 ? 0 : i, 1); } } } // full: drop the oldest
+function snapNow(name, auto) {
+  const a = getSnaps(); a.push({ t: Date.now(), name, auto: !!auto, doc: S.pose ? JSON.stringify(restDoc()) : snap() });
+  const autos = a.filter(x => x.auto), man = a.filter(x => !x.auto);
+  if (autos.length > 10) a.splice(a.indexOf(autos[0]), 1); if (man.length > 20) a.splice(a.indexOf(man[0]), 1);
+  return putSnaps(a);
+}
+function showSnaps() {
+  openOv('SNAPSHOTS', b => {
+    const a = getSnaps();
+    if (!a.length) b.innerHTML = '<div class="note">None yet. + SAVE POINT makes one; one is also made every 3 minutes while you work.</div>';
+    a.slice().reverse().forEach(x => { const r = document.createElement('div'); r.className = 'row';
+      r.innerHTML = `<span class="cap" style="width:auto">${esc(new Date(x.t).toLocaleString())}</span><span class="note">${esc(x.auto ? 'auto' : x.name)}</span>`;
+      pbt(r, 'LOAD', () => { try { const d = norm(JSON.parse(x.doc)); S.pose = null; stopAnim(); edit(() => { doc = d; S.sel = null; S.multi = []; }, 'Snapshot loaded (Ctrl+Z = back)'); $('ovBox').classList.add('hide'); frameAll(); } catch (e) { say('That snapshot is broken'); } }, 'pri');
+      pbt(r, 'DELETE', () => { putSnaps(getSnaps().filter(y => y.t !== x.t)); showSnaps(); }, 'warn');
+      b.appendChild(r); });
+    b.insertAdjacentHTML('beforeend', '<div class="note">Up to 20 save points + the last 10 automatic ones, in this browser only. SAVE (file) is the safe copy.</div>');
+  });
+}
+$('bSnap').onclick = () => { const n = (prompt('Save point name') || '').replace(/[<>]/g, '').trim().slice(0, 30); if (!n) return; say(snapNow(n) ? 'Save point: ' + n : 'Browser storage full: delete old snapshots'); };
+$('bSnaps').onclick = showSnaps;
+
+// ---------------------------------------------------------------- POINT OUT: turn a part so its UP leaves its parent's surface straight out
+function pointOut(p) {
+  const par = byId(p.parent), at = new V3().setFromMatrixPosition(worldM(p)), m = worldM(par), tri = new THREE.Triangle(), q = new V3(), box = new THREE.Box3();
+  let bd = Infinity, bn = null, bp = null;
+  for (const pc of partGeos(par)) { if (!pc.geo) continue; const a = pc.geo.attributes.position.array;
+    for (let i = 0; i < a.length; i += 9) { tri.a.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(m); tri.b.set(a[i + 3], a[i + 4], a[i + 5]).applyMatrix4(m); tri.c.set(a[i + 6], a[i + 7], a[i + 8]).applyMatrix4(m);
+      box.expandByPoint(tri.a); tri.closestPointToPoint(at, q); const d = q.distanceToSquared(at); if (d < bd - 1e-9) { bd = d; bp = q.clone(); bn = tri.getNormal(new V3()); } }
+    pc.geo.dispose(); }
+  if (!bn || bn.lengthSq() < 0.5) return;
+  if (bn.dot(bp.clone().sub(box.getCenter(new V3()))) < 0) bn.negate(); // outward = away from the parent's middle
+  const hint = new V3().setFromMatrixColumn(worldM(p), 0);
+  let X = hint.addScaledVector(bn, -hint.dot(bn)); if (X.lengthSq() < 1e-6) X = new V3(0, 0, 1).addScaledVector(bn, -bn.z); X.normalize();
+  setWorldOf(p, new M4().makeBasis(X, bn, new V3().crossVectors(X, bn).normalize()).setPosition(at));
+}
+// CROSS = DRAW: a small editor for a block / link cross-section (seen from the top: X right, Z down = back)
+const XS = { LEAF: [[1, 0], [0.5, 0.45], [0, 0.6], [-0.5, 0.45], [-1, 0], [-0.5, -0.45], [0, -0.6], [0.5, -0.45]], DROP: [[1, 0], [0.4, 0.55], [-0.3, 0.85], [-0.85, 0.5], [-1, 0], [-0.85, -0.5], [-0.3, -0.85], [0.4, -0.55]],
+  HEART: [[0, -0.9], [0.6, -0.3], [0.95, 0.3], [0.75, 0.85], [0.3, 0.9], [0, 0.55], [-0.3, 0.9], [-0.75, 0.85], [-0.95, 0.3], [-0.6, -0.3]], D: [[-0.6, -1], [0.2, -1], [0.8, -0.6], [1, 0], [0.8, 0.6], [0.2, 1], [-0.6, 1]],
+  BLADE: [[1, 0], [0, 0.25], [-1, 0.12], [-1, -0.12], [0, -0.25]] };
+const ccw = pts => { let a = 0; pts.forEach(([x, z], i) => { const [x2, z2] = pts[(i + 1) % pts.length]; a += x * z2 - x2 * z; }); return a < 0 ? pts.reverse() : pts; }; // same turn as the built-in shapes
+function crossEditor(host, p) {
+  const W = 180, M = 14, cv = document.createElement('canvas'); cv.width = cv.height = W; cv.style.cssText = 'display:block;margin:4px 0;background:var(--ink);border:1px solid var(--faint);touch-action:none;cursor:crosshair';
+  const px = ([x, z]) => [M + (x + 1) / 2 * (W - 2 * M), M + (z + 1) / 2 * (W - 2 * M)], un = (X, Y) => [Math.max(-1, Math.min(1, r3((X - M) / (W - 2 * M) * 2 - 1))), Math.max(-1, Math.min(1, r3((Y - M) / (W - 2 * M) * 2 - 1)))];
+  const draw = () => { const g = cv.getContext('2d'), P = p.prof.pts; g.clearRect(0, 0, W, W);
+    g.strokeStyle = 'rgba(140,160,190,.25)'; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, W); g.moveTo(0, W / 2); g.lineTo(W, W / 2); g.stroke();
+    g.fillStyle = 'rgba(120,170,255,.25)'; g.strokeStyle = '#9cc4ff'; g.beginPath(); P.forEach((q, i) => { const [a, b] = px(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; for (const q of P) { const [a, b] = px(q); g.fillRect(a - 3, b - 3, 6, 6); } g.fillStyle = '#ffb347'; g.fillRect(W / 2 - 2, W / 2 - 2, 4, 4); };
+  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * W / r.height]; };
+  let drag = -1;
+  cv.onpointerdown = e => { const [X, Y] = at(e), P = p.prof.pts; let bi = -1, bd = 81;
+    P.forEach((q, i) => { const [a, b] = px(q), d = (a - X) ** 2 + (b - Y) ** 2; if (d < bd) { bd = d; bi = i; } });
+    if (e.button === 2) { if (bi >= 0 && P.length > 3) edit(() => { P.splice(bi, 1); }, 'Cross-section corner removed'); return; }
+    beginLive();
+    if (bi < 0) { let be = 0, bed = Infinity; P.forEach((q, i) => { const [a, b] = px(q), [c, d] = px(P[(i + 1) % P.length]), L = (c - a) ** 2 + (d - b) ** 2 || 1, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Y - b) * (d - b)) / L)), dd = (a + t * (c - a) - X) ** 2 + (b + t * (d - b) - Y) ** 2; if (dd < bed) { bed = dd; be = i; } });
+      P.splice(be + 1, 0, un(X, Y)); bi = be + 1; }
+    drag = bi; cv.setPointerCapture(e.pointerId); rebuild(); draw(); };
+  cv.onpointermove = e => { if (drag < 0) return; p.prof.pts[drag] = un(...at(e)); rebuild(); draw(); };
+  cv.onpointerup = () => { if (drag < 0) return; drag = -1; ccw(p.prof.pts); endLive('Cross-section shaped'); changed(); };
+  cv.oncontextmenu = e => e.preventDefault();
+  host.appendChild(cv); draw();
+  const pr = prow(host, 'SHAPES'); for (const k of Object.keys(XS)) pbt(pr, k, () => edit(() => { p.prof.pts = XS[k].map(q => q.slice()); }, 'Cross-section: ' + k.toLowerCase()));
+  host.insertAdjacentHTML('beforeend', '<div class="note">DRAW: the shape seen from the end (X right, Z down = back). Drag a corner; click an edge = new corner; right-click = remove. Keep every corner visible from the orange middle dot (no deep hooks), or the end faces go wrong.</div>');
+}
+// ---------------------------------------------------------------- DECALS: a picture on a part (face, scar, marking); exports as <Part>_Decal<n> with its texture
+
+function decalMat(d) {
+  let c = decalTex.get(d.id);
+  if (!c || c.src !== d.img) { if (c) { c.tex.dispose(); c.mat.dispose(); }
+    const img = new Image(), tex = new THREE.Texture(img); img.onload = () => { tex.needsUpdate = true; }; img.src = d.img;
+    c = { src: d.img, tex, mat: new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.04, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }) }; decalTex.set(d.id, c); }
+  return c.mat;
+}
+function decalLocal(d) { // part space: on the clicked point, facing out along the surface normal, picture up = part up (TURN turns it)
+  const n = new V3(...d.n).normalize(), ref = Math.abs(n.y) > 0.9 ? new V3(0, 0, -1) : new V3(0, 1, 0);
+  const up = ref.addScaledVector(n, -ref.dot(n)).normalize().applyAxisAngle(n, (d.turn || 0) * D2R), X = new V3().crossVectors(up, n).normalize();
+  return new M4().makeBasis(X, up, n).setPosition(new V3(...d.at).addScaledVector(n, 0.012));
+}
+function decalFromImage(src) {
+  const img = new Image();
+  img.onload = () => { const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); // 256 px max: the save stays small
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); S.placeDecal = { img: c.toDataURL('image/png'), aspect: c.height / c.width }; say('Now click on the part where the decal goes (Esc = cancel)'); };
+  img.onerror = () => say('Could not read that picture'); img.src = src;
+}
+$('fDecal').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => decalFromImage(rd.result); rd.readAsDataURL(f); e.target.value = ''; };
+function placeDecal(h) {
+  const pd = S.placeDecal; S.placeDecal = null;
+  const at = h.local.toArray().map(r3), n = h.n.clone().normalize().toArray().map(r3);
+  if (pd.move) return edit(() => { const d = doc.decals.find(x => x.id === pd.move); if (d) Object.assign(d, { pid: h.p.id, at, n }); }, 'Decal moved');
+  const sz = r3(Math.max(0.2, Math.min(h.p.w, h.p.kind === 'chain' ? h.p.d : h.p.len, h.p.d) * 0.6));
+  edit(() => { doc.decals = doc.decals || []; doc.decals.push({ id: uid(), pid: h.p.id, img: pd.img, aspect: pd.aspect, at, n, size: sz, turn: 0 }); S.sel = h.p.id; S.multi = []; }, 'Decal placed on ' + h.p.name);
+}
+function decalProps(p) {
+  const ds = (doc.decals || []).filter(d => d.pid === p.id), b = section('DECALS', ds.length > 0);
+  const r = prow(b); pbt(r, '+ LOAD PICTURE', () => $('fDecal').click(), 'pri'); pbt(r, '+ DRAW', openDraw);
+  ds.forEach((d, i) => { b.insertAdjacentHTML('beforeend', '<div class="lbl">DECAL ' + (i + 1) + '</div>');
+    field(b, 'SIZE', () => d.size, v => d.size = Math.max(0.05, v), 0.05, { range: [0.1, 4] });
+    field(b, 'TURN', () => d.turn || 0, v => d.turn = v, 5, { range: [-180, 180] });
+    const rr = prow(b); pbt(rr, 'MOVE', () => { S.placeDecal = { move: d.id }; say('Click where the decal goes (Esc = cancel)'); });
+    pbt(rr, 'DELETE', () => edit(() => { doc.decals = doc.decals.filter(x => x !== d); }, 'Decal deleted'), 'warn'); });
+  b.insertAdjacentHTML('beforeend', '<div class="note">A picture stuck on the surface: face, scar, marking. After LOAD or DRAW, click on the part where it goes. It is flat: keep it small on round parts. Exports as &lt;Part&gt;_Decal&lt;n&gt; with the picture inside the GLB.</div>');
+}
+const DR = { size: 8, erase: false, down: false, last: null };
+function openDraw() { $('drawCv').getContext('2d').clearRect(0, 0, 256, 256); $('drawBox').classList.remove('hide'); }
+function drawAt(e) { const cv = $('drawCv'), r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 256 / r.width, y = (e.clientY - r.top) * 256 / r.height, g = cv.getContext('2d');
+  g.globalCompositeOperation = DR.erase ? 'destination-out' : 'source-over'; g.strokeStyle = $('drawCol').value; g.lineWidth = DR.size; g.lineCap = g.lineJoin = 'round';
+  const [a, b] = DR.last || [x, y]; g.beginPath(); g.moveTo(a, b); g.lineTo(x + 0.01, y); g.stroke(); DR.last = [x, y]; }
+$('drawCv').onpointerdown = e => { DR.down = true; DR.last = null; $('drawCv').setPointerCapture(e.pointerId); drawAt(e); };
+$('drawCv').onpointermove = e => { if (DR.down) drawAt(e); };
+$('drawCv').onpointerup = () => { DR.down = false; };
+for (const [id, sz, er] of [['drawS', 3], ['drawM', 8], ['drawL', 18], ['drawE', 18, true]]) $(id).onclick = () => { DR.size = sz; DR.erase = !!er; for (const k of ['drawS', 'drawM', 'drawL', 'drawE']) $(k).classList.toggle('on', k === id); };
+$('drawClear').onclick = () => $('drawCv').getContext('2d').clearRect(0, 0, 256, 256);
+$('drawCancel').onclick = () => $('drawBox').classList.add('hide');
+$('drawDone').onclick = () => { $('drawBox').classList.add('hide'); S.placeDecal = { img: $('drawCv').toDataURL('image/png'), aspect: 1 }; say('Now click on the part where the decal goes (Esc = cancel)'); };
+function toggleMulti(id) { const i = S.multi.indexOf(id); if (i >= 0) S.multi.splice(i, 1); else S.multi.push(id); changedSel(); say((multiParts().length + 1) + ' parts selected'); }
+$('treeQ').oninput = renderTree; $('libQ').oninput = renderLib;
 
 // ---------------------------------------------------------------- POSES + ANIMATION
 // pose: { id, name, parts: { partId: { pos, rot, at, open, j: joint points } } }; clip: { id, name, keys: [{ pose: id ('' = REST), t: seconds }] }
@@ -3386,6 +3670,31 @@ function renderPoses() {
   pb(ar, 'DELETE', () => edit(() => { doc.clips = doc.clips.filter(c => c !== C); }, 'Clip ' + C.name + ' deleted'), 'warn');
 }
 $('bPoseMode').onclick = () => S.pose ? exitPose() : enterPose();
+// CLIP PRESETS: ready-made poses + a clip, made from the rest pose (edit the poses after, like any other)
+const turnAbout = (W, o, ax, a) => new M4().makeTranslation(o.x, o.y, o.z).multiply(new M4().makeRotationAxis(ax, a)).multiply(new M4().makeTranslation(-o.x, -o.y, -o.z)).multiply(W);
+const headPart = () => doc.parts.find(p => p.role === 'head') || doc.parts.find(p => /head/i.test(p.name));
+function bodyShift(dy, dz, nod, jaw) { // body moves (feet stay planted), the head nods (+ = up), jaws open
+  const H = Math.max(1, ...doc.parts.map(wy)), feet = walkLegs().map(c => byId(c.chain.endId)), keep = feet.map(e => worldM(e).clone());
+  for (const r of doc.parts.filter(p => !p.parent)) setWorldOf(r, new M4().makeTranslation(0, dy * H, dz * H).multiply(worldM(r)));
+  feet.forEach((e, i) => setWorldOf(e, keep[i]));
+  const h = headPart(); if (h && nod) { const W = worldM(h).clone(); setWorldOf(h, turnAbout(W, new V3().setFromMatrixPosition(W), new V3(1, 0, 0), nod)); }
+  if (jaw) for (const p of doc.parts) if (p.hinge) p.open = jaw;
+}
+const CLIP_PRESETS = {
+  IDLE: { poses: [['Breathe', () => bodyShift(0.025, 0, -0.07)]], keys: [['', 0], [0, 1], ['', 2]] },
+  WALK: { poses: [0, 1, 2, 3].map(i => [String(i + 1), () => walkStep(i * Math.PI / 2, 0)]), keys: [[0, 0], [1, 0.31], [2, 0.62], [3, 0.94], [0, 1.25]] },
+  ATTACK: { poses: [['Wind up', () => bodyShift(0, 0.05, 0.25)], ['Strike', () => bodyShift(-0.02, -0.1, -0.2, 35)]], keys: [['', 0], [0, 0.4], [1, 0.6], [1, 0.8], ['', 1.3]] },
+};
+function addClipPreset(k) {
+  const P = CLIP_PRESETS[k], rest = restDoc();
+  if (k === 'WALK' && !withDoc(JSON.parse(JSON.stringify(rest)), () => walkLegs().length + swingLegs().length)) return say('WALK needs legs: parts that hang down to the ground (ADD > LEGS makes them)');
+  const made = P.poses.map(([n, fn]) => ({ id: uid(), name: k[0] + k.slice(1).toLowerCase() + ' ' + n, parts: withDoc(JSON.parse(JSON.stringify(rest)), () => { relinkAll(); fn(); relinkAll(); solveAllIK(); return poseOf(doc); }) }));
+  const cid = uid(), names = new Set(made.map(m => m.name)), cn = k[0] + k.slice(1).toLowerCase();
+  edit(() => { doc.poses = (doc.poses || []).filter(q => !names.has(q.name)); doc.poses.push(...made); // again = replaced, not doubled
+    doc.clips = (doc.clips || []).filter(c => c.name !== cn); doc.clips.push({ id: cid, name: cn, keys: P.keys.map(([pi, t]) => ({ pose: pi === '' ? '' : made[pi].id, t })) }); }, 'Clip preset ' + cn);
+  S.clip = cid; refreshLeft(); say(cn + ' clip made: PLAY it (BONES IN GLB on to export).' + (k === 'WALK' ? ' Mirror twins step together here; split twins (SYM off) for a real gait.' : ''));
+}
+for (const [id, k] of [['cpIdle', 'IDLE'], ['cpWalk', 'WALK'], ['cpAttack', 'ATTACK']]) $(id).onclick = () => addClipPreset(k);
 extraRefresh.push(renderPoses);
 
 // ---------------------------------------------------------------- COMPARE: saved creatures in a row at true scale

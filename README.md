@@ -61,6 +61,18 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - AGE (CREATURE box): BABY / YOUNG / TEEN / ADULT. Younger = bigger head and eyes, shorter legs, neck and tail.
 - ATTACH POINT (ADD > BASIC): a small marker. Exports as `<Name>_Att` (mirror twins `_L_Att` / `_R_Att`); Roblox turns `_Att` meshes into Attachments on import (for weapons, hats, VFX). Listed in `_colors.json` under `attachments`.
 - POSES box: POSE MODE, move parts, SAVE POSE. CLIPS: + KEY adds a pose at a time, PLAY / STOP previews. With BONES IN GLB on, every clip goes into the GLB as an animation. Start each clip with REST: Roblox uses the first frame as the rest pose.
+- CLIP PRESETS (POSES box, PRESET row): IDLE (breathe + nod), WALK (4 step poses, loops in 1.25 s), ATTACK (wind up, strike, jaws open). Each makes its poses + a clip from the rest pose; pressing it again replaces them. WALK needs legs; mirror twins step together (turn SYM off on the legs for a real gait).
+- RANDOM CREATURE (CREATURE box): a random body starter, mutated, new colours (whites and blacks stay), new name. One undo step.
+- PARTS list: SEARCH box filters by name. Eye icon = HIDE (not drawn, not clickable); lock = LOCK (can't be picked or dragged in the view; ADD and LOOP CUT still work on it). Shift + click (view or list) = MULTI-SELECT: gizmo moves / turns them all, colour and Del apply to all.
+- HISTORY box: every undo step by name; click one to jump there.
+- SAVES (FILE box): + SAVE POINT (named), SNAPSHOTS lists them with LOAD / DELETE. An automatic one every 3 minutes of work. Kept in this browser only (20 named + 10 automatic).
+- RESET row (part panel): TURN, SIZE (back to the size it was made with), POINT OUT (turns the part straight out of its parent's surface).
+- `?` (or KEYS in the top bar): every shortcut.
+- FADE TO (link panel): the link runs from its COLOR at the root to this colour at the end. NONE turns it off. Smooth links are cut into 8 colour bands (Roblox: one colour per mesh).
+- CROSS > DRAW (part panel): your own cross-section. Drag a corner, click an edge for a new corner, right-click removes one. Shapes: LEAF, DROP, HEART, D, BLADE.
+- SOFT (RINGS panel): OFF / SMALL / MED / BIG. Moving or sizing a ring with the gizmo pulls the nearby rings too (sculpt). LOOP CUT more rings first.
+- DECALS (part panel): + LOAD PICTURE or + DRAW (brush, eraser, see-through background), then click the part. SIZE, TURN, MOVE, DELETE per decal. Exports as `<Part>_Decal<n>` with the picture inside the GLB. Flat: keep it small on round parts. Not shown in PICTURE / TURNTABLE / COMPARE, and not carried by copy / paste or the library.
+- SHARE (FILE box): COPY CODE puts the whole creature in one line of text (copied). PASTE CODE loads one. COPY PART CODE (part panel, next to EDIT ALONE) shares one part + its children; pasting it adds it to the library folder SHARED.
 - COMPARE box: + THIS CREATURE puts it on a shelf (max 12, kept in the browser; + FROM FILE takes a `.forge.json`). SHOW ROW lines them up next to the creature with name labels, for size checks.
 
 ## Export
