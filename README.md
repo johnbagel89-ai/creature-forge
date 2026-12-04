@@ -13,7 +13,8 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 ## Use
 
-- QUICK BAR: select a part and round icons pop up over it (COLOUR, MATERIAL, SHAPE, SIZE, RINGS, MIRROR). Click one: the PART PANEL opens there, scrolls to it and flashes it. VIEW menu > Quick bar turns it off.
+- VFX panel: pick ON (WHOLE CREATURE or the selected part), click an effect card (SPARKLES, FIRE, SMOKE, AURA, FROST, EMBERS, BLOCKS, DRIP, ZAP). Click an effect in the list to change COLOURS, LOOK, GOES (up / down / out / front / back), AMOUNT, SIZE, SPEED, LIFE, FLOAT / FALL, GLOW, LIGHT (+ ADVANCED: end size, spread, see-through, spin, drag). PUFF! = a burst, SURPRISE ME = random colours. Shown in RENDERED shading (VIEW > VFX preview). Studio: SEND TO STUDIO, then the COLOUR LINE adds one ParticleEmitter per mesh (AMOUNT split by size; built-in rbxasset textures, nothing to upload; LightInfluence 0) and a PointLight for LIGHT. Re-running it replaces them. Emitters do not run in Edit mode: press Play.
+- QUICK BAR: select a part and round icons pop up over it (COLOUR, MATERIAL, SHAPE, SIZE, RINGS, MIRROR, VFX). Click one: the PART PANEL opens there, scrolls to it and flashes it. VIEW menu > Quick bar turns it off.
 - First look: rarely used panels (HISTORY, POSES, COMPARE, COLORS, PATTERNS, REFERENCE) start folded; every panel title has a small colour icon. An older saved layout is kept once as WINDOW > Workspace > My old layout.
 - Panels: click a box title to fold it (remembered). ADVANCED OPTIONS in each box holds the extra settings. HIDE TOOLS / HIDE PARTS (top bar) widens the view.
 - SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.

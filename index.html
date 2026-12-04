@@ -181,6 +181,11 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 @keyframes qpop{from{transform:scale(.2) translateY(10px);opacity:0}to{transform:none;opacity:1}}
 .flash{animation:qflash 1.2s ease-out}
 @keyframes qflash{0%,35%{box-shadow:0 0 0 2px var(--light),0 0 20px rgba(var(--accRGB),.9);background-color:rgba(var(--accRGB),.22)}100%{box-shadow:none}}
+.fxGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.fxCard{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 5px;min-height:0;transition:transform .12s,border-color .12s}
+.fxCard:hover{transform:translateY(-2px) scale(1.05);border-color:var(--c)}.fxCard:active{transform:scale(.94)}
+.fxCard .ic{width:22px;height:22px}.fxCard span{font-size:10px}
+#vfxIn{display:flex;flex-direction:column;gap:6px}.fxEd{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--faint);padding-top:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -236,6 +241,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
    </div></details>
   </div>
+  <div class="box" id="vfxBox"><div class="t">// VFX</div><div id="vfxIn"></div></div>
   <div class="box" id="histBox"><div class="t">// HISTORY</div>
    <div id="histList"></div>
    <div class="note">Every change, newest last. Click one to go back (or forward) to it.</div>
@@ -372,6 +378,7 @@ const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (n
   pencil: ['#ffcf6b', 'M11 1.5l3.5 3.5L5 14.5H1.5V11z'], scatter: ['#c3f07a', circ(3, 4, 1.6) + circ(9, 3, 1.3) + circ(13, 7, 1.8) + circ(5, 10, 1.4) + circ(10.5, 12.5, 1.6) + circ(2.5, 14, 1)],
   decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7), 'M1 6.6Q8 9.6 15 5.2M1.6 10.8Q8 13.6 14.4 9.2M3.4 3.1Q8 5.4 12.8 2.4M6.2 1.2Q2.8 8 6.4 14.8M10.4 1.4Q12.4 8 9.2 14.8'], // a globe: lines cut in the panel colour
   size: ['#8fe3b0', 'M1 1h6L4.8 3.2 8 6.4 6.4 8 3.2 4.8 1 7zM15 15H9l2.2-2.2L8 9.6 9.6 8l3.2 3.2L15 9z'], sym: ['#a7b8ff', 'M7.3 1h1.4v14H7.3zM6 3L1 13h5zM10 3v10h5z'],
+  vfx: ['#c9a0ff', '!M2 14.5l7.5-7.5 1.5 1.5L3.5 16zM11.5 0l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6L8 3.5l2.6-.9zM4.5 3l.5 1.5 1.5.5-1.5.5L4.5 7 4 5.5 2.5 5 4 4.5zM14 8.5l.4 1.1 1.1.4-1.1.4-.4 1.1-.4-1.1-1.1-.4 1.1-.4z'],
   mutate: ['#ff8fe0', 'M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z' + circ(13, 13, 1.6)],
   head: ['', circ(8, 8, 6.8) + circ(5.6, 7, 1.3) + circ(10.4, 7, 1.3)], eye: ['', 'M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5S3 11.5 1 8z' + circ(8, 8, 2.3)],
   leg: ['', 'M5 1h4.5v9H14v5H5z'], arm: ['', 'M2 1h4v8h4.5V6H14v9H2z'], tail: ['', 'M3 15C3 8 7 3 14 2c-4 3-6 7-6 13z'], neck: ['', 'M5.5 1h5v14h-5z'], block: ['', 'M2 2h12v12H2z'],
@@ -381,10 +388,10 @@ function icon(k, col, cls = 'ic') { const d = ICONS[k]; if (!d) return ''; const
 const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['PART', 'cube'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['ADD', 'add'], ['PAINT', 'paint'],
   ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'],
   ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'], ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['REPEAT', 'repeat'],
-  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate']];
+  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx']];
 function iconKey(title) { const t = title.replace(/^\/\/\s*/, '').trim(), m = ICON_FOR.find(([pre]) => t.startsWith(pre) && (t.length === pre.length || ' :+'.includes(t[pre.length]))); return m ? m[1] : null; }
 const partIcon = p => icon(p.kind === 'chain' ? 'chain' : p.kind === 'wing' ? 'wing' : p.kind === 'fin' ? 'fin' : p.kind === 'point' ? 'point' : p.role === 'body' ? 'cube' : ICONS[p.role] ? p.role : 'block', p.color, 'tic');
-const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['sym', 'sym', 'MIRROR']];
+const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['sym', 'sym', 'MIRROR'], ['vfx', 'vfx', 'VFX']];
 let qbFor = ''; // what the quick bar shows now
 const qv = new V3(), qbox = new THREE.Box3();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2078,7 +2085,7 @@ async function exportFiles() { // [{ name, data }]: GLB (+ clips), LOD GLBs, col
     doc = JSON.parse(keep);
   }
   if (extra.length) rebuild();
-  const cj = { creature: nm, note, parts: main.colors }; if (Object.keys(main.attach).length) cj.attachments = main.attach;
+  const cj = { creature: nm, note, parts: main.colors }; if (Object.keys(main.attach).length) cj.attachments = main.attach; const fxo = vfxExport(main.colors); if (fxo.length) cj.vfx = fxo;
   files.push({ name: nm + '_colors.json', data: JSON.stringify(cj, null, 1) }, ...extra, { name: nm + '.forge.json', data: keep });
   if ((doc.clips || []).length && !UI.bones) say('Clips are only exported with BONES IN GLB on (FILE > ADVANCED OPTIONS)');
   return { files, over, nm };
@@ -3133,6 +3140,7 @@ const MENUS = {
     { l: 'Silhouette', f: () => { S.sil = !S.sil; changed(); renderVbar(); }, on: () => S.sil }, { l: 'Walk preview', f: toggleWalk, on: () => !!walk },
     btnItem('bXray', 'X-ray'), btnItem('bGrid', 'Grid'), btnItem('bDummy', '5-stud dummy'), SEP,
     { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar },
+    { l: 'VFX preview', f: () => { UI.noVfx = !UI.noVfx; saveUI(); }, on: () => !UI.noVfx },
     { l: 'Quick bar (icons over the selected part)', f: () => { UI.noQbar = !UI.noQbar; saveUI(); renderQbar(); }, on: () => !UI.noQbar }],
   WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), ic: iconKey(b.dataset.pane), on: () => !b.classList.contains('gone'),
       f: () => { b.classList.toggle('gone'); if (!b.classList.contains('gone')) { b.classList.remove('closed'); b.scrollIntoView({ block: 'nearest' }); } saveLayout(); } })), SEP,
@@ -3482,15 +3490,16 @@ function changed(fromInput) { if (fromInput && liveFan) fanOut(liveFan); if (wal
 function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); renderQbar(); }
 // QUICK BAR: round icons over the selected part; a click opens that spot of the PART PANEL, scrolls to it and makes it flash
 function renderQbar() {
-  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => $('props').querySelector(`[data-q="${t}"]`)) : [], n = multiParts().length;
+  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => t === 'vfx' || $('props').querySelector(`[data-q="${t}"]`)) : [], n = multiParts().length;
   const key = p ? [p.id, p.name, n, ...has.map(x => x[0])].join('|') : '';
   if (key === qbFor) return; qbFor = key; q.innerHTML = ''; q.classList.toggle('on', !!p); if (!p) return;
   q.insertAdjacentHTML('beforeend', `<span class="nm">${esc(p.name)}${n ? ' + ' + n + ' more' : ''}</span>`);
   has.forEach(([t, ik, l], i) => { const b = document.createElement('button'); b.dataset.l = l; b.title = l + ': show it in the PART PANEL'; b.style.setProperty('--c', ICONS[ik][0]);
-    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => jumpTo(t); q.appendChild(b); });
+    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => t === 'vfx' ? jumpVfx() : jumpTo(t); q.appendChild(b); });
 }
+function showPane(b) { const dk = b.closest('.dock'); b.classList.remove('gone'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
 function jumpTo(t) {
-  const pb = $('propsBox'), dk = pb.closest('.dock'); pb.classList.remove('gone'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (pb.classList.contains('closed')) toggleBox(pb.querySelector(':scope > .t'));
+  showPane($('propsBox'));
   const el = $('props').querySelector(`[data-q="${t}"]`); if (!el) return;
   const sec = el.closest('.box'); if (sec && sec.classList.contains('closed')) toggleBox(sec.querySelector(':scope > .t'));
   const d = el.closest('details'); if (d) d.open = true;
@@ -4180,8 +4189,184 @@ function fly() {
   v.normalize().multiplyScalar((has('shift') ? 3 : 1) * (cam === persp ? 6 : 6 / ortho.zoom) * dt); // studs per second
   cam.position.add(v); (cam === persp ? orbit : orbitO).target.add(v);
 }
-(function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); renderer.render(scene, cam); placeQbar(); })();
-window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList };
+// ---------------------------------------------------------------- VFX: simple particle effects on the whole creature or one part. Previewed here (RENDERED shading),
+// exported in _colors.json as Roblox ParticleEmitters with Studio's built-in rbxasset textures (no upload); COLOUR LINE builds them
+const VFX_TEX = { sparkle: 'sparkles_main.dds', glow: 'forcefield_glow_main.dds', fire: 'fire_main.dds', smoke: 'smoke_main.dds', spark: 'fire_sparks_main.dds', block: 'SquareParticle.png' };
+const VFX_LOOK = [['sparkle', 'SPARKLE'], ['glow', 'GLOW'], ['fire', 'FIRE'], ['smoke', 'SMOKE'], ['spark', 'SPARK'], ['block', 'BLOCK']];
+const VFX_PRE = { // name: settings (grav: + floats up, - falls; a0 / a1: see-through at birth / death; glow 0..1 = LightEmission)
+  SPARKLES: { tex: 'sparkle', c0: '#fff6b0', c1: '#ffc83a', size: 0.5, size1: 0.1, rate: 10, speed: 1.2, life: 1.2, dir: 'out', spread: 30, grav: 0, glow: 1, a0: 0, a1: 1, spin: 90, drag: 1, light: false },
+  FIRE: { tex: 'fire', c0: '#ffd27a', c1: '#ff3a1a', size: 1, size1: 0.2, rate: 30, speed: 3, life: 0.8, dir: 'up', spread: 15, grav: 2, glow: 1, a0: 0.1, a1: 1, spin: 40, drag: 0, light: true },
+  SMOKE: { tex: 'smoke', c0: '#9aa0a8', c1: '#5a5e66', size: 1, size1: 2.6, rate: 6, speed: 1.2, life: 3, dir: 'up', spread: 20, grav: 0.3, glow: 0, a0: 0.4, a1: 1, spin: 30, drag: 0.5, light: false },
+  AURA: { tex: 'glow', c0: '#7fe8ff', c1: '#3a6bff', size: 1.4, size1: 2, rate: 6, speed: 0.3, life: 2, dir: 'out', spread: 40, grav: 0, glow: 1, a0: 0.55, a1: 1, spin: 0, drag: 0, light: true },
+  FROST: { tex: 'sparkle', c0: '#ffffff', c1: '#9fd8ff', size: 0.35, size1: 0.2, rate: 12, speed: 0.6, life: 2, dir: 'out', spread: 60, grav: -1.5, glow: 0.6, a0: 0, a1: 1, spin: 60, drag: 0.5, light: false },
+  EMBERS: { tex: 'spark', c0: '#ffe08a', c1: '#ff5a1a', size: 0.25, size1: 0.05, rate: 12, speed: 1.5, life: 2.2, dir: 'up', spread: 35, grav: 0.8, glow: 1, a0: 0, a1: 1, spin: 0, drag: 0.4, light: false },
+  BLOCKS: { tex: 'block', c0: '#9cff7a', c1: '#3fae5a', size: 0.4, size1: 0, rate: 8, speed: 2, life: 1.4, dir: 'out', spread: 30, grav: -4, glow: 0, a0: 0, a1: 0.2, spin: 180, drag: 0, light: false },
+  DRIP: { tex: 'block', c0: '#7dff6a', c1: '#2f9a3a', size: 0.22, size1: 0.32, rate: 5, speed: 0.2, life: 1.6, dir: 'down', spread: 5, grav: -8, glow: 0.3, a0: 0, a1: 0.3, spin: 0, drag: 0, light: false },
+  ZAP: { tex: 'spark', c0: '#e8f6ff', c1: '#6aa8ff', size: 0.3, size1: 0.6, rate: 20, speed: 6, life: 0.25, dir: 'out', spread: 80, grav: 0, glow: 1, a0: 0, a1: 1, spin: 0, drag: 3, light: true },
+};
+const VFX_IC = { sparkle: 'fxsparkle', glow: 'fxglow', fire: 'fxfire', smoke: 'fxsmoke', spark: 'fxspark', block: 'fxblock' };
+Object.assign(ICONS, {
+  fxsparkle: ['#fff', 'M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z'], fxglow: ['#fff', circ(8, 8, 5.5)],
+  fxfire: ['#fff', 'M8 1c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3-1-3 0-5.5 1-7.5z'], fxsmoke: ['#fff', '!' + circ(5, 10, 3) + circ(10.5, 9.5, 3.4) + circ(8, 5.5, 3)],
+  fxspark: ['#fff', circ(4, 12, 1.7) + circ(8, 7.5, 1.3) + circ(12, 3.5, 1.9) + circ(12.5, 11.5, 1.1)], fxblock: ['#fff', 'M3 3h10v10H3z'],
+});
+S.vfxWhere = 'all'; S.vfxSel = null;
+const vfxGroup = new THREE.Group(); scene.add(vfxGroup);
+const fx = new Map(), VFX_MAX = 400; // per effect: its points + live particles
+const vfxTexCache = {};
+function vfxTex(k) { // preview look-alikes of the Studio textures, drawn on a canvas
+  if (vfxTexCache[k]) return vfxTexCache[k];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), R = (x, y, r0, r1, stops) => { const gr = g.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([o, a]) => gr.addColorStop(o, `rgba(255,255,255,${a})`)); return gr; };
+  if (k === 'block') { g.fillStyle = '#fff'; g.fillRect(6, 6, 52, 52); }
+  else if (k === 'sparkle') { g.fillStyle = R(32, 32, 0, 30, [[0, 0.9], [0.25, 0.35], [1, 0]]); g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(32, 2); g.lineTo(36, 28); g.lineTo(62, 32); g.lineTo(36, 36); g.lineTo(32, 62); g.lineTo(28, 36); g.lineTo(2, 32); g.lineTo(28, 28); g.fill(); }
+  else if (k === 'smoke') { for (const [x, y, r] of [[26, 34, 18], [40, 30, 17], [32, 22, 14], [34, 40, 15]]) { g.fillStyle = R(x, y, 0, r, [[0, 0.5], [1, 0]]); g.fillRect(0, 0, 64, 64); } }
+  else if (k === 'fire') { g.save(); g.translate(32, 38); g.scale(0.7, 1); g.fillStyle = R(0, 0, 0, 28, [[0, 1], [0.4, 0.7], [1, 0]]); g.fillRect(-46, -40, 92, 70); g.restore(); }
+  else if (k === 'spark') { g.fillStyle = R(32, 32, 0, 14, [[0, 1], [0.4, 0.8], [1, 0]]); g.fillRect(0, 0, 64, 64); }
+  else { g.fillStyle = R(32, 32, 0, 31, [[0, 1], [0.3, 0.6], [1, 0]]); g.fillRect(0, 0, 64, 64); } // glow
+  return vfxTexCache[k] = new THREE.CanvasTexture(c);
+}
+function vfxMat(tex, add) {
+  return new THREE.ShaderMaterial({ uniforms: { map: { value: vfxTex(tex) }, scale: { value: 1 }, ortho: { value: 0 } }, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: 'attribute float aSize; attribute vec4 aCol; attribute float aRot; varying vec4 vCol; varying float vRot; uniform float scale; uniform float ortho;\n' +
+      'void main() { vCol = aCol; vRot = aRot; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = ortho > 0.5 ? aSize * scale : aSize * scale / -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D map; varying vec4 vCol; varying float vRot;\n' +
+      'void main() { vec2 c = gl_PointCoord - 0.5; float s = sin(vRot), k = cos(vRot); c = vec2(k * c.x - s * c.y, s * c.x + k * c.y) + 0.5; vec4 t = texture2D(map, c); gl_FragColor = vec4(vCol.rgb * t.rgb, vCol.a * t.a); if (gl_FragColor.a < 0.01) discard; }' });
+}
+function newFx(v) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VFX_MAX * 3), 3)); geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(VFX_MAX), 1));
+  geo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(VFX_MAX * 4), 4)); geo.setAttribute('aRot', new THREE.BufferAttribute(new Float32Array(VFX_MAX), 1));
+  const e = { geo, list: [], acc: 0, burst: 0, tex: v.tex, add: v.glow >= 0.5, mat: vfxMat(v.tex, v.glow >= 0.5), light: null };
+  e.pts = new THREE.Points(geo, e.mat); e.pts.frustumCulled = false; e.pts.renderOrder = 20; vfxGroup.add(e.pts); return e;
+}
+const vfxMeshOk = m => !m.userData.decal && !m.userData.layer && !m.userData.marker && m.visible;
+function vfxSources(v) { // the meshes it comes out of, with their box volume as the weight
+  const out = []; let tot = 0;
+  for (const m of meshList) { if (!vfxMeshOk(m) || (v.pid ? m.userData.pid !== v.pid : false)) continue;
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const s = g.boundingBox.getSize(new V3()), w = Math.max(0.001, s.x * s.y * s.z); tot += w; out.push([m, tot]); }
+  return { out, tot };
+}
+const vfxDirs = { up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, -1], back: [0, 0, 1] };
+const _vA = new V3(), _vB = new V3(), _vC = new V3(), _col0 = new THREE.Color(), _col1 = new THREE.Color();
+function vfxSpawn(v, src) {
+  const r = Math.random() * src.tot, m = src.out.find(x => x[1] >= r)[0], bb = m.geometry.boundingBox;
+  const cen = bb.getCenter(new V3()), half = bb.getSize(new V3()).multiplyScalar(0.5), pos = new V3(), dir = new V3();
+  if (v.dir === 'out') { dir.randomDirection(); pos.copy(dir).multiply(half).add(cen); dir.divide(half.clone().addScalar(0.001)).normalize(); // a point on the part's ellipsoid, going out (Roblox: Sphere, Surface, Outward)
+    pos.applyMatrix4(m.matrixWorld); dir.transformDirection(m.matrixWorld); }
+  else { pos.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).multiply(half).add(cen).applyMatrix4(m.matrixWorld); dir.fromArray(vfxDirs[v.dir] || vfxDirs.up); } // anywhere in its box (Roblox: Box, Volume)
+  const sp = (v.spread || 0) * Math.PI / 180 * Math.random(), ax = _vA.randomDirection().cross(dir).normalize(); if (sp && ax.lengthSq() > 0.01) dir.applyAxisAngle(ax, sp);
+  const life = v.life * (0.8 + Math.random() * 0.2);
+  return { p: pos, vel: dir.multiplyScalar(v.speed * (0.8 + Math.random() * 0.4)), age: 0, life, rot: Math.random() * Math.PI * 2, spin: (Math.random() * 2 - 1) * (v.spin || 0) * Math.PI / 180 };
+}
+let vfxT = performance.now();
+function vfxFrame() {
+  const now = performance.now(), dt = Math.min(0.05, (now - vfxT) / 1000); vfxT = now;
+  const list = doc.vfx || [], show = S.shade === 'render' && !S.sil && !UI.noVfx;
+  for (const [id, e] of fx) if (!list.some(v => v.id === id)) { vfxGroup.remove(e.pts); if (e.light) vfxGroup.remove(e.light); e.geo.dispose(); e.mat.dispose(); fx.delete(id); }
+  const H = renderer.domElement.height, sc = H * cam.projectionMatrix.elements[5] / 2;
+  for (const v of list) {
+    let e = fx.get(v.id); if (!e) fx.set(v.id, e = newFx(v));
+    const add = v.glow >= 0.5; if (e.tex !== v.tex || e.add !== add) { e.mat.dispose(); e.mat = e.pts.material = vfxMat(v.tex, add); e.tex = v.tex; e.add = add; }
+    e.mat.uniforms.scale.value = sc; e.mat.uniforms.ortho.value = cam.isOrthographicCamera ? 1 : 0;
+    const on = show && v.on !== false; e.pts.visible = on;
+    const src = on ? vfxSources(v) : { out: [] };
+    if (v.light && on && src.out.length) { if (!e.light) { e.light = new THREE.PointLight(0xffffff, 1, 8); vfxGroup.add(e.light); } e.light.color.set(v.c0); const big = src.out.reduce((a, x, i) => x[1] - (i ? src.out[i - 1][1] : 0) > a[1] ? [x[0], x[1] - (i ? src.out[i - 1][1] : 0)] : a, [null, 0])[0]; big.geometry.boundingBox.getCenter(e.light.position).applyMatrix4(big.matrixWorld); }
+    else if (e.light) { vfxGroup.remove(e.light); e.light = null; }
+    if (!on) { e.list.length = 0; e.acc = 0; continue; }
+    e.acc += Math.min(VFX_MAX, v.rate) * dt; let n = Math.floor(e.acc) + e.burst; e.acc -= Math.floor(e.acc); e.burst = 0;
+    if (src.out.length) while (n-- > 0 && e.list.length < VFX_MAX) e.list.push(vfxSpawn(v, src));
+    const P = e.geo.attributes.position.array, Z = e.geo.attributes.aSize.array, C = e.geo.attributes.aCol.array, RT = e.geo.attributes.aRot.array;
+    _col0.set(v.c0); _col1.set(v.c1); const boost = 1 + (v.glow || 0) * 0.4, drag = Math.max(0, 1 - (v.drag || 0) * dt);
+    let k = 0;
+    for (let i = e.list.length - 1; i >= 0; i--) { const q = e.list[i]; q.age += dt; if (q.age >= q.life) { e.list[i] = e.list[e.list.length - 1]; e.list.pop(); } }
+    for (const q of e.list) {
+      q.vel.y += (v.grav || 0) * dt; q.vel.multiplyScalar(drag); q.p.addScaledVector(q.vel, dt); q.rot += q.spin * dt;
+      const t = q.age / q.life, a = 1 - (v.a0 + (v.a1 - v.a0) * t);
+      P[k * 3] = q.p.x; P[k * 3 + 1] = q.p.y; P[k * 3 + 2] = q.p.z; Z[k] = Math.max(0, v.size + (v.size1 - v.size) * t); RT[k] = q.rot;
+      C[k * 4] = (_col0.r + (_col1.r - _col0.r) * t) * boost; C[k * 4 + 1] = (_col0.g + (_col1.g - _col0.g) * t) * boost; C[k * 4 + 2] = (_col0.b + (_col1.b - _col0.b) * t) * boost; C[k * 4 + 3] = Math.max(0, Math.min(1, a)); k++;
+    }
+    e.geo.setDrawRange(0, k); for (const n of ['position', 'aSize', 'aCol', 'aRot']) e.geo.attributes[n].needsUpdate = true;
+  }
+}
+function vfxBurst(v, n = 25) { const e = fx.get(v.id); if (e) e.burst += n; }
+const vfxTarget = v => v.pid ? (byId(v.pid) ? byId(v.pid).name : 'part gone') : 'WHOLE CREATURE';
+function addVfx(k) {
+  const p = S.vfxWhere === 'part' && byId(S.sel), v = { id: uid(), name: k[0] + k.slice(1).toLowerCase(), pid: p ? p.id : null, on: true, ...JSON.parse(JSON.stringify(VFX_PRE[k])) };
+  edit(() => { doc.vfx = doc.vfx || []; doc.vfx.push(v); S.vfxSel = v.id; }, `VFX ${k} on ${vfxTarget(v)}`);
+  setTimeout(() => vfxBurst(v, 20), 30);
+  if (S.shade !== 'render' || S.sil) say('VFX show in RENDERED shading (hold Z)');
+}
+function vfxSurprise(v) { // random colours and a little wobble on the numbers
+  const h = Math.random(), c0 = new THREE.Color().setHSL(h, 0.9, 0.7), c1 = new THREE.Color().setHSL((h + 0.08 + Math.random() * 0.2) % 1, 0.9, 0.5), j = x => r3(x * (0.7 + Math.random() * 0.6));
+  edit(() => { v.c0 = '#' + c0.getHexString(); v.c1 = '#' + c1.getHexString(); v.size = j(v.size); v.speed = j(v.speed); v.rate = Math.max(1, Math.round(j(v.rate))); v.spin = Math.round(Math.random() * 180); }, 'VFX surprise!');
+  vfxBurst(v, 15);
+}
+let vfxFor = '';
+function renderVfx() {
+  const host = $('vfxIn'); if (!host) return;
+  const list = doc.vfx || [], sp = byId(S.sel), key = JSON.stringify([list, S.vfxSel, S.vfxWhere, sp && sp.id, sp && sp.name]);
+  if (key === vfxFor || live !== null) return; vfxFor = key; host.innerHTML = '';
+  if (S.vfxWhere === 'part' && !sp) S.vfxWhere = 'all';
+  const row = cap => { const r = document.createElement('div'); r.className = 'row'; if (cap) r.innerHTML = `<span class="cap">${cap}</span>`; host.appendChild(r); return r; };
+  const w = row('ON');
+  for (const [val, l] of [['all', 'WHOLE CREATURE'], ['part', sp ? sp.name.toUpperCase() : 'A PART (SELECT ONE)']]) { const b = document.createElement('button'); b.textContent = l; b.classList.toggle('on', S.vfxWhere === val); b.disabled = val === 'part' && !sp; b.onclick = () => { S.vfxWhere = val; vfxFor = ''; renderVfx(); }; w.appendChild(b); }
+  host.insertAdjacentHTML('beforeend', '<div class="lbl">PICK AN EFFECT (click = add it)</div>');
+  const grid = document.createElement('div'); grid.className = 'fxGrid'; host.appendChild(grid);
+  for (const [k, pr] of Object.entries(VFX_PRE)) { const b = document.createElement('button'); b.className = 'fxCard'; b.style.setProperty('--c', pr.c0); b.innerHTML = icon(VFX_IC[pr.tex], pr.c0) + `<span>${k}</span>`; b.title = 'Add ' + k + ' on ' + (S.vfxWhere === 'part' && sp ? sp.name : 'the whole creature'); b.onclick = () => addVfx(k); grid.appendChild(b); }
+  if (!list.length) { host.insertAdjacentHTML('beforeend', '<div class="note">Effects come out of the creature (or one part) and go to Studio as ParticleEmitters with SEND TO STUDIO + COLOUR LINE. Built-in Roblox textures: nothing to upload.</div>'); return; }
+  host.insertAdjacentHTML('beforeend', '<div class="lbl">ON THIS CREATURE</div>');
+  for (const v of list) {
+    const b = document.createElement('button'); b.className = 'node' + (v.id === S.vfxSel ? ' on' : '') + (v.on === false ? ' hid' : '');
+    b.innerHTML = `${icon(VFX_IC[v.tex], v.c0, 'tic')}<span>${esc(v.name)}</span><span class="kind">${esc(vfxTarget(v))}</span><span class="ico${v.on === false ? ' on' : ''}" data-f="on" title="Show / hide (export skips hidden ones)">${v.on === false ? '◌' : '👁'}</span><span class="ico" data-f="del" title="Delete">✕</span>`;
+    b.onclick = e => { const f = e.target.dataset && e.target.dataset.f;
+      if (f === 'on') return edit(() => { v.on = v.on === false; }, (v.on === false ? 'Shown: ' : 'Hidden: ') + v.name);
+      if (f === 'del') return edit(() => { doc.vfx = doc.vfx.filter(x => x !== v); if (S.vfxSel === v.id) S.vfxSel = null; }, 'VFX deleted: ' + v.name);
+      S.vfxSel = v.id === S.vfxSel ? null : v.id; vfxFor = ''; renderVfx(); vfxBurst(v, 12); };
+    host.appendChild(b);
+  }
+  const v = list.find(x => x.id === S.vfxSel); if (!v) return host.insertAdjacentHTML('beforeend', '<div class="note">Click an effect above to change it.</div>');
+  const ed = document.createElement('div'); ed.className = 'fxEd'; host.appendChild(ed);
+  const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; const nm = document.createElement('input'); nm.type = 'text'; nm.value = v.name; nm.style.width = '120px';
+  nm.onchange = () => edit(() => { v.name = nm.value.replace(/[^A-Za-z0-9_ ]+/g, '').trim() || v.name; }, 'VFX renamed'); nr.appendChild(nm); pbt(nr, 'PUFF!', () => vfxBurst(v, 30)); ed.appendChild(nr);
+  const cr = document.createElement('div'); cr.className = 'row'; cr.innerHTML = '<span class="cap">COLOURS</span>';
+  for (const f of ['c0', 'c1']) { const ci = document.createElement('input'); ci.type = 'color'; ci.value = v[f]; ci.title = f === 'c0' ? 'Colour when born' : 'Colour when it fades out';
+    ci.oninput = () => { beginLive(); v[f] = ci.value; }; ci.onchange = () => { endLive('VFX colour'); vfxFor = ''; renderVfx(); }; cr.appendChild(ci); if (f === 'c0') cr.insertAdjacentHTML('beforeend', '<span class="note">to</span>'); }
+  pbt(cr, 'SURPRISE ME', () => vfxSurprise(v)); ed.appendChild(cr);
+  toggles(ed, 'LOOK', VFX_LOOK, () => v.tex, x => v.tex = x);
+  toggles(ed, 'GOES', [['up', 'UP'], ['down', 'DOWN'], ['out', 'OUT'], ['front', 'FRONT'], ['back', 'BACK']], () => v.dir, x => v.dir = x);
+  field(ed, 'AMOUNT', () => v.rate, x => v.rate = Math.max(0, Math.min(VFX_MAX, x)), 0.5, { range: [0, 60], min: 0 });
+  field(ed, 'SIZE', () => v.size, x => v.size = Math.max(0, x), 0.05, { range: [0, 4], min: 0 });
+  field(ed, 'SPEED', () => v.speed, x => v.speed = x, 0.1, { range: [0, 15] });
+  field(ed, 'LIFE (S)', () => v.life, x => v.life = Math.max(0.05, Math.min(20, x)), 0.05, { range: [0.1, 6], min: 0.05 });
+  field(ed, 'FLOAT / FALL', () => v.grav, x => v.grav = x, 0.1, { range: [-15, 15] });
+  toggles(ed, 'GLOW', [[0, 'OFF'], [0.5, 'SOFT'], [1, 'BRIGHT']], () => v.glow >= 0.75 ? 1 : v.glow >= 0.25 ? 0.5 : 0, x => v.glow = x);
+  toggles(ed, 'LIGHT', [[false, 'OFF'], [true, 'ON']], () => !!v.light, x => v.light = x);
+  const a = document.createElement('details'); a.className = 'adv'; a.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>'; ed.appendChild(a); initAdv(a, '// VFX'); const ai = a.lastChild;
+  field(ai, 'END SIZE', () => v.size1, x => v.size1 = Math.max(0, x), 0.05, { range: [0, 4], min: 0 });
+  field(ai, 'SPREAD °', () => v.spread, x => v.spread = Math.max(0, Math.min(180, x)), 1, { range: [0, 180], min: 0 });
+  field(ai, 'SEE-THROUGH START', () => v.a0, x => v.a0 = Math.max(0, Math.min(1, x)), 0.05, { range: [0, 1] });
+  field(ai, 'SEE-THROUGH END', () => v.a1, x => v.a1 = Math.max(0, Math.min(1, x)), 0.05, { range: [0, 1] });
+  field(ai, 'SPIN °/S', () => v.spin, x => v.spin = x, 5, { range: [0, 360] });
+  field(ai, 'DRAG', () => v.drag, x => v.drag = Math.max(0, x), 0.1, { range: [0, 5], min: 0 });
+  const mr = document.createElement('div'); mr.className = 'row'; ai.appendChild(mr);
+  if (sp && v.pid !== sp.id) pbt(mr, 'MOVE TO ' + sp.name.toUpperCase(), () => edit(() => { v.pid = sp.id; }, 'VFX moved to ' + sp.name));
+  if (v.pid) pbt(mr, 'WHOLE CREATURE', () => edit(() => { v.pid = null; }, 'VFX on the whole creature'));
+  ai.insertAdjacentHTML('beforeend', '<div class="note">Studio: one ParticleEmitter per mesh (AMOUNT split by size), LightInfluence 0, LIGHT = a PointLight. Emitters do not run in Edit mode: press Play to see them. Roblox caps 400 per second and 20 s life.</div>');
+}
+extraRefresh.push(renderVfx); renderVfx();
+function jumpVfx() { // quick bar: the VFX panel, aimed at the selected part
+  const b = $('vfxBox'), sp = byId(S.sel); S.vfxWhere = sp ? 'part' : 'all'; const own = sp && (doc.vfx || []).find(v => v.pid === sp.id); if (own) S.vfxSel = own.id;
+  showPane(b); vfxFor = ''; renderVfx(); b.scrollIntoView({ block: 'start', behavior: 'smooth' }); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+}
+function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to build the emitters
+  const names = Object.keys(colors).filter(n => !colors[n].decal && !/_Pattern\d/.test(n) && !/_Att$/.test(n));
+  return (doc.vfx || []).filter(v => v.on !== false).map(v => { const p = v.pid && byId(v.pid), meshes = v.pid ? (p ? names.filter(n => colors[n].joint === p.name) : []) : names;
+    return { name: v.name.replace(/[^A-Za-z0-9_]+/g, '') || 'VFX', meshes, texture: 'rbxasset://textures/particles/' + VFX_TEX[v.tex], color: [v.c0.toUpperCase(), v.c1.toUpperCase()], size: [v.size, v.size1],
+      rate: Math.min(VFX_MAX, v.rate), speed: v.speed, life: Math.min(20, v.life), dir: v.dir, spread: v.spread, accel: v.grav, glow: v.glow, light: !!v.light, transparency: [v.a0, v.a1], spin: v.spin, drag: v.drag }; }).filter(x => x.meshes.length);
+}
+
+(function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); vfxFrame(); renderer.render(scene, cam); placeQbar(); })();
+window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
 }
 </script>
 </body>
