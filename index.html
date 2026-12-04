@@ -163,6 +163,23 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #mutGrid button{padding:0;min-height:0}#mutGrid img{width:100%;aspect-ratio:1;display:block;background:var(--ink)}
 .propRow{display:grid;grid-template-columns:52px 1fr 40px;gap:6px;align-items:center;font-size:11px;color:var(--tdim)}
 #palRow input[type=color]{width:30px;height:26px;padding:1px}
+/* ICONS + QUICK BAR */
+.ic{width:14px;height:14px;flex:none;display:block}
+.box>.t.hasIc{justify-content:flex-start;align-items:center}.box>.t.hasIc::after{margin-left:auto}
+.box>.t .ic{transition:transform .15s}.box>.t:hover .ic{transform:rotate(-10deg) scale(1.2)}
+.mi .ic{width:13px;height:13px;margin:0 -4px 0 -2px}
+.node .tic{width:13px;height:13px;flex:none}
+#qbar{position:absolute;z-index:4;display:none;gap:5px;align-items:center;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap}
+#qbar.on{display:flex}
+#qbar .nm{font-size:11px;color:var(--light);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 8px;border-radius:10px;animation:qpop .3s backwards}
+#qbar button{pointer-events:auto;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:2px solid var(--c);box-shadow:0 3px 10px rgba(0,0,0,.45);animation:qpop .4s cubic-bezier(.3,1.7,.5,1) backwards;transition:transform .12s;position:relative}
+#qbar button:hover{transform:translateY(-3px) scale(1.18)}
+#qbar button .ic{width:16px;height:16px}
+#qbar button::after{content:attr(data-l);position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;font-size:10px;color:var(--light);background:var(--ink);padding:1px 6px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s}
+#qbar button:hover::after{opacity:1}
+@keyframes qpop{from{transform:scale(.2) translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.flash{animation:qflash 1.2s ease-out}
+@keyframes qflash{0%,35%{box-shadow:0 0 0 2px var(--light),0 0 20px rgba(var(--accRGB),.9);background-color:rgba(var(--accRGB),.22)}100%{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -206,6 +223,18 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
     <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
    </div></details>
   </div>
+  <div class="box" id="creBox"><div class="t">// CREATURE</div>
+   <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
+   <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
+   <div id="propRows"></div>
+   <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
+   <div class="row"><button id="bRandom">RANDOM CREATURE</button><span class="note">a new one: random body, shape, colours (Ctrl+Z = back)</span></div>
+   <div class="row"><button id="bPlant">PLANT ON GROUND</button><span class="note">lowest point (feet) sits on the grid</span></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
+    <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
+    <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
+   </div></details>
+  </div>
   <div class="box" id="histBox"><div class="t">// HISTORY</div>
    <div id="histList"></div>
    <div class="note">Every change, newest last. Click one to go back (or forward) to it.</div>
@@ -227,18 +256,6 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   <div class="box" id="cutBox"><div class="t">// LOOP CUT</div>
    <div id="cutRows"></div>
    <div class="note">Hover a block: the ring shows where it cuts. Click = new ring (edit it in RINGS). Snaps to 1/20, Shift = free.</div>
-  </div>
-  <div class="box" id="creBox"><div class="t">// CREATURE</div>
-   <div class="row"><span class="cap">NAME</span><input type="text" id="cName" style="width:150px"></div>
-   <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
-   <div id="propRows"></div>
-   <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
-   <div class="row"><button id="bRandom">RANDOM CREATURE</button><span class="note">a new one: random body, shape, colours (Ctrl+Z = back)</span></div>
-   <div class="row"><button id="bPlant">PLANT ON GROUND</button><span class="note">lowest point (feet) sits on the grid</span></div>
-   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
-    <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
-    <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
-   </div></details>
   </div>
   <div class="box" id="poseBox"><div class="t">// POSES + ANIMATION</div>
    <div class="row"><button id="bPoseMode">POSE MODE</button><span class="note" id="poseNote"></span></div>
@@ -281,7 +298,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  </aside></div>
  <div id="center"><div class="dock" id="dockT"></div>
  <main id="view">
-  <div id="vbar"></div>
+  <div id="vbar"></div><div id="qbar"></div>
   <div id="stats"></div>
   <div id="hint"></div><div id="selBox"></div>
  </main><div class="dock" id="dockB"></div></div>
@@ -331,6 +348,44 @@ const D2R = Math.PI / 180;
 const say = t => { $('status').textContent = '> ' + t; };
 if (!window.THREE || !THREE.OrbitControls) { say('3D library did not load (offline?)'); }
 const uid = () => Math.random().toString(36).slice(2, 10);
+// ICONS: tiny solid vector icons (16 x 16, one colour each) for panels, part panel sections, the WINDOW menu, the parts list and the quick bar
+const circ = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (nonzero), the rest cut holes (evenodd)
+  file: ['#e8c26a', 'M3 1h6v5h5v9H3zM10 1l4 4h-4z'], tools: ['#8fd0ff', 'M3 1l10 8-4 .6 2.6 5-2 1-2.6-5L3 13z'],
+  history: ['#b9a5ff', circ(8, 8, 7) + 'M7.2 4h1.6v3.8l3 1.9-.8 1.3-3.8-2.4z'], add: ['#7ee08a', 'M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5z'],
+  paint: ['#ff8fb0', 'M8 1s5 5.5 5 9a5 5 0 0 1-10 0c0-3.5 5-9 5-9z'], cut: ['#ffb070', 'M1 6h5v4H1zM10 6h5v4h-5zM7 1h2v14H7z'],
+  creature: ['#f0a868', circ(3, 7, 1.6) + circ(6, 3.6, 1.6) + circ(10, 3.6, 1.6) + circ(13, 7, 1.6) + 'M4 11.5a4 3.5 0 1 0 8 0a4 3.5 0 1 0-8 0z'],
+  poses: ['#7fe0d0', 'M4 2l10 6-10 6z'], compare: ['#c0c8d8', 'M1 3h6v10H1zM9 3h6v10H9z'],
+  colors: ['#ff9f6b', circ(8, 8, 7) + circ(5, 6, 1.3) + circ(8.5, 4.2, 1.3) + circ(11.5, 6.5, 1.3) + circ(7, 11.3, 1.7)],
+  patterns: ['#d7a8ff', 'M1 1h4.7v4.7H1zM10.3 1H15v4.7h-4.7zM5.7 5.7h4.6v4.6H5.7zM1 10.3h4.7V15H1zM10.3 10.3H15V15h-4.7z'],
+  ref: ['#9fd38a', 'M1 2h14v12H1zM3 12h10L9.5 6.5 7 10 5.5 8.5z' + circ(11.5, 5, 1.2)],
+  parts: ['#8fb8ff', 'M1 2h4v3H1zM7 3h8v1.4H7zM4 7h4v3H4zM10 8h5v1.4h-5zM4 12h4v3H4zM10 13h5v1.4h-5z'],
+  cube: ['#6fd0ff', 'M8 1l6.5 3.5v7L8 15l-6.5-3.5v-7zM2.2 5.3l-.4.8 5.8 3.1v5.5h.8V9.2l5.8-3.1-.4-.8L8 8.4z'],
+  creator: ['#ffd75e', 'M8 1l2 5h5l-4 3.2 1.6 5.3L8 11.3l-4.6 3.2L5 9.2 1 6h5z'], chain: ['#b0c4de', circ(3, 8, 2.4) + circ(8, 8, 2.4) + circ(13, 8, 2.4)],
+  wing: ['#a0d8ff', 'M1 14C3 6 9 2 15 2c-1.5 2-2.5 3.5-2.5 5 .8 0 1.6-.2 2-.6-.8 2-2.2 3.2-3.8 3.6.8.2 1.6.1 2.1-.2C10.5 12.5 6.5 14 1 14z'],
+  fin: ['#6ec6c0', 'M2 14C4 9 7 4 14 2c-1.5 4-1.5 8 0 12z'], point: ['#ff7a7a', 'M8 1a4.5 4.5 0 0 1 4.5 4.5C12.5 9 8 15 8 15S3.5 9 3.5 5.5A4.5 4.5 0 0 1 8 1z' + circ(8, 5.5, 1.7)],
+  shape: ['#ffcf6b', 'M4.5 1l4 7h-8z' + circ(12, 4.5, 3) + 'M1 10h6v5H1zM12 9l3.2 3-3.2 3-3.2-3z'],
+  joints: ['#f2e6c8', '!' + circ(3.5, 12.5, 2.5) + circ(12.5, 3.5, 2.5) + 'M3.6 10.4l6.8-6.8 2 2-6.8 6.8z'], repeat: ['#9fe0a8', '!M6 1h9v9h-1.6V2.6H6zM3.5 3.5h9v9h-1.6V5.1H3.5zM1 6h9v9H1z'],
+  rings: ['#ffb3de', 'M8 1.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 3a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3zM8 8.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 10a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3z'],
+  feather: ['#ffd9a0', 'M14 1C7 2 4 6.5 4 11.5L1.5 15h1.6L5 12.5C10 12.5 14 8 14 1z'], panes: ['#a8e8ff', 'M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z'],
+  pencil: ['#ffcf6b', 'M11 1.5l3.5 3.5L5 14.5H1.5V11z'], scatter: ['#c3f07a', circ(3, 4, 1.6) + circ(9, 3, 1.3) + circ(13, 7, 1.8) + circ(5, 10, 1.4) + circ(10.5, 12.5, 1.6) + circ(2.5, 14, 1)],
+  decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7) + circ(5.5, 5.5, 1.8)],
+  size: ['#8fe3b0', 'M1 1h6L4.8 3.2 8 6.4 6.4 8 3.2 4.8 1 7zM15 15H9l2.2-2.2L8 9.6 9.6 8l3.2 3.2L15 9z'], sym: ['#a7b8ff', 'M7.3 1h1.4v14H7.3zM6 3L1 13h5zM10 3v10h5z'],
+  mutate: ['#ff8fe0', 'M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z' + circ(13, 13, 1.6)],
+  head: ['', circ(8, 8, 6.8) + circ(5.6, 7, 1.3) + circ(10.4, 7, 1.3)], eye: ['', 'M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5S3 11.5 1 8z' + circ(8, 8, 2.3)],
+  leg: ['', 'M5 1h4.5v9H14v5H5z'], arm: ['', 'M2 1h4v8h4.5V6H14v9H2z'], tail: ['', 'M3 15C3 8 7 3 14 2c-4 3-6 7-6 13z'], neck: ['', 'M5.5 1h5v14h-5z'], block: ['', 'M2 2h12v12H2z'],
+};
+function icon(k, col, cls = 'ic') { const d = ICONS[k]; if (!d) return ''; const nz = d[1][0] === '!', st = col ? ' stroke="rgba(255,255,255,.5)" stroke-width="1.2" paint-order="stroke"' : '';
+  return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/></svg>`; }
+const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['PART', 'cube'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['ADD', 'add'], ['PAINT', 'paint'],
+  ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'],
+  ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'], ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['REPEAT', 'repeat'],
+  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate']];
+function iconKey(title) { const t = title.replace(/^\/\/\s*/, '').trim(), m = ICON_FOR.find(([pre]) => t.startsWith(pre) && (t.length === pre.length || ' :+'.includes(t[pre.length]))); return m ? m[1] : null; }
+const partIcon = p => icon(p.kind === 'chain' ? 'chain' : p.kind === 'wing' ? 'wing' : p.kind === 'fin' ? 'fin' : p.kind === 'point' ? 'point' : p.role === 'body' ? 'cube' : ICONS[p.role] ? p.role : 'block', p.color, 'tic');
+const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['sym', 'sym', 'MIRROR']];
+let qbFor = ''; // what the quick bar shows now
+const qv = new V3(), qbox = new THREE.Box3();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r3 = x => Math.round(x * 1000) / 1000;
 
@@ -365,9 +420,25 @@ let undo = [], redo = [], live = null, undoLab = [], redoLab = [];
 function pushUndo(t, label) { undo.push(t); undoLab.push(label || 'Edit'); if (undo.length > 200) { undo.shift(); undoLab.shift(); } }
 const snap = () => JSON.stringify(doc);
 let quiet = false; // building thumbnails in a scratch doc: edits run without undo or redraw
-function edit(fn, label) { if (quiet) return fn(); const before = snap(); fn(); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
-function beginLive() { if (live === null) live = snap(); }
-function endLive(label) { if (live !== null) { pushUndo(live, label); redo = []; redoLab = []; live = null; save(); if (label) say(label); } }
+// MULTI-SELECT: a PART PANEL change on the selected part is copied to the other selected parts (what changed only; place, name, links stay theirs)
+let panelAct = false, liveFan = null; // panelAct: this edit came from the PART PANEL
+const FAN_SKIP = new Set(['id', 'name', 'parent', 'pos', 'rot', 'tilt', 'at', 'size0', 'hide', 'lock', 'mid', 'chain.endId', 'chain.joints']);
+const fanBegin = () => { const p = panelAct && byId(S.sel); return p && multiParts().length ? { id: p.id, base: JSON.parse(JSON.stringify(p)) } : null; };
+function fanOut(fb) {
+  const p = fb && byId(fb.id); if (!p) return;
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  const diff = (a, b, path, out) => { for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) { const ph = path ? path + '.' + k : k;
+    if (FAN_SKIP.has(ph) || JSON.stringify(a[k]) === JSON.stringify(b[k])) continue;
+    if (isObj(a[k]) && isObj(b[k])) diff(a[k], b[k], ph, out); else out.push([ph, a[k]]); } return out; };
+  const ch = diff(p, fb.base, '', []); if (!ch.length) return;
+  for (const q of multiParts()) for (const [ph, v] of ch) { const ks = ph.split('.');
+    if (q.kind !== p.kind && !(ks[0] in q)) continue; // other kinds only take the values they also have (colour, material, size...)
+    let o = q; for (const k of ks.slice(0, -1)) { if (!isObj(o[k])) o[k] = {}; o = o[k]; }
+    if (v === undefined) delete o[ks.at(-1)]; else o[ks.at(-1)] = JSON.parse(JSON.stringify(v)); }
+}
+function edit(fn, label) { if (quiet) return fn(); const before = snap(), fb = fanBegin(); fn(); fanOut(fb); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
+function beginLive() { if (live === null) { live = snap(); liveFan = fanBegin(); } }
+function endLive(label) { liveFan = null; if (live !== null) { pushUndo(live, label); redo = []; redoLab = []; live = null; save(); if (label) say(label); } }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
@@ -2568,8 +2639,8 @@ function faceSpot(name, f, r, u) { // a point on a part's surface: f / r / u = h
   return new V3(0, h.len / 2, 0).applyMatrix4(M).addScaledVector(F, ext(F) * f).addScaledVector(R, ext(R) * r).addScaledVector(U, ext(U) * u).toArray();
 }
 function eyesOn(name, s = 1, nm = 'Eye', f = 0.85, r = 0.5, u = 0.3) {
-  P({ name: nm, parentName: name, role: 'eye', w: 0.45 * s, len: 0.16 * s, d: 0.45 * s, smooth: 2, color: '#f2efe6' }, faceSpot(name, f, r, u), [0.5, 0.15, -1]);
-  P({ name: nm + 'Pupil', parentName: nm, w: 0.24 * s, len: 0.08 * s, d: 0.24 * s, smooth: 2, color: '#15161a', pos: [0, 0.12 * s, 0] });
+  P({ name: nm, parentName: name, role: 'eye', w: 0.45 * s, len: 0.16 * s, d: 0.45 * s, bev: 0.1 * s, cap: 0.04 * s, color: '#f2efe6' }, faceSpot(name, f, r, u), [0.5, 0.15, -1]);
+  P({ name: nm + 'Pupil', parentName: nm, w: 0.24 * s, len: 0.08 * s, d: 0.24 * s, bev: 0.05 * s, cap: 0.02 * s, color: '#15161a', pos: [0, 0.12 * s, 0] });
 }
 const STARTERS = {
   QUAD: () => { doc = { name: 'Quadruped', sym: true, parts: [] }; const C = '#b07a4f';
@@ -2586,27 +2657,29 @@ const STARTERS = {
     Object.assign(doc.parts.find(x => x.name === 'Body').chain, { n: 14, end: 0.2, match: false, link: false, curve: 0.6, alt: '#77a35e', joints: [{ p: [1.4, 3, 0], s: 1.05 }, { p: [-1.4, 6, 0], s: 0.8 }] });
     eyesOn('Head', 0.8, 'Eye', 0.7, 0.55, 0.45); },
   BIRD: () => { doc = { name: 'Bird', sym: true, parts: [] }; const C = '#7c8fa8';
-    P({ name: 'Body', role: 'body', w: 1.5, len: 2.2, d: 1.6, color: C, smooth: 2 }, [0, 2.3, 1.1], [0, 0, -1]);
+    P({ name: 'Body', role: 'body', w: 1.5, len: 2.2, d: 1.6, color: C, bev: 0.4, cap: 0.35, seg: 2, rings: [ring(0, 0.8, 0.8), ring(0.45, 1, 1), ring(1, 0.75, 0.7)] }, [0, 2.3, 1.1], [0, 0, -1]);
     grow('runner', 'Body', [0.4, 1.55, 0.1], [0, -1, 0], 0.6); headOf(grow('neck', 'Body', [0, 3, -0.7], [0, 1, 0], 0.45));
     grow('w:bird', 'Body', [0.7, 2.9, 0.1], [0, 1, 0], 0.7); grow('f:frill', 'Body', [0, 2.5, 1.05], [0, 0, 1], 0.7);
     P({ name: 'Beak', parentName: 'Head', w: 0.3, len: 0.55, d: 0.28, color: '#e0a83a', rings: [ring(0), ring(1, 0.05, 0.05, 0, -0.06)] }, faceSpot('Head', 0.9, 0, 0), [0, -0.25, -1]); eyesOn('Head', 0.5, 'Eye', 0.5, 0.75, 0.3); },
   FISH: () => { doc = { name: 'Fish', sym: true, parts: [] }; const C = '#4f8fb8';
-    P({ name: 'Body', role: 'body', w: 1.1, len: 3.4, d: 1.8, color: C, smooth: 2, rings: [ring(0, 0.7, 0.65), ring(0.35, 1, 1), ring(1, 0.25, 0.3)] }, [0, 2.2, -1.7], [0, 0, 1]);
+    P({ name: 'Body', role: 'body', w: 1.1, len: 3.4, d: 1.8, color: C, bev: 0.3, cap: 0.25, seg: 2, rings: [ring(0, 0.7, 0.65), ring(0.35, 1, 1), ring(1, 0.25, 0.3)] }, [0, 2.2, -1.7], [0, 0, 1]);
     grow('f:tail', 'Body', [0, 2.2, 1.66], [0, 0, 1], 0.9); grow('f:dorsal', 'Body', [0, 3.08, -0.2], [0, 1, 0], 0.6); grow('f:side', 'Body', [0.5, 1.9, -0.8], [1, 0, 0], 0.6);
     eyesOn('Body', 0.6, 'Eye', 0.75, 0.75, 0.25); },
   INSECT: () => { doc = { name: 'Insect', sym: true, parts: [] }; const C = '#3d4a2e';
-    P({ name: 'Body', role: 'body', w: 1.1, len: 1.3, d: 0.9, color: C, smooth: 1, bev: 0.3, cap: 0.3, seg: 2 }, [0, 1.6, 0.65], [0, 0, -1]);
-    P({ name: 'Head', role: 'head', parentName: 'Body', w: 0.9, len: 0.8, d: 0.8, color: C, smooth: 2 }, [0, 1.65, -0.62], [0, 0, -1]);
-    P({ name: 'Abdomen', parentName: 'Body', w: 1.3, len: 2.2, d: 1.1, color: '#5a6b3a', smooth: 2, rings: [ring(0, 0.6, 0.6), ring(0.4, 1, 1), ring(1, 0.3, 0.3)] }, [0, 1.7, 0.62], [0, 0.25, 1]);
+    P({ name: 'Body', role: 'body', w: 1.1, len: 1.3, d: 0.9, color: C, bev: 0.3, cap: 0.3, seg: 2 }, [0, 1.6, 0.65], [0, 0, -1]);
+    P({ name: 'Head', role: 'head', parentName: 'Body', w: 0.9, len: 0.8, d: 0.8, color: C, bev: 0.22, cap: 0.2, seg: 2 }, [0, 1.65, -0.62], [0, 0, -1]);
+    P({ name: 'Abdomen', parentName: 'Body', w: 1.3, len: 2.2, d: 1.1, color: '#5a6b3a', bev: 0.3, cap: 0.3, seg: 2, rings: [ring(0, 0.6, 0.6), ring(0.4, 1, 1), ring(1, 0.3, 0.3)] }, [0, 1.7, 0.62], [0, 0.25, 1]);
     for (const z of [-0.4, 0, 0.4]) grow('spider', 'Body', [0.45, 1.16, z], [0, -1, 0], 0.45);
     grow('w:bee', 'Body', [0.3, 2.04, 0.1], [0, 1, 0]); grow('g:antenna', 'Head', faceSpot('Head', 0.6, 0.3, 0.9), [0.2, 1, -0.5], 0.8); eyesOn('Head', 0.55, 'Eye', 0.6, 0.75, 0.2); },
   SPIDER: () => { doc = { name: 'Spider', sym: true, parts: [] }; const C = '#2c2a33';
-    P({ name: 'Body', role: 'body', w: 1.3, len: 1.4, d: 0.9, color: C, smooth: 2 }, [0, 1.5, 0.7], [0, 0, -1]);
-    P({ name: 'Abdomen', parentName: 'Body', w: 2, len: 2.2, d: 1.7, color: '#3b3442', smooth: 2 }, [0, 1.7, 0.66], [0, 0.3, 1]);
+    P({ name: 'Body', role: 'body', w: 1.3, len: 1.4, d: 0.9, color: C, bev: 0.3, cap: 0.3, seg: 2 }, [0, 1.5, 0.7], [0, 0, -1]);
+    P({ name: 'Abdomen', parentName: 'Body', w: 2, len: 2.2, d: 1.7, color: '#3b3442', bev: 0.5, cap: 0.45, seg: 2, rings: [ring(0, 0.7, 0.7), ring(0.45, 1, 1), ring(1, 0.6, 0.6)] }, [0, 1.7, 0.66], [0, 0.3, 1]);
     for (const z of [-0.45, -0.15, 0.15, 0.45]) grow('spider', 'Body', [0.64, 1.5, z], [1, 0, 0], 0.7);
     eyesOn('Body', 0.3, 'Eye', 0.85, 0.3, 0.5); eyesOn('Body', 0.22, 'EyeSmall', 0.8, 0.6, 0.2); },
-  BLOB: () => { doc = { name: 'Blob', sym: true, parts: [] };
-    P({ name: 'Body', role: 'body', w: 2.6, len: 2.2, d: 2.4, color: '#6fbf73', smooth: 2, rings: [ring(0, 0.9, 0.9), ring(0.4, 1.05, 1.05), ring(1, 0.7, 0.7)] }, [0, 0, 0], [0, 1, 0]);
+  CUBE: () => { doc = { name: 'Cube', sym: true, parts: [] }; const C = '#6fbf73';
+    P({ name: 'Body', role: 'body', w: 2.6, len: 2.2, d: 2.4, color: C, bev: 0.45, cap: 0.4, seg: 2, rings: [ring(0, 0.92, 0.92), ring(0.5, 1, 1), ring(1, 0.88, 0.88)] }, [0, 0.45, 0], [0, 1, 0]);
+    P({ name: 'Foot', role: 'leg', parentName: 'Body', w: 0.8, len: 0.5, d: 1, color: '#4f9a55', bev: 0.18, cap: 0.12, seg: 2 }, [0.7, 0.5, -0.1], [0, -1, 0]);
+    P({ name: 'Ear', parentName: 'Body', w: 0.6, len: 0.6, d: 0.3, color: C, bev: 0.12, cap: 0.08, seg: 2, rings: [ring(0), ring(1, 0.4, 0.6)] }, [0.85, 2.6, 0.2], [0.35, 1, 0]);
     eyesOn('Body', 0.9, 'Eye', 0.85, 0.35, 0.25); },
 };
 for (const [k, fn] of Object.entries(STARTERS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => loadStarter(fn, 'Starter: ' + k.toLowerCase() + ' body. Try PROPORTIONS and MUTATE (CREATURE box).'); $('bodyRow').appendChild(b); }
@@ -2725,7 +2798,7 @@ const prow = (host, cap) => { const r = document.createElement('div'); r.classNa
 const pbt = (host, label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; if (cls) x.className = cls; host.appendChild(x); return x; };
 const pcol = (host, cap, get, set) => { const r = prow(host, cap), c = document.createElement('input'); c.type = 'color'; c.value = get() || '#ffffff'; c.oninput = () => { beginLive(); set(c.value); changed(true); }; c.onchange = () => endLive(cap + ' ' + c.value); r.appendChild(c); return r; };
 function finProps(p) {
-  const f = p.fin, fs = section('FIN SHAPE', true);
+  const f = p.fin, fs = section('FIN SHAPE', true); fs.dataset.q = 'shape';
   const st = prow(fs, 'STYLE');
   for (const [k, F] of Object.entries(FINS)) pbt(st, F.label, () => edit(() => { Object.assign(f, newFin(k, f.h / FINS[k].f.h), { c2: f.c2, op: f.op }); }, 'Fin style ' + F.label));
   toggles(fs, 'SHAPE', [['sail', 'SAIL'], ['tri', 'POINTED'], ['tail', 'FORK'], ['fan', 'FAN']], () => f.shape, v => f.shape = v);
@@ -2858,7 +2931,7 @@ function renderTree() {
     const b = document.createElement('button'); b.className = 'node' + (p.id === S.sel ? ' on' : S.multi.includes(p.id) ? ' on multi' : '') + (flagUp(p, 'hide') ? ' hid' : '');
     b.style.paddingLeft = (5 + depth * 12) + 'px';
     const badge = p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : p.kind === 'point' ? 'ATT' : (p.rep.n > 1 ? 'x' + p.rep.n : '');
-    b.innerHTML = `<span class="sw" style="background:${esc(p.color)}"></span><span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span><span class="ico${p.hide ? ' on' : ''}" data-f="hide" title="HIDE in the view (export keeps it)">${p.hide ? '◌' : '👁'}</span><span class="ico${p.lock ? ' on' : ''}" data-f="lock" title="LOCK: clicks in the view go through it">🔒</span>`;
+    b.innerHTML = `${partIcon(p)}<span>${esc(p.name)}</span><span class="kind">${badge}${mirrored(p) ? ' ⇋' : ''}</span><span class="ico${p.hide ? ' on' : ''}" data-f="hide" title="HIDE in the view (export keeps it)">${p.hide ? '◌' : '👁'}</span><span class="ico${p.lock ? ' on' : ''}" data-f="lock" title="LOCK: clicks in the view go through it">🔒</span>`;
     b.onclick = e => { const f = e.target.dataset && e.target.dataset.f;
       if (f) { const on = !p[f]; return edit(() => { p[f] = on; }, (f === 'hide' ? (on ? 'Hidden: ' : 'Shown: ') : (on ? 'Locked: ' : 'Unlocked: ')) + p.name); }
       if (e.shiftKey && S.sel && p.id !== S.sel) return toggleMulti(p.id);
@@ -2900,10 +2973,14 @@ function toggles(host, caption, items, get, set) {
 const UI = (() => { try { return JSON.parse(localStorage.getItem(LS + 'UI')) || {}; } catch (e) { return {}; } })();
 UI.closed = UI.closed || {}; UI.adv = UI.adv || {};
 function saveUI() { try { localStorage.setItem(LS + 'UI', JSON.stringify(UI)); } catch (e) {} }
-const SHUT = new Set(['// REFERENCE IMAGE', '// REPEAT']); // closed until opened once
+const SHUT = new Set(['// REFERENCE IMAGE', '// REPEAT', '// HISTORY', '// COMPARE', '// PATTERNS', '// POSES + ANIMATION', '// COLORS + VARIANTS']); // closed until opened once
+if ((UI.uiv || 0) < 19) { // v19: a simpler first look, once (an older saved layout stays under WINDOW > Workspace > My old layout)
+  if (UI.layout) { UI.workspaces = UI.workspaces || {}; UI.workspaces['My old layout'] = UI.layout; delete UI.layout; }
+  for (const k of SHUT) delete UI.closed[k]; UI.uiv = 19; saveUI(); }
 const boxKey = b => b.querySelector(':scope > .t').textContent;
 function initBox(b) {
-  const k = boxKey(b), t = b.querySelector(':scope > .t');
+  const k = boxKey(b), t = b.querySelector(':scope > .t'), ik = iconKey(k);
+  if (ik && !t.querySelector('.ic')) { t.insertAdjacentHTML('afterbegin', icon(ik)); t.classList.add('hasIc'); }
   t.tabIndex = 0; t.setAttribute('role', 'button');
   b.classList.toggle('closed', k in UI.closed ? UI.closed[k] : SHUT.has(k));
   t.setAttribute('aria-expanded', String(!b.classList.contains('closed')));
@@ -2918,6 +2995,7 @@ function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns whe
   host.appendChild(d); initAdv(d, boxKey(host.closest('.box'))); return d.lastChild;
 }
 function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
+for (const t of ['click', 'input', 'change']) $('props').addEventListener(t, () => { panelAct = true; setTimeout(() => panelAct = false); }, true);
 for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
 if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
 
@@ -3053,8 +3131,9 @@ const MENUS = {
   VIEW: () => [{ l: 'Shading', k: 'Z', sub: () => SHADES.map(([v, l]) => ({ l, f: () => setShade(v), on: () => curShade() === v })) },...[['persp', '3D'], ['front', 'Front'], ['side', 'Side'], ['back', 'Back'], ['top', 'Top']].map(([v, l]) => ({ l, f: () => setView(v), on: () => curView === v })), { l: 'Frame all', k: 'F', f: frameAll }, SEP,
     { l: 'Silhouette', f: () => { S.sil = !S.sil; changed(); renderVbar(); }, on: () => S.sil }, { l: 'Walk preview', f: toggleWalk, on: () => !!walk },
     btnItem('bXray', 'X-ray'), btnItem('bGrid', 'Grid'), btnItem('bDummy', '5-stud dummy'), SEP,
-    { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar }],
-  WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), on: () => !b.classList.contains('gone'),
+    { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar },
+    { l: 'Quick bar (icons over the selected part)', f: () => { UI.noQbar = !UI.noQbar; saveUI(); renderQbar(); }, on: () => !UI.noQbar }],
+  WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), ic: iconKey(b.dataset.pane), on: () => !b.classList.contains('gone'),
       f: () => { b.classList.toggle('gone'); if (!b.classList.contains('gone')) { b.classList.remove('closed'); b.scrollIntoView({ block: 'nearest' }); } saveLayout(); } })), SEP,
     ...[['noL', 'Left dock'], ['noR', 'Right dock'], ['noT', 'Top dock'], ['noB', 'Bottom dock']].map(([c, l]) => ({ l, on: () => !$('app').classList.contains(c), f: () => { $('app').classList.toggle(c); UI[c] = $('app').classList.contains(c); saveLayout(); renderVbar(); } })), SEP,
     { l: 'Workspace', sub: () => [{ l: 'Default', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Default layout'); } }, ...Object.keys(workspaces()).map(n => ({ l: n, f: () => { applyLayout(workspaces()[n]); saveLayout(); say('Workspace ' + n); } })), SEP,
@@ -3072,7 +3151,7 @@ function buildMenu(items) {
   for (const it of items) {
     if (it.sep) { m.appendChild(Object.assign(document.createElement('div'), { className: 'msep' })); continue; }
     const r = document.createElement('div'), on = it.on ? it.on() : undefined; r.className = 'mi' + (it.sub ? ' sub' : '');
-    r.innerHTML = `<span class="ck">${on ? '✓' : ''}</span><span>${esc(it.l)}</span><span class="k">${it.sub ? '▸' : esc(it.k || '')}</span>`;
+    r.innerHTML = `<span class="ck">${on ? '✓' : ''}</span>${it.ic ? icon(it.ic) : ''}<span>${esc(it.l)}</span><span class="k">${it.sub ? '▸' : esc(it.k || '')}</span>`;
     if (it.sub) r.appendChild(buildMenu(it.sub())); else r.onclick = e => { e.stopPropagation(); closeMenus(); it.f(); };
     m.appendChild(r);
   }
@@ -3138,14 +3217,14 @@ applyTheme();
 function renderProps() {
   propInputs.length = 0; $('props').innerHTML = '';
   const p = byId(S.sel);
-  if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Select a part in the view or the list. ADD grows new parts out of a selected creature.</div>'); return; }
+  if (!p) { const b = section('PART'); b.insertAdjacentHTML('beforeend', '<div class="note">Click a part of your creature (in the view or the PARTS list). Round icons pop up over it: click one to jump to that setting here. Shift + click picks more parts; changes here then hit all of them.</div>'); return; }
   if (S.wedit === p.id) return shapeProps(p);
   const par = p.parent && byId(p.parent);
   const b = section(p.kind === 'chain' ? 'CHAIN' : p.kind === 'wing' ? 'WING' : p.kind === 'fin' ? 'FIN' : p.kind === 'point' ? 'ATTACH POINT' : 'BLOCK');
   const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
   nm.onchange = () => edit(() => { p.name = nm.value.replace(/[^A-Za-z0-9_]+/g, '') || p.name; }, 'Renamed');
   const nr = document.createElement('div'); nr.className = 'row'; nr.innerHTML = '<span class="cap">NAME</span>'; nm.style.width = '170px'; nr.appendChild(nm); b.appendChild(nr);
-  if (multiParts().length) b.insertAdjacentHTML('beforeend', '<div class="note"><b>+ ' + multiParts().length + ' MORE SELECTED</b> (Shift + click adds / removes): gizmo MOVE / ROTATE, COLOR and DELETE act on all of them.</div>');
+  if (multiParts().length) b.insertAdjacentHTML('beforeend', '<div class="note"><b>+ ' + multiParts().length + ' MORE SELECTED</b> (Shift + click adds / removes): every change in this panel, gizmo MOVE / ROTATE and DELETE act on all of them.</div>');
   // colour
   const cr = document.createElement('div'); cr.className = 'row'; cr.innerHTML = '<span class="cap">COLOR</span>';
   const ci = document.createElement('input'); ci.type = 'color'; ci.value = p.color;
@@ -3154,14 +3233,16 @@ function renderProps() {
   cr.appendChild(ci);
   const chips = document.createElement('div'); chips.className = 'chips';
   for (const c of [...new Set(doc.parts.map(x => x.color))].slice(0, 14)) { const s = document.createElement('button'); s.className = 'chip'; s.style.background = c; s.title = c; s.onclick = () => edit(() => { p.color = c; for (const q of multiParts()) q.color = c; }, 'Colour ' + c); chips.appendChild(s); }
-  cr.appendChild(chips); b.appendChild(cr);
+  cr.appendChild(chips); b.appendChild(cr); cr.dataset.q = 'color';
   // SYMMETRY X: set on this part, its children (and theirs) follow it again
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
-  toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; });
+  toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; }); b.lastChild.dataset.q = 'sym';
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
-  if (p.kind !== 'point') toggles(b, 'MATERIAL', [['', 'PLASTIC'], ['SmoothPlastic', 'SMOOTH'], ['Neon', 'NEON'], ['Glass', 'GLASS'], ['Metal', 'METAL'], ['Foil', 'FOIL'], ['Ice', 'ICE'], ['ForceField', 'FORCE']], () => p.mat || '', v => p.mat = v);
+  if (p.kind !== 'point') toggles(b, 'MATERIAL', [['', 'PLASTIC'], ['SmoothPlastic', 'SMOOTH'], ['Neon', 'NEON'], ['Glass', 'GLASS'], ['Metal', 'METAL'], ['Foil', 'FOIL'], ['Ice', 'ICE'], ['ForceField', 'FORCE']], () => p.mat || '', v => p.mat = v); if (p.kind !== 'point') b.lastChild.dataset.q = 'mat';
   if (p.kind === 'point') b.insertAdjacentHTML('beforeend', '<div class="note">ATTACH POINT: exports as a tiny mesh named ' + esc(p.name) + '_Att; Roblox\'s 3D importer turns it into an Attachment (weapons, saddles, hats, VFX). Name it for its job (Mouth, Saddle, HandGrip). +Y (yellow tip) = the attachment\'s up. Mirror twins get _L / _R. Listed in _colors.json under "attachments".</div>');
+  const k0 = b.children.length;
   if (p.kind !== 'wing' && p.kind !== 'fin' && p.kind !== 'point') field(b, p.kind === 'chain' ? 'W / D' : 'W / L / D', () => p.kind === 'chain' ? [p.w, p.d] : [p.w, p.len, p.d], v => { if (p.kind === 'chain') { p.w = Math.max(0.02, v[0]); p.d = Math.max(0.02, v[1]); } else { p.w = Math.max(0.02, v[0]); p.len = Math.max(0.02, v[1]); p.d = Math.max(0.02, v[2]); } });
+  if (b.children[k0]) b.children[k0].dataset.q = 'size';
   if (p.kind === 'block' && par && !(par.kind === 'chain' && par.chain.endId === p.id)) { const lr = document.createElement('div'); lr.className = 'row'; const lb = document.createElement('button'); lb.textContent = 'LINK TO PARENT'; lb.className = 'pri'; lb.onclick = linkToParent; lr.appendChild(lb); lr.insertAdjacentHTML('beforeend', '<span class="note">a link (with joints) joins it to ' + esc(par.name) + '</span>'); b.appendChild(lr); }
   if (!S.creator) { const er = document.createElement('div'); er.className = 'row'; const eb = document.createElement('button'); eb.textContent = 'EDIT ALONE'; eb.onclick = () => editAlone(p); er.appendChild(eb); pbt(er, 'COPY PART CODE', () => partCode(p)); er.insertAdjacentHTML('beforeend', '<span class="note">part creator: this part + children on their own; save to the library</span>'); b.appendChild(er); }
   if (p.kind !== 'point') { const rr = prow(b, 'RESET'), isEnd = par && par.kind === 'chain' && par.chain.endId === p.id;
@@ -3181,7 +3262,7 @@ function renderProps() {
   if (p.kind === 'fin') return finProps(p);
   if (p.kind === 'point') return;
   // shape
-  const sh = section('SHAPE');
+  const sh = section('SHAPE'); sh.dataset.q = 'shape';
   const pr = document.createElement('div'); pr.className = 'row';
   for (const k of Object.keys(PRESETS)) { if (p.kind === 'chain' && !['box', 'bevel', 'round', 'oct', 'diamond'].includes(k)) continue; const x = document.createElement('button'); x.textContent = k.toUpperCase(); x.onclick = () => applyPreset(k); pr.appendChild(x); }
   sh.appendChild(pr);
@@ -3280,7 +3361,7 @@ function renderProps() {
   if (p.kind !== 'point') decalProps(p);
   // rings
   if (p.kind === 'block') {
-    const rg = section('RINGS', S.mode === 'rings');
+    const rg = section('RINGS', S.mode === 'rings'); rg.dataset.q = 'rings';
     const cr = document.createElement('div'); cr.className = 'row';
     [...p.rings].sort((a, b) => a.t - b.t).forEach((r, k, all) => {
       const i = p.rings.indexOf(r), x = document.createElement('button');
@@ -3311,7 +3392,7 @@ function wingProps(p) {
   const w = p.wing, row = (host, cap) => { const r = document.createElement('div'); r.className = 'row'; if (cap) r.innerHTML = `<span class="cap">${cap}</span>`; host.appendChild(r); return r; };
   const bt = (host, label, fn, on, cls) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; if (on) x.classList.add('on'); if (cls) x.className += ' ' + cls; host.appendChild(x); return x; };
   const colIn = (host, cap, get, set) => { const r = row(host, cap), c = document.createElement('input'); c.type = 'color'; c.value = get(); c.oninput = () => { beginLive(); set(c.value); changed(true); }; c.onchange = () => endLive(cap + ' ' + c.value); r.appendChild(c); return r; };
-  const ws = section('WING SHAPE', true);
+  const ws = section('WING SHAPE', true); ws.dataset.q = 'shape';
   const eb = row(ws); bt(eb, 'EDIT AS SHAPES', () => enterShapes(p), false, 'pri'); eb.insertAdjacentHTML('beforeend', '<span class="note">in the part creator: move single feathers, fingers, panes</span>');
   const st = row(ws, 'STYLE');
   for (const [k, W] of Object.entries(WINGS)) bt(st, W.label, () => edit(() => { Object.assign(w, newWing(k, w.span / WINGS[k].w.span), { flip: w.flip }); if (W.w.type === 'insect') p.color = '#3a3f46'; }, 'Wing style ' + W.label));
@@ -3396,8 +3477,36 @@ function shapeProps(p) {
 function renderPropsValues() { for (const [inp, g] of propInputs) if (document.activeElement !== inp) inp.value = r3(g()); }
 
 // ---------------------------------------------------------------- wiring
-function changed(fromInput) { if (walk) stopWalk(); if (S.anim) stopAnim(); rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); }
-function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); }
+function changed(fromInput) { if (fromInput && liveFan) fanOut(liveFan); if (walk) stopWalk(); if (S.anim) stopAnim(); rebuild(); save(); if (!dragging) syncProxy(); renderTree(); if (!fromInput) { renderProps(); renderLayers(); if (PE.open) renderPE(); } else if (PE.open) drawPE(); refreshLeft(); renderQbar(); }
+function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); renderQbar(); }
+// QUICK BAR: round icons over the selected part; a click opens that spot of the PART PANEL, scrolls to it and makes it flash
+function renderQbar() {
+  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => $('props').querySelector(`[data-q="${t}"]`)) : [], n = multiParts().length;
+  const key = p ? [p.id, p.name, n, ...has.map(x => x[0])].join('|') : '';
+  if (key === qbFor) return; qbFor = key; q.innerHTML = ''; q.classList.toggle('on', !!p); if (!p) return;
+  q.insertAdjacentHTML('beforeend', `<span class="nm">${esc(p.name)}${n ? ' + ' + n + ' more' : ''}</span>`);
+  has.forEach(([t, ik, l], i) => { const b = document.createElement('button'); b.dataset.l = l; b.title = l + ': show it in the PART PANEL'; b.style.setProperty('--c', ICONS[ik][0]);
+    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => jumpTo(t); q.appendChild(b); });
+}
+function jumpTo(t) {
+  const pb = $('propsBox'), dk = pb.closest('.dock'); pb.classList.remove('gone'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (pb.classList.contains('closed')) toggleBox(pb.querySelector(':scope > .t'));
+  const el = $('props').querySelector(`[data-q="${t}"]`); if (!el) return;
+  const sec = el.closest('.box'); if (sec && sec.classList.contains('closed')) toggleBox(sec.querySelector(':scope > .t'));
+  const d = el.closest('details'); if (d) d.open = true;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+function placeQbar() { // every frame: follow the part on screen; hidden while dragging, editing a wing alone, walking or playing a clip
+  const q = $('qbar'); if (!q.classList.contains('on')) return;
+  const p = byId(S.sel); if (!p || dragging || cdrag || pdrag || S.wedit || walk || S.anim) { q.style.visibility = 'hidden'; return; }
+  qbox.makeEmpty(); for (const m of meshList) if (m.userData.pid === p.id && !m.userData.mir && !m.userData.decal) qbox.expandByObject(m);
+  if (qbox.isEmpty()) { q.style.visibility = 'hidden'; return; }
+  qbox.getCenter(qv); qv.y = qbox.max.y + 0.15; qv.project(cam); // the top middle of the part
+  const v = $('view'), W = v.clientWidth, H = v.clientHeight, hw = q.offsetWidth / 2;
+  q.style.visibility = qv.z > 1 ? 'hidden' : '';
+  let x = (qv.x + 1) / 2 * W, y = (1 - qv.y) / 2 * H - 8;
+  if (tc.object && tc.visible !== false) { tc.object.getWorldPosition(qv).project(cam); const gx = (qv.x + 1) / 2 * W, gy = (1 - qv.y) / 2 * H; if (Math.abs(x - gx) < hw + 60 && y > gy - 90) y = gy - 90; } // stay clear of the gizmo
+  q.style.left = Math.max(hw + 6, Math.min(W - hw - 6, x)) + 'px'; q.style.top = Math.max(q.offsetHeight + 46, Math.min(H - 8, y)) + 'px';
+}
 $('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
 $('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
 $('bDeer').onclick = () => loadStarter(starterDeer, 'Starter: Lantern-Antler Deer style');
@@ -4070,7 +4179,7 @@ function fly() {
   v.normalize().multiplyScalar((has('shift') ? 3 : 1) * (cam === persp ? 6 : 6 / ortho.zoom) * dt); // studs per second
   cam.position.add(v); (cam === persp ? orbit : orbitO).target.add(v);
 }
-(function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); renderer.render(scene, cam); })();
+(function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); renderer.render(scene, cam); placeQbar(); })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList };
 }
 </script>

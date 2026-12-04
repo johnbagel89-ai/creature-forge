@@ -13,6 +13,8 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 ## Use
 
+- QUICK BAR: select a part and round icons pop up over it (COLOUR, MATERIAL, SHAPE, SIZE, RINGS, MIRROR). Click one: the PART PANEL opens there, scrolls to it and flashes it. VIEW menu > Quick bar turns it off.
+- First look: rarely used panels (HISTORY, POSES, COMPARE, COLORS, PATTERNS, REFERENCE) start folded; every panel title has a small colour icon. An older saved layout is kept once as WINDOW > Workspace > My old layout.
 - Panels: click a box title to fold it (remembered). ADVANCED OPTIONS in each box holds the extra settings. HIDE TOOLS / HIDE PARTS (top bar) widens the view.
 - SELECT: click a part. Drag a part = it slides over its parent. Drag a link's end block = the link swings and follows. Drag a joint dot = the link bends.
 - SILHOUETTE (top bar): flat black on light grey, to judge the outline. ? TIPS: the first-visit tips again.
@@ -44,7 +46,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - PATTERNS (left panel) > PATTERN EDITOR: a square tile editor. DRAW (click corners), RECT, SHAPE (n-sided or star), SELECT (drag to move, drag red corners, wheel = turn, Shift + wheel = size, Del, Ctrl+D). Grid snap (Shift = free). Whole-pattern MIRROR X / Y and RADIAL copies. Presets: STRIPES, SPOTS, DIAMONDS, CHEVRON, TIGER, SCALES, STARS. Patterns are saved in the project and kept when loading a starter.
 - Put a pattern ON SELECTED PART or ON WHOLE CREATURE. Each use (layer) has: parts list (+ SELECTED PART, + CHILDREN), FROM (ALL SIDES / FRONT / SIDE / BACK / TOP / MY VIEW = the current camera), SIZE, TURN, RAISE (plate height), COLOR, TILE / ONCE; advanced: SLIDE, JITTER, THROUGH (both sides). The pattern is real raised geometry clipped to the part surface; it follows the part, its mirror twin and its repeat copies, and exports as `<Part>_Pattern<n>` meshes.
 - REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
-- BODY starters (FILE box): QUAD, BIPED, SERPENT, BIRD, FISH, INSECT, SPIDER, BLOB. Their parts carry a ROLE (part panel, advanced: BODY / HEAD / NECK / LEG / ARM / TAIL).
+- BODY starters (FILE box): QUAD, BIPED, SERPENT, BIRD, FISH, INSECT, SPIDER, CUBE (all blocky: FLAT with bevels, no BLOB surface). Their parts carry a ROLE (part panel, advanced: BODY / HEAD / NECK / LEG / ARM / TAIL).
 - PROPORTIONS (CREATURE box): HEAD, BODY, LEGS, ARMS, NECK, TAIL sliders scale every part with that role. LEGS lifts the body so the feet stay on the ground.
 - PLANT ON GROUND (CREATURE box): moves the whole creature up or down so its lowest point (the feet) sits on the grid. One undo step.
 - MUTATE (CREATURE box): 6 random takes on the creature (AMOUNT SMALL / MEDIUM / WILD, CHANGE SHAPE + COLOR / SHAPE / COLOR). Click one to use it (Ctrl+Z goes back), AGAIN = 6 new ones.
@@ -72,7 +74,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
   Empty columns and rows disappear. Drag the thin bar on a column / row's view side to size it. A plain click on a title still folds the panel. WINDOW menu: show / hide each panel, left / right / top / bottom dock, SHOW ALL PANELS, DOCK ALL FLOATING PANELS, RESET LAYOUT. WINDOW > WORKSPACE: save the layout under a name (e.g. Modeling, Painting) and switch between them. The layout is remembered in this browser.
 - CLIP PRESETS (POSES box, PRESET row): IDLE (breathe + nod), WALK (4 step poses, loops in 1.25 s), ATTACK (wind up, strike, jaws open). Each makes its poses + a clip from the rest pose; pressing it again replaces them. WALK needs legs; mirror twins step together (turn SYM off on the legs for a real gait).
 - RANDOM CREATURE (CREATURE box): a random body starter, mutated, new colours (whites and blacks stay), new name. One undo step.
-- PARTS list: SEARCH box filters by name. Eye icon = HIDE (not drawn, not clickable); lock = LOCK (can't be picked or dragged in the view; ADD and LOOP CUT still work on it). Shift + click (view or list) = MULTI-SELECT: gizmo moves / turns them all, colour and Del apply to all.
+- PARTS list: SEARCH box filters by name. Eye icon = HIDE (not drawn, not clickable); lock = LOCK (can't be picked or dragged in the view; ADD and LOOP CUT still work on it). Shift + click (view or list) = MULTI-SELECT: gizmo moves / turns them all, Del deletes all, and every PART PANEL change (material, shape, surface, size, rings...) is copied to all of them (only what you changed; each keeps its place and name). Each part shows a small icon for its role (head, eye, leg, arm, tail, neck, body, chain, wing, fin) in its own colour.
 - HISTORY box: every undo step by name; click one to jump there.
 - SAVES (FILE box): + SAVE POINT (named), SNAPSHOTS lists them with LOAD / DELETE. An automatic one every 3 minutes of work. Kept in this browser only (20 named + 10 automatic).
 - RESET row (part panel): TURN, SIZE (back to the size it was made with), POINT OUT (turns the part straight out of its parent's surface).
