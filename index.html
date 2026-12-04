@@ -444,7 +444,8 @@ function fanOut(fb) {
     let o = q; for (const k of ks.slice(0, -1)) { if (!isObj(o[k])) o[k] = {}; o = o[k]; }
     if (v === undefined) delete o[ks.at(-1)]; else o[ks.at(-1)] = JSON.parse(JSON.stringify(v)); }
 }
-function edit(fn, label) { if (quiet) return fn(); const before = snap(), fb = fanBegin(); fn(); fanOut(fb); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
+let editHook = null;
+function edit(fn, label) { if (quiet) return fn(); const before = snap(), fb = fanBegin(); fn(); if (editHook) { const k = editHook; editHook = null; k(); } fanOut(fb); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
 function beginLive() { if (live === null) { live = snap(); liveFan = fanBegin(); } }
 function endLive(label) { liveFan = null; if (live !== null) { pushUndo(live, label); redo = []; redoLab = []; live = null; save(); if (label) say(label); } }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
@@ -1671,7 +1672,20 @@ function addWing(h, a) {
     doc.parts.push(p); setWorldOf(p, new M4().setPosition(pl.pt)); S.sel = p.id;
   }, `Added ${L.label} wing to ${par.name}: shape it in the WING panel`);
 }
-function doAdd(h) {
+function doAdd(h) { // a part selected before adding is the new part's parent (the part you just added does not count: keep adding to the same one)
+  const pick = S.sel && S.sel === S.lastAdd ? S.addTo : S.sel, tgt = pick && byId(pick);
+  S.addTo = tgt ? tgt.id : null; editHook = null;
+  if (tgt && tgt.kind !== 'point' && tgt.id !== h.p.id) {
+    const had = new Set(doc.parts.map(p => p.id));
+    editHook = () => { for (const q of doc.parts) if (!had.has(q.id) && q.parent === h.p.id) {
+      const W = worldM(q).clone(); q.parent = tgt.id; q.at = 0; setWorldOf(q, W);
+      if (q.kind === 'chain') q.chain.link = false; // its root stays on the spot you clicked, not slid over the new parent
+    } };
+  }
+  doAdd0(h); editHook = null; S.lastAdd = S.sel;
+  if (tgt && tgt.id !== h.p.id && S.sel !== S.addTo) say('Added under ' + tgt.name + ' (the selected part)');
+}
+function doAdd0(h) {
   if (libAsset(S.limb)) return addAsset(addPlan(h));
   if (S.limb.startsWith('w:')) return addWing(h, addPlan(h));
   if (S.limb !== 'block') return addLimb(h, addPlan(h));
@@ -2863,7 +2877,7 @@ const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['pai
 const HELP = {
   select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, middle drag = move, left drag on empty space = box select (Shift = add; WIREFRAME shading selects through), Z = shading, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
-  add: 'ADD: hover a part, click = new block grows out of that spot. LINK ON: drag the new block away and a link joins them.',
+  add: 'ADD: hover a part, click = new block grows out of that spot. A part selected first becomes its parent. LINK ON: drag the new block away and a link joins them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
   cut: 'LOOP CUT: hover a block, click = new ring (click an existing ring = edit it in RINGS). Rings shape the block (taper, bulge, droop, point).',
   rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
@@ -2924,7 +2938,7 @@ function modePane(m) { // the mode's own panel goes right under TOOLS (unless it
   showPane(b); b.scrollIntoView({ block: 'nearest' });
   b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
 }
-function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } const was = S.mode; S.mode = m; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); if (m !== was) modePane(m); }
+function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } const was = S.mode; S.mode = m; if (m !== was) S.lastAdd = S.addTo = null; hoverMark = null; const sp = byId(S.sel); if (m === 'rings') S.ring = sp && sp.kind === 'block' ? 0 : -1; if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); if (m !== was) modePane(m); }
 function renderVbar() {
   $('vbar').innerHTML = '';
   for (const v of ['persp', 'front', 'side', 'back', 'top']) { const b = document.createElement('button'); b.textContent = v === 'persp' ? '3D' : v.toUpperCase(); b.classList.toggle('on', v === curView); b.onclick = () => setView(v); $('vbar').appendChild(b); }
