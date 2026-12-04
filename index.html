@@ -167,7 +167,8 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 .ic{width:14px;height:14px;flex:none;display:block}
 .box>.t.hasIc{justify-content:flex-start;align-items:center}.box>.t.hasIc::after{margin-left:auto}
 .box>.t .ic{transition:transform .15s}.box>.t:hover .ic{transform:rotate(-10deg) scale(1.2)}
-.mi .ic{width:13px;height:13px;margin:0 -4px 0 -2px}
+.mi .ic{width:13px;height:13px;margin:0 -4px 0 -2px}.mi .ic path:not(.cut){fill:#fff} /* WINDOW menu: white icons */
+.ic .cut{stroke:var(--panel)}
 .node .tic{width:13px;height:13px;flex:none}
 #qbar{position:absolute;z-index:4;display:none;gap:5px;align-items:center;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap}
 #qbar.on{display:flex}
@@ -356,7 +357,7 @@ const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (n
   paint: ['#ff8fb0', 'M8 1s5 5.5 5 9a5 5 0 0 1-10 0c0-3.5 5-9 5-9z'], cut: ['#ffb070', 'M1 6h5v4H1zM10 6h5v4h-5zM7 1h2v14H7z'],
   creature: ['#f0a868', circ(3, 7, 1.6) + circ(6, 3.6, 1.6) + circ(10, 3.6, 1.6) + circ(13, 7, 1.6) + 'M4 11.5a4 3.5 0 1 0 8 0a4 3.5 0 1 0-8 0z'],
   poses: ['#7fe0d0', 'M4 2l10 6-10 6z'], compare: ['#c0c8d8', 'M1 3h6v10H1zM9 3h6v10H9z'],
-  colors: ['#ff9f6b', circ(8, 8, 7) + circ(5, 6, 1.3) + circ(8.5, 4.2, 1.3) + circ(11.5, 6.5, 1.3) + circ(7, 11.3, 1.7)],
+  colors: ['#ff9f6b', circ(8, 8, 7) + circ(4.6, 6.2, 1.7) + circ(7.8, 3.9, 1.7) + circ(11.4, 5.6, 1.7) + circ(11.6, 9.6, 1.6) + circ(6.5, 11.2, 2.2)],
   patterns: ['#d7a8ff', 'M1 1h4.7v4.7H1zM10.3 1H15v4.7h-4.7zM5.7 5.7h4.6v4.6H5.7zM1 10.3h4.7V15H1zM10.3 10.3H15V15h-4.7z'],
   ref: ['#9fd38a', 'M1 2h14v12H1zM3 12h10L9.5 6.5 7 10 5.5 8.5z' + circ(11.5, 5, 1.2)],
   parts: ['#8fb8ff', 'M1 2h4v3H1zM7 3h8v1.4H7zM4 7h4v3H4zM10 8h5v1.4h-5zM4 12h4v3H4zM10 13h5v1.4h-5z'],
@@ -369,14 +370,14 @@ const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (n
   rings: ['#ffb3de', 'M8 1.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 3a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3zM8 8.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 10a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3z'],
   feather: ['#ffd9a0', 'M14 1C7 2 4 6.5 4 11.5L1.5 15h1.6L5 12.5C10 12.5 14 8 14 1z'], panes: ['#a8e8ff', 'M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z'],
   pencil: ['#ffcf6b', 'M11 1.5l3.5 3.5L5 14.5H1.5V11z'], scatter: ['#c3f07a', circ(3, 4, 1.6) + circ(9, 3, 1.3) + circ(13, 7, 1.8) + circ(5, 10, 1.4) + circ(10.5, 12.5, 1.6) + circ(2.5, 14, 1)],
-  decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7) + circ(5.5, 5.5, 1.8)],
+  decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7), 'M1 6.6Q8 9.6 15 5.2M1.6 10.8Q8 13.6 14.4 9.2M3.4 3.1Q8 5.4 12.8 2.4M6.2 1.2Q2.8 8 6.4 14.8M10.4 1.4Q12.4 8 9.2 14.8'], // a globe: lines cut in the panel colour
   size: ['#8fe3b0', 'M1 1h6L4.8 3.2 8 6.4 6.4 8 3.2 4.8 1 7zM15 15H9l2.2-2.2L8 9.6 9.6 8l3.2 3.2L15 9z'], sym: ['#a7b8ff', 'M7.3 1h1.4v14H7.3zM6 3L1 13h5zM10 3v10h5z'],
   mutate: ['#ff8fe0', 'M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z' + circ(13, 13, 1.6)],
   head: ['', circ(8, 8, 6.8) + circ(5.6, 7, 1.3) + circ(10.4, 7, 1.3)], eye: ['', 'M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5S3 11.5 1 8z' + circ(8, 8, 2.3)],
   leg: ['', 'M5 1h4.5v9H14v5H5z'], arm: ['', 'M2 1h4v8h4.5V6H14v9H2z'], tail: ['', 'M3 15C3 8 7 3 14 2c-4 3-6 7-6 13z'], neck: ['', 'M5.5 1h5v14h-5z'], block: ['', 'M2 2h12v12H2z'],
 };
 function icon(k, col, cls = 'ic') { const d = ICONS[k]; if (!d) return ''; const nz = d[1][0] === '!', st = col ? ' stroke="rgba(255,255,255,.5)" stroke-width="1.2" paint-order="stroke"' : '';
-  return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/></svg>`; }
+  return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/>${d[2] ? `<path class="cut" d="${d[2]}" fill="none" stroke-width="1.1" stroke-linecap="round"/>` : ''}</svg>`; }
 const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['PART', 'cube'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['ADD', 'add'], ['PAINT', 'paint'],
   ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'],
   ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'], ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['REPEAT', 'repeat'],
