@@ -173,6 +173,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div class="lbl">PROPORTIONS (parts with a ROLE: body starters and library limbs have one)</div>
    <div id="propRows"></div>
    <div class="row"><button id="bMutate" class="pri">MUTATE</button><span class="note">6 random takes on this creature</span></div>
+   <div class="row"><button id="bPlant">PLANT ON GROUND</button><span class="note">lowest point (feet) sits on the grid</span></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><button id="bLink" title="Key: L">AUTO LINK L</button><button id="bXray">X-RAY</button><button id="bGrid">GRID</button><button id="bDummy">5-STUD DUMMY</button></div>
     <div class="note">AUTO LINK: link roots slide over their parent to stay joined (each link also has its own LINK switch). 5-STUD DUMMY: a player-sized block for scale.</div>
@@ -2428,6 +2429,13 @@ function renderMut() {
 }
 for (const [v, l] of [[0.12, 'SMALL'], [0.25, 'MEDIUM'], [0.45, 'WILD']]) { const b = document.createElement('button'); b.textContent = l; b.dataset.v = v; b.onclick = () => { MUT.amt = v; renderMut(); }; $('mutAmt').appendChild(b); }
 for (const [v, l] of [['both', 'SHAPE + COLOR'], ['shape', 'SHAPE'], ['color', 'COLOR']]) { const b = document.createElement('button'); b.textContent = l; b.dataset.v = v; b.onclick = () => { MUT.what = v; renderMut(); }; $('mutWhat').appendChild(b); }
+$('bPlant').onclick = () => { // move the whole creature up / down so its lowest mesh point touches y = 0
+  if (walk) stopWalk(); rebuild();
+  const box = new THREE.Box3(); for (const m of meshList) box.expandByObject(m, true);
+  if (box.isEmpty()) return;
+  const dy = -box.min.y; if (Math.abs(dy) < 0.001) return say('Already on the ground');
+  edit(() => { for (const r of doc.parts.filter(p => !p.parent)) r.pos[1] = r3(r.pos[1] + dy); }, (dy > 0 ? 'Lifted ' : 'Dropped ') + Math.abs(dy).toFixed(2) + ' studs: feet on the ground');
+};
 $('bMutate').onclick = () => { if (walk) stopWalk(); $('mutBox').classList.remove('hide'); renderMut(); };
 $('mutAgain').onclick = renderMut;
 $('mutClose').onclick = () => $('mutBox').classList.add('hide');

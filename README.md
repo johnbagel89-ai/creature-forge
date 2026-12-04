@@ -45,6 +45,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - REFERENCE IMAGE: load a sheet for FRONT / SIDE / TOP. Set SIZE to the length in studs.
 - BODY starters (FILE box): QUAD, BIPED, SERPENT, BIRD, FISH, INSECT, SPIDER, BLOB. Their parts carry a ROLE (part panel, advanced: BODY / HEAD / NECK / LEG / ARM / TAIL).
 - PROPORTIONS (CREATURE box): HEAD, BODY, LEGS, ARMS, NECK, TAIL sliders scale every part with that role. LEGS lifts the body so the feet stay on the ground.
+- PLANT ON GROUND (CREATURE box): moves the whole creature up or down so its lowest point (the feet) sits on the grid. One undo step.
 - MUTATE (CREATURE box): 6 random takes on the creature (AMOUNT SMALL / MEDIUM / WILD, CHANGE SHAPE + COLOR / SHAPE / COLOR). Click one to use it (Ctrl+Z goes back), AGAIN = 6 new ones.
 - FINS (ADD library): DORSAL, CREST, SIDE FIN, FISH TAIL, FRILL, WEBBING: skin between rays. FIN SHAPE panel: STYLE, SHAPE (SAIL / POINTED / FORK / FAN), ROOT, HEIGHT and more.
 - MOUTHS (ADD library): BEAST JAW, CROC JAW, BEAK. Select the lower jaw: OPEN ° opens the mouth. Any part can hinge (HINGE ° in advanced).
