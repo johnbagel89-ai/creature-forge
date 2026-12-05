@@ -488,6 +488,13 @@ function lerpK(a, b, f) { // ring corner offsets [[dx, dz] x 4]
   if (!a && !b) return null; const Z = [[0, 0], [0, 0], [0, 0], [0, 0]]; a = a || Z; b = b || Z;
   return a.map((c, i) => [c[0] + (b[i][0] - c[0]) * f, c[1] + (b[i][1] - c[1]) * f]);
 }
+const lerp3 = (a, b, f) => (a || b) ? [0, 1, 2].map(i => (a ? a[i] : 0) + ((b ? b[i] : 0) - (a ? a[i] : 0)) * f) : undefined;
+function ringBasis(p, r, flat) { // a ring's centre and axes: the block's bend frame, turned by the ring's TURN (flat = without it)
+  const f = bendFrame(p, r.t * p.len), c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
+  if (flat || !r.rot || !(r.rot[0] || r.rot[1] || r.rot[2])) return { c, X: f.X, T: f.T, Z: f.Z };
+  const B = new M4().makeBasis(f.X, f.T, f.Z).multiply(new M4().makeRotationFromEuler(new THREE.Euler(r.rot[0] * D2R, r.rot[1] * D2R, r.rot[2] * D2R)));
+  return { c, X: new V3().setFromMatrixColumn(B, 0), T: new V3().setFromMatrixColumn(B, 1), Z: new V3().setFromMatrixColumn(B, 2) };
+}
 function ringAt(p, t) { // ring values at t (linear between neighbours)
   const rs = [...p.rings].sort((a, b) => a.t - b.t);
   if (t <= rs[0].t) return { ...rs[0], t };
@@ -497,9 +504,9 @@ function ringAt(p, t) { // ring values at t (linear between neighbours)
       const f = (t - a.t) / Math.max(1e-6, b.t - a.t);
       if (p.smooth) { // SOFT / BLOB: Catmull-Rom through the rings, no kinks
         const a0 = rs[Math.max(0, i - 1)], b1 = rs[Math.min(rs.length - 1, i + 2)], cr = k => { const p0 = a0[k], p1 = a[k], p2 = b[k], p3 = b1[k], f2 = f * f, f3 = f2 * f; return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3); };
-        return { t, sx: Math.max(0, cr('sx')), sz: Math.max(0, cr('sz')), ox: cr('ox'), oz: cr('oz'), k: lerpK(a.k, b.k, f) };
+        return { t, sx: Math.max(0, cr('sx')), sz: Math.max(0, cr('sz')), ox: cr('ox'), oz: cr('oz'), k: lerpK(a.k, b.k, f), rot: lerp3(a.rot, b.rot, f) };
       }
-      return { t, sx: a.sx + (b.sx - a.sx) * f, sz: a.sz + (b.sz - a.sz) * f, ox: a.ox + (b.ox - a.ox) * f, oz: a.oz + (b.oz - a.oz) * f, k: lerpK(a.k, b.k, f) };
+      return { t, sx: a.sx + (b.sx - a.sx) * f, sz: a.sz + (b.sz - a.sz) * f, ox: a.ox + (b.ox - a.ox) * f, oz: a.oz + (b.oz - a.oz) * f, k: lerpK(a.k, b.k, f), rot: lerp3(a.rot, b.rot, f) };
     }
   }
   return { ...rs[rs.length - 1], t };
@@ -703,8 +710,8 @@ function blockStations(p) {
     if (i < rs.length - 1) for (let k = 1; k <= sub; k++) all.push(ringAt(p, rs[i].t + (rs[i + 1].t - rs[i].t) * k / (sub + 1)));
   }
   return all.map(r => {
-    const f = bendFrame(p, r.t * p.len);
-    return { c: f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz), X: f.X, Z: f.Z, T: f.T,
+    const f = ringBasis(p, r);
+    return { c: f.c, X: f.X, Z: f.Z, T: f.T,
       hx: p.w / 2 * r.sx, hz: p.d / 2 * r.sz, r: (p.smooth > 1 ? Math.min(p.w, p.d) / 2 : p.bev) * Math.min(r.sx, r.sz), t: r.t, k: r.k };
   });
 }
@@ -1416,8 +1423,7 @@ function buildRefPlane(k) {
 // ---------------------------------------------------------------- marks: rings, ghost, loop preview
 const lineMat = c => new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true });
 function ringLoop(p, m, r, color) {
-  const f = bendFrame(p, r.t * p.len);
-  const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
+  const f = ringBasis(p, r), c = f.c;
   const pts = profile(p.w / 2 * r.sx, p.d / 2 * r.sz, p.bev * Math.min(r.sx, r.sz), p.seg, r.k, p.prof).map(([x, z]) => c.clone().addScaledVector(f.X, x).addScaledVector(f.Z, z).applyMatrix4(m));
   const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat(color)); l.renderOrder = 10; marks.add(l);
 }
@@ -1440,7 +1446,7 @@ function scutM(p, c) { // gizmo frame of a side cut: middle of the block, on the
 }
 let hoverMark = null; // { kind: 'ghost'|'loop'|'sloop', ... }
 const cornerDots = [], CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-function ringM(p, r) { const f = bendFrame(p, r.t * p.len), c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)); }
+function ringM(p, r, flat) { const f = ringBasis(p, r, flat); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(f.c)); }
 function cornerDrag(d) { // every picked corner moves; MIRROR X / Z: the corners across the ring's middle lines move the mirrored way
   const pt = ray.ray.intersectPlane(d.plane, new V3()), p = d.p, r = p.rings[d.ri]; if (!pt || !r) return;
   const L = pt.applyMatrix4(d.inv), dx = L.x - d.L0.x, dz = L.z - d.L0.z, [sx0, sz0] = CORN[d.i], mx = S.cmir.includes('x'), mz = S.cmir.includes('z');
@@ -1509,9 +1515,7 @@ function gizmoTarget() { // { m: world matrix of the gizmo, kind }
   if (S.mode === 'rings') {
     const sc = scutSel(p); if (sc) return { kind: 'scut', m: scutM(p, sc) };
     const r = p.rings[S.ring]; if (!r || p.kind !== 'block') return null;
-    const f = bendFrame(p, r.t * p.len);
-    const c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz);
-    return { kind: 'ring', m: worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)) };
+    return { kind: 'ring', m: ringM(p, r) };
   }
   return { kind: 'part', m: worldM(p).clone() };
 }
@@ -1594,10 +1598,25 @@ function onDrag() {
   } else if (S.mode === 'rings') {
     const r = p.rings[S.ring], r0 = drag0.p.rings[S.ring]; if (!r) return;
     if (S.gizmo === 'translate') {
-      const d = new V3().setFromMatrixPosition(proxy.matrixWorld).applyMatrix4(drag0.m.clone().invert());
+      if (!drag0.fi) { drag0.fi = ringM(p, r0, true).invert(); drag0.kids = kids(p).map(c => [c, c.pos.slice()]); } // the ring's frame without its TURN: OFFSET and AT live there
+      const d = new V3().setFromMatrixPosition(proxy.matrixWorld).applyMatrix4(drag0.fi).sub(new V3().setFromMatrixPosition(drag0.m).applyMatrix4(drag0.fi));
       r.ox = r3(r0.ox + d.x); r.oz = r3(r0.oz + d.z);
       if (r0.t > 0 && r0.t < 1) r.t = r3(Math.min(0.999, Math.max(0.001, r0.t + d.y / p.len)));
+      else { // BASE / TIP slid along the length: the block gets longer / shorter, the other rings (and children) stay where they are
+        const p0 = drag0.p, L0 = p0.len, L = Math.max(0.05, L0 + (r0.t >= 1 ? d.y : -d.y)), shift = r0.t >= 1 ? 0 : L0 - L;
+        p.len = r3(L);
+        p.rings.forEach((q, i) => { const q0 = p0.rings[i]; if (q0 && q0.t > 0 && q0.t < 1) q.t = r3(Math.min(0.999, Math.max(0.001, (q0.t * L0 - shift) / L))); });
+        if (r0.t < 1) { const ax = new V3(0, 1, 0).applyQuaternion(new Q().setFromRotationMatrix(localM(p0)));
+          p.pos = new V3(...p0.pos).addScaledVector(ax, shift).toArray().map(r3);
+          for (const [c, c0] of drag0.kids) c.pos = [c0[0], r3(c0[1] - shift), c0[2]]; }
+        chainCache.clear(); worldCache.clear();
+      }
     } else if (S.gizmo === 'scale') { r.sx = r3(Math.max(0, r0.sx * proxy.scale.x)); r.sz = r3(Math.max(0, r0.sz * proxy.scale.z)); }
+    else if (S.gizmo === 'rotate') { // TURN: tilt (X / Z) or twist (Y) the ring
+      const qd = new Q().setFromRotationMatrix(drag0.m).invert().multiply(new Q().setFromRotationMatrix(proxy.matrixWorld));
+      const e = new THREE.Euler().setFromQuaternion(new Q().setFromEuler(new THREE.Euler(...(r0.rot || [0, 0, 0]).map(v => v * D2R))).multiply(qd));
+      r.rot = [e.x, e.y, e.z].map(v => r3(v / D2R));
+    }
     if (S.soft > 0) p.rings.forEach((q, i) => { if (i === S.ring) return; const q0 = drag0.p.rings[i]; if (!q0) return; // SOFT: the rings near it follow, less the further away
       const dt = Math.abs(q0.t - r0.t), w = dt < S.soft ? 0.5 * (1 + Math.cos(Math.PI * dt / S.soft)) : 0;
       q.ox = r3(q0.ox + (r.ox - r0.ox) * w); q.oz = r3(q0.oz + (r.oz - r0.oz) * w);
@@ -2961,7 +2980,7 @@ const HELP = {
   add: 'ADD: hover a part, click = new block grows out of that spot. A part selected first becomes its parent. LINK ON: drag the new block away and a link joins them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
   cut: 'LOOP CUT: hover a block, click = new cut. The loop crosses the edge the mouse is nearest: near a side edge = ring along the length, near an end edge = cut across X or Z. Click an existing cut = edit it in RINGS.',
-  rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it, SCALE resizes it. Scale 0 = a point.',
+  rings: 'RINGS: select a block, click near a ring (or pick it in the list). Gizmo MOVE slides / offsets it (BASE / TIP along the length = longer / shorter), ROTATE tilts / twists it, SCALE resizes it. Scale 0 = a point.',
 };
 for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings' || k === 'paint') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
@@ -3508,12 +3527,13 @@ function renderProps() {
       field(rg, 'AT', () => r.t, v => r.t = Math.min(1, Math.max(0, v)), 0.01, { range: [0, 1] });
       field(rg, 'SIZE', () => [r.sx, r.sz], v => { r.sx = Math.max(0, v[0]); r.sz = Math.max(0, v[1]); }, 0.01, { range: [0, 2.5], labels: ['X', 'Z'] });
       field(rg, 'OFFSET', () => [r.ox, r.oz], v => { r.ox = v[0]; r.oz = v[1]; }, 0.01, { range: [-3, 3], labels: ['X', 'Z'] });
+      field(rg, 'TURN °', () => r.rot || [0, 0, 0], v => { r.rot = v; }, 5, { range: [-90, 90], labels: ['X', 'Y', 'Z'] });
       const sr = prow(rg, 'SOFT'); for (const [v, l] of [[0, 'OFF'], [0.15, 'SMALL'], [0.3, 'MED'], [0.6, 'BIG']]) pbt(sr, l, () => { S.soft = v; renderProps(); }, S.soft === v ? 'on' : '');
       rg.insertAdjacentHTML('beforeend', '<div class="note">SOFT: gizmo MOVE / SIZE on this ring pulls the rings near it too (sculpt). Needs a few rings: LOOP CUT adds them.</div>');
       const rr = document.createElement('div'); rr.className = 'row';
       const mk = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.onclick = fn; rr.appendChild(x); };
       mk('POINT', () => edit(() => { r.sx = 0; r.sz = 0; }, 'Ring merged to a point'));
-      mk('RESET', () => edit(() => { Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }); delete r.k; }, 'Ring reset'));
+      mk('RESET', () => edit(() => { Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }); delete r.k; delete r.rot; }, 'Ring reset'));
       if (r.k) mk('RESET CORNERS', () => edit(() => { delete r.k; }, 'Ring corners back'));
       const cm = prow(rg, 'MIRROR'); for (const [v, l] of [['', 'OFF'], ['x', 'X'], ['z', 'Z'], ['xz', 'BOTH']]) pbt(cm, l, () => { S.cmir = v; renderProps(); }, S.cmir === v ? 'on' : '');
       rg.insertAdjacentHTML('beforeend', '<div class="note">CORNERS: drag a green dot to shape the ring. Shift + click dots = pick several (white), drag one = all move. MIRROR: the corners across the middle (X = left / right, Z = front / back, BOTH = all 4) move the mirrored way.</div>');
