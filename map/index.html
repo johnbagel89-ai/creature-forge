@@ -6,6 +6,7 @@
 <title>Map Forge · RoUlti</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/forge-ui.css">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": {
@@ -15,42 +16,51 @@
 </script>
 </head>
 <body>
-<nav id="menubar">
-  <a class="brand" href="../" title="Back to RoUlti home"><i>RoUlti /</i> Map Forge</a>
-  <span id="menus"></span>
-  <div id="status">Loading…</div>
-</nav>
-<div id="toolbar">
-  <span class="grp" id="tools"></span>
-  <span class="sep"></span>
-  <span class="lbl">SNAP</span><span class="grp" id="snaps"></span>
-  <span class="sep"></span>
-  <span class="lbl">INSERT</span><span class="grp" id="inserts"></span>
-  <span class="sep"></span>
-  <button id="bSend" title="Needs Studio Sync running (Tools\studio-sync\sync.py). Sends the map, copies the MAP LINE for Studio's command bar">SEND TO STUDIO</button>
-  <button id="bExport" class="pri" title="Download the map as .rbxmx: drag the file into Roblox Studio">EXPORT .RBXMX</button>
-</div>
-<div id="buildbar">
-  <span class="lbl">BUILD</span><span class="grp" id="build"></span>
-  <span class="sep"></span>
-  <span class="lbl">ON SELECTION</span><span class="grp" id="buildSel"></span>
-</div>
+<nav id="menubar"><a class="brand" href="../" title="Back to RoUlti home"><i>RoUlti /</i> Map Forge</a><span id="menus"></span><div id="status">Loading…</div></nav>
 <div id="app">
-  <aside class="side" id="left">
-    <div class="box" id="explorerBox"><div class="t">// EXPLORER</div>
-      <input id="search" type="text" placeholder="SEARCH">
-      <div id="tree" tabindex="0"></div>
-    </div>
-  </aside>
-  <main id="view">
-    <div id="hint">Right drag = look · middle drag = pan · wheel = zoom · WASD Q E = fly (Shift faster) · F = focus</div>
-    <div id="stats"></div>
-  </main>
-  <aside class="side" id="right">
-    <div class="box" id="toolBox" hidden><div class="t" id="toolTitle"></div><div id="toolOpts"></div></div>
-    <div class="box" id="propsBox"><div class="t">// PROPERTIES</div><div id="props"></div></div>
-  </aside>
+ <div class="dock" id="dockL"><aside class="side col" id="left" style="width:286px">
+  <div class="box" id="fileBox"><div class="t">// FILE</div>
+   <div class="row"><span class="cap">MAP</span><button id="bNew">NEW</button><button id="bOpen">OPEN</button><button id="bSave" title="Project file (.roulti): OPEN loads it back">SAVE</button></div>
+   <div class="row"><span class="cap">STUDIO</span><button id="bExport" class="pri" title="Download the map as .rbxmx: drag the file into Roblox Studio">EXPORT .RBXMX</button></div>
+   <div class="row"><span class="cap"></span><button id="bSend" class="pri" title="Needs Studio Sync running (Tools\studio-sync\sync.py). Sends the map, copies the MAP LINE for Studio's command bar">SEND TO STUDIO</button></div>
+   <div class="row"><span class="cap">NAME</span><input type="text" id="mapName" style="width:150px" title="The exported Folder gets this name"></div>
+   <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
+    <div class="row"><button id="bExportSel">EXPORT SELECTION</button><button id="bImport">IMPORT .RBXMX</button></div>
+    <div class="note">EXPORT .RBXMX: one file; in Studio drag it into the 3D view (or right-click Workspace > Insert from File). The map arrives as one Folder named after the map, tags and attributes included. SEND TO STUDIO: start studio-sync first, then paste the MAP LINE in Studio's command bar.</div>
+   </div></details>
+  </div>
+  <div class="box" id="toolsBox"><div class="t">// TOOLS</div>
+   <div id="modes"></div>
+   <div id="toolRows"></div>
+  </div>
+  <div class="box" id="insertBox"><div class="t">// INSERT</div><div id="inserts" class="row"></div>
+   <div class="note">New parts land where the middle of the view looks. Into the selected Model / Folder.</div></div>
+  <div class="box" id="buildBox"><div class="t">// BUILD</div>
+   <div class="lbl">CLICK IN THE VIEW</div><div id="build" class="row"></div>
+   <div class="lbl">ON THE SELECTION</div><div id="buildSel" class="row"></div>
+  </div>
+  <div class="box hide" id="toolBox" data-pane="// TOOL OPTIONS"><div class="t"><span id="toolTitle">// TOOL</span></div><div id="toolOpts"></div></div>
+  <div class="box hide" id="editBox" data-pane="// ADVANCED EDIT"><div class="t">// ADVANCED EDIT</div>
+   <div class="row"><button id="bEAll">ALL</button><button id="bENone">NONE</button><button id="bEExit" class="pri">DONE (Tab)</button></div>
+   <div class="note">Each picked part shows 26 points: corners, edge middles, face middles. Click a point = pick (orange), Shift + click = more, drag empty space = box pick. MOVE the points with the gizmo: a face or corner point stretches the part from that side, a middle point slides it. Snap counts.</div>
+  </div>
+ </aside></div>
+ <div id="center"><div class="dock" id="dockT"></div>
+ <main id="view">
+  <div id="vbar"></div><div id="qbar"></div>
+  <div id="stats"></div>
+  <div id="hint">Right drag = look · middle drag = pan · wheel = zoom · WASD Q E = fly (Shift faster) · F = focus · Z = shading · Tab = ADVANCED EDIT</div>
+ </main><div class="dock" id="dockB"></div></div>
+ <div class="dock" id="dockR"><aside class="side col" id="right" style="width:316px">
+  <div class="box" id="explorerBox"><div class="t">// EXPLORER</div>
+   <input id="search" type="text" class="q" placeholder="SEARCH">
+   <div id="tree" tabindex="0"></div>
+   <div class="row"><button id="bGroup" title="Ctrl+G">GROUP</button><button id="bDup" title="Ctrl+D">DUPLICATE</button><button id="bDel" class="warn" title="Del">DELETE</button></div>
+  </div>
+  <div class="box" id="propsBox"><div class="t">// PROPERTIES</div><div id="props"></div></div>
+ </aside></div>
 </div>
+<div id="floats"></div><div id="dropMark"></div>
 <input id="fileIn" type="file" accept=".rbxmx,.roulti,.json" hidden>
 <script type="module" src="js/main.js"></script>
 </body>

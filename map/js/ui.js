@@ -1,7 +1,15 @@
-// Explorer tree + Properties panel (Studio names and layout).
+// Explorer tree + Properties panel (Studio names and layout, Creature Forge look: icons, folding section boxes).
 import * as THREE from 'three';
 import { MATERIALS } from './materials.js';
 import { SHAPES } from './doc.js';
+import { icon, section } from '../../shared/forge-ui.js';
+
+const SHAPE_IC = { Block: 'cube', Wedge: 'wedge', CornerWedge: 'corner', Cylinder: 'cylinder', Ball: 'ball', Capsule: 'cylinder' };
+const hexOf = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+export function nodeIcon(node, doc) { // parts show their shape in their own colour
+  if (doc.isPart(node)) return icon(SHAPE_IC[node.props.Shape] || 'cube', hexOf(node.props.Color), 'tic');
+  return icon(node === doc.root ? 'world' : node.cls === 'Model' ? 'model' : node.cls === 'Folder' ? 'folder' : 'attr', null, 'tic');
+}
 
 const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'cls') e.className = v; else if (v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v); } e.append(...kids.flat().filter(k => k != null)); return e; };
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -22,7 +30,7 @@ export class Explorer {
       if (!n) frag.append(h('div', { cls: 'empty' }, 'No match'));
     } else this.rows(this.doc.root, 0, sel, frag);
     this.el.replaceChildren(frag);
-    this.el.querySelector('.node.sel')?.scrollIntoView({ block: 'nearest' });
+    this.el.querySelector('.node.on')?.scrollIntoView({ block: 'nearest' });
   }
   rows(node, depth, sel, frag) {
     frag.append(this.row(node, depth, sel));
@@ -32,8 +40,9 @@ export class Explorer {
     const tw = h('span', { cls: 'tw' }, node.kids.length && !flat ? (this.open.has(node.id) ? '▾' : '▸') : '');
     tw.addEventListener('click', e => { e.stopPropagation(); this.open.has(node.id) ? this.open.delete(node.id) : this.open.add(node.id); this.render(); });
     const nm = h('span', { cls: 'nm' }, node.name);
-    const el = h('div', { cls: 'node' + (sel.has(node.id) ? ' sel' : ''), draggable: node !== this.doc.root ? 'true' : false, style: `padding-left:${4 + depth * 14}px` },
-      tw, h('span', { cls: 'ic ' + node.cls }), nm, flat || node.cls !== node.name ? h('span', { cls: 'cl' }, flat ? this.path(node) : node.cls) : null);
+    const ic = h('span', { style: 'display:contents' }); ic.innerHTML = nodeIcon(node, this.doc);
+    const el = h('div', { cls: 'node' + (sel.has(node.id) ? ' on' : ''), draggable: node !== this.doc.root ? 'true' : false, style: `padding-left:${4 + depth * 14}px` },
+      tw, ic, nm, flat || node.cls !== node.name ? h('span', { cls: 'kind' }, flat ? this.path(node) : node.cls) : null);
     el.addEventListener('click', e => { if (node === this.doc.root) return this.app.select([], false); this.app.select([node], e.shiftKey || e.ctrlKey, true); });
     el.addEventListener('dblclick', e => { if (node === this.doc.root) return; e.stopPropagation(); this.rename(node, nm); });
     el.addEventListener('dragstart', e => { const ids = sel.has(node.id) ? [...sel] : [node.id]; this.dragIds = ids; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ids.join(',')); });
@@ -61,6 +70,8 @@ const PART_LAYOUT = [
   ['Collision', [['CanCollide', BOOL], ['CanTouch', BOOL], ['CanQuery', BOOL]]],
 ];
 
+const JUMP = { Color: 'color', Material: 'mat', Size: 'size', Position: 'pos', Orientation: 'rot', Shape: 'shape' }; // quick bar targets (data-q)
+
 export function orientationOf(cf) {
   const m = new THREE.Matrix4().set(cf.r[0], cf.r[1], cf.r[2], 0, cf.r[3], cf.r[4], cf.r[5], 0, cf.r[6], cf.r[7], cf.r[8], 0, 0, 0, 0, 1);
   const e = new THREE.Euler().setFromRotationMatrix(m, 'YXZ'); // Roblox Orientation = Y, then X, then Z
@@ -74,34 +85,36 @@ export function rotationFrom(deg) {
 export class Properties {
   constructor(app) { this.app = app; this.doc = app.doc; this.el = document.getElementById('props'); }
   render() {
-    const nodes = this.app.selected(), el = this.el;
-    if (!nodes.length) { el.replaceChildren(h('div', { cls: 'empty' }, 'Select something to see its properties.')); return; }
-    const first = nodes[0], parts = nodes.filter(n => this.doc.isPart(n)), out = [];
-    const cat = t => out.push(h('div', { cls: 'pcat' }, t));
-    const row = (label, ...input) => out.push(h('div', { cls: 'prow' }, h('label', { title: label }, label), ...input));
-    cat(nodes.length > 1 ? `Data · ${nodes.length} selected` : 'Data');
-    row('Name', this.text(first.name, v => this.each(nodes, n => this.doc.set(n, 'name', v), 'Rename')));
-    row('ClassName', h('span', { cls: 'lbl' }, first.cls));
+    const nodes = this.app.selected(), el = this.el, keep = el.closest('.side')?.scrollTop;
+    el.replaceChildren();
+    if (!nodes.length) { section(el, 'DATA').append(h('div', { cls: 'note' }, 'Click a part in the view or the EXPLORER. Round icons pop up over it: click one to jump to that setting here. Shift + click picks more; changes here then hit all of them.')); return; }
+    const first = nodes[0], parts = nodes.filter(n => this.doc.isPart(n));
+    let box;
+    const cat = t => { box = section(el, t); };
+    const row = (label, q, ...input) => { const r = h('div', { cls: 'prow' }, h('label', { title: label }, label), ...input); if (q) r.dataset.q = q; box.append(r); };
+    cat(nodes.length > 1 ? `DATA · ${nodes.length} selected` : 'DATA');
+    row('Name', null, this.text(first.name, v => this.each(nodes, n => this.doc.set(n, 'name', v), 'Rename')));
+    row('ClassName', null, h('span', { cls: 'lbl' }, first.cls));
     if (parts.length) {
       const p = parts[0].props;
       for (const [title, list] of PART_LAYOUT) {
-        cat(title);
+        cat(title.toUpperCase());
         for (const [key, type] of list) {
           if (key === 'Shape' && !parts.every(n => n.cls === 'Part')) continue;
-          row(key, this.input(type, key, p, parts));
+          row(key, JUMP[key], this.input(type, key, p, parts));
         }
       }
     }
-    cat('Attributes');
-    for (const [k, v] of Object.entries(first.attrs)) row(k, this.attrInput(k, v, nodes));
-    out.push(this.attrAdder(nodes));
-    cat('Tags');
-    out.push(h('div', { cls: 'tagz' }, ...first.tags.map(t => h('span', { cls: 'chip', title: 'Click to remove', onclick: () => this.each(nodes, n => this.doc.set(n, 'tags', n.tags.filter(x => x !== t)), 'Remove tag') }, t))));
+    cat('ATTRIBUTES');
+    for (const [k, v] of Object.entries(first.attrs)) row(k, null, this.attrInput(k, v, nodes));
+    box.append(this.attrAdder(nodes));
+    cat('TAGS');
+    box.append(h('div', { cls: 'tagz' }, ...first.tags.map(t => h('span', { cls: 'tagchip', title: 'Click to remove', onclick: () => this.each(nodes, n => this.doc.set(n, 'tags', n.tags.filter(x => x !== t)), 'Remove tag') }, t))));
     const tin = h('input', { type: 'text', placeholder: '+ TAG (Enter)' });
     tin.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && tin.value.trim()) { const t = tin.value.trim(); this.each(nodes, n => n.tags.includes(t) || this.doc.set(n, 'tags', [...n.tags, t]), 'Add tag'); } });
-    out.push(tin);
-    if (first.raw.length) out.push(h('div', { cls: 'empty', style: 'margin-top:8px' }, `+ ${first.raw.length} other Studio properties kept as they are`));
-    el.replaceChildren(...out);
+    box.append(tin);
+    if (first.raw.length) box.append(h('div', { cls: 'note' }, `+ ${first.raw.length} other Studio properties kept as they are`));
+    if (keep != null) el.closest('.side').scrollTop = keep;
   }
   each(nodes, fn, label) { this.doc.run(label, () => nodes.forEach(fn)); }
   text(v, set) {

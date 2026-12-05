@@ -70,6 +70,15 @@ export function matrixToCF(m) {
 }
 
 const EDGE_MAT = new THREE.LineBasicMaterial({ color: 0xc9d4df, depthTest: false, transparent: true, opacity: 0.95 });
+const GIZMO_COL = { translate: 0x8aa9c6, rotate: 0x93b89c, scale: 0xb7a0c9 }; // Creature Forge's muted gizmo colours
+const SHADE_MAT = { // Z wheel: SOLID / WIREFRAME / SILHOUETTE (RENDERED = the parts' own materials)
+  solid: new THREE.MeshStandardMaterial({ color: 0xb4bcc6, roughness: 0.85 }),
+  wire: new THREE.MeshBasicMaterial({ color: 0x9fb4c8, wireframe: true }),
+  sil: new THREE.MeshBasicMaterial({ color: 0x10161e }),
+};
+const SEE = new THREE.MeshBasicMaterial({ color: 0x8ea3b8, transparent: true, opacity: 0.12, depthWrite: false }); // parts not being point-edited
+const ORANGE = new THREE.Color(0xffb347), PT_COL = new THREE.Color(0xdfe8f2);
+const SIGNS = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) SIGNS.push([x, y, z]); // 26 points: corners, edge middles, face middles
 
 export class View {
   constructor(el, app) {
@@ -101,9 +110,21 @@ export class View {
     this.pivot = new THREE.Object3D(); S.add(this.pivot);
     const tc = this.tc = new TransformControls(this.cam, R.domElement);
     tc.setSize(0.9); tc.setRotationSnap(THREE.MathUtils.degToRad(15)); S.add(tc);
+    const gz = tc._gizmo;
+    if (gz?.gizmo) {
+      for (const mode in GIZMO_COL) gz.gizmo[mode].traverse(o => { // one muted colour per tool; hover = a lighter shade of it
+        if (!o.material?.color) return;
+        o.material = o.material.clone();
+        const base = new THREE.Color(GIZMO_COL[mode]), hov = base.clone().lerp(new THREE.Color(0xffffff), 0.55), col = o.material.color;
+        col.copy(base); o.material._color = base.clone();
+        col.setHex = function (h) { return this.copy(h === 0xffff00 ? hov : new THREE.Color(h)); };
+        o.material.opacity = Math.min(o.material.opacity, 0.85); o.material._opacity = o.material.opacity;
+      });
+      for (const set of [gz.gizmo.rotate, gz.picker.rotate]) for (const o of [...set.children]) if (o.name === 'XYZE' || o.name === 'E') set.remove(o); // only the X / Y / Z rings
+    }
     tc.addEventListener('dragging-changed', e => (e.value ? this.dragStart() : this.dragEnd()));
     tc.addEventListener('objectChange', () => this.dragMove());
-    this.mode = 'select'; this.grid_ = 1; this.rotSnap = 15;
+    this.mode = 'select'; this.grid_ = 1; this.rotSnap = 15; this.space = 'local'; this.shade = 'render'; this.edit = null; this.viewHex = 0x0a1030;
 
     this.selBox = document.createElement('div'); this.selBox.id = 'selBox'; el.append(this.selBox);
     this.bindInput();
@@ -120,11 +141,13 @@ export class View {
     this.pickable = [...this.meshes.values()];
     this.refreshSelection();
   }
+  resyncAll() { for (const n of this.doc.walk()) this.updateNode(n); }
+  matFor(n) { return this.edit && !this.edit.ids.has(n.id) ? SEE : this.shade === 'render' ? threeMaterial(n.props) : SHADE_MAT[this.shade]; }
   updateNode(n) {
     if (!this.doc.isPart(n)) return;
     const p = n.props;
     let m = this.meshes.get(n.id);
-    const g = geometry(p.Shape, p.Size, texStuds(p.Material)), mat = threeMaterial(p);
+    const g = geometry(p.Shape, p.Size, texStuds(p.Material)), mat = this.matFor(n);
     if (!m) { m = new THREE.Mesh(g, mat); m.userData.id = n.id; m.receiveShadow = true; this.meshes.set(n.id, m); this.world.add(m); }
     m.geometry = g; m.material = mat; m.castShadow = p.CastShadow && p.Transparency < 1;
     m.visible = p.Transparency < 1 || this.app.showHidden;
@@ -140,20 +163,100 @@ export class View {
       if (on && !m.userData.edge) { const e = new THREE.LineSegments(edges(m.geometry), EDGE_MAT); e.renderOrder = 10; e.raycast = () => {}; m.add(e); m.userData.edge = e; }
       else if (!on && m.userData.edge) { m.remove(m.userData.edge); m.userData.edge = null; }
     }
+    if (this.edit) this.editSync();
     this.placeGizmo();
   }
   placeGizmo() {
+    if (this.tc.dragging) return;
+    if (this.edit) { // ADVANCED EDIT: the gizmo moves the picked points
+      const pts = this.pickedPts();
+      if (!pts.length) { this.tc.detach(); return; }
+      this.pivot.scale.set(1, 1, 1); this.pivot.quaternion.identity();
+      this.pivot.position.set(0, 0, 0); for (const q of pts) this.pivot.position.add(q.w); this.pivot.position.divideScalar(pts.length);
+      this.tc.setSpace('world'); this.tc.setMode('translate'); this.tc.attach(this.pivot); return;
+    }
     const parts = this.doc.partsUnder(this.app.selected()).filter(n => !n.props.Locked);
     if (!['move', 'scale', 'rotate'].includes(this.mode) || !parts.length) { this.tc.detach(); return; }
-    if (this.tc.dragging) return;
     this.pivot.scale.set(1, 1, 1);
     if (parts.length === 1) { cfToMatrix(parts[0].props.CFrame, this.pivot.matrix); this.pivot.matrix.decompose(this.pivot.position, this.pivot.quaternion, new THREE.Vector3()); }
     else { const box = this.bounds(parts); box.getCenter(this.pivot.position); this.pivot.quaternion.identity(); }
-    this.tc.setSpace(parts.length === 1 || this.mode === 'scale' ? 'local' : 'world');
+    this.tc.setSpace(this.mode === 'scale' ? 'local' : parts.length === 1 ? this.space : 'world'); // SIZE is always local
     this.tc.setMode(this.mode === 'move' ? 'translate' : this.mode === 'rotate' ? 'rotate' : 'scale');
     this.tc.attach(this.pivot);
   }
   setMode(mode) { this.mode = mode; this.placeGizmo(); }
+  setSpace(s) { this.space = s; this.placeGizmo(); }
+
+  // ---- Z wheel shading + page theme
+  setShade(v) {
+    this.shade = v; this.el.classList.toggle('sil', v === 'sil');
+    this.scene.background.setHex(v === 'sil' ? 0xdfe6ee : this.viewHex); this.grid.visible = v !== 'sil' && this.gridOn !== false;
+    this.resyncAll();
+  }
+  setTheme(c) { // { view, mid, line }: background + grid lines in the theme
+    this.viewHex = new THREE.Color(c.view).getHex(); if (this.shade !== 'sil') this.scene.background.setHex(this.viewHex);
+    const [g1, g2] = this.grid.children;
+    for (const [g, hex] of [[g1, c.line], [g2, c.mid]]) { const ca = g.geometry.attributes.color, col = new THREE.Color(hex); for (let i = 0; i < ca.count; i++) col.toArray(ca.array, i * 3); ca.needsUpdate = true; }
+  }
+
+  // ---- ADVANCED EDIT (Tab): 26 points on every selected part; picked points (orange) move with the gizmo.
+  // A point with a +/- side on an axis drags that face (the part stretches); a middle (0) on an axis slides the part along it.
+  enterEdit() {
+    if (!this.doc.partsUnder(this.app.selected()).some(n => !n.props.Locked)) return false;
+    this.edit = { ids: new Set(), picked: new Set() }; this.editSync(true); this.placeGizmo(); return true;
+  }
+  exitEdit() { if (!this.edit) return; this.edit = null; if (this.ptsObj) { this.scene.remove(this.ptsObj); this.ptsObj = null; } this.resyncAll(); this.placeGizmo(); }
+  editSync(force) { // the edited parts follow the selection
+    const ids = new Set(this.doc.partsUnder(this.app.selected()).filter(n => !n.props.Locked).map(n => n.id));
+    if (!ids.size) { this.app.editOff?.(); return; }
+    const same = !force && ids.size === this.edit.ids.size && [...ids].every(i => this.edit.ids.has(i));
+    if (!same) { this.edit.ids = ids; this.edit.picked = new Set([...this.edit.picked].filter(k => ids.has(k.split(':')[0]))); this.resyncAll(); }
+    this.drawPoints();
+  }
+  editPts(live) { // [{ id, i, s, w }] in world space; live: { id: { size, m } } while dragging
+    const out = [], v = new THREE.Vector3(), M = new THREE.Matrix4();
+    for (const id of this.edit.ids) {
+      const n = this.doc.get(id); if (!n) continue;
+      const L = live?.[id], size = L?.size || n.props.Size, m = L?.m || cfToMatrix(n.props.CFrame, M);
+      SIGNS.forEach((s, i) => out.push({ id, i, s, w: v.set(s[0] * size[0] / 2, s[1] * size[1] / 2, s[2] * size[2] / 2).clone().applyMatrix4(m) }));
+    }
+    return out;
+  }
+  pickedPts() { return this.editPts().filter(q => this.edit.picked.has(q.id + ':' + q.i)); }
+  drawPoints(live) {
+    if (!this.edit) return;
+    const pts = this.editPts(live), pos = new Float32Array(pts.length * 3), col = new Float32Array(pts.length * 3);
+    pts.forEach((q, k) => { q.w.toArray(pos, k * 3); (this.edit.picked.has(q.id + ':' + q.i) ? ORANGE : PT_COL).toArray(col, k * 3); });
+    if (!this.ptsObj) {
+      this.ptsObj = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
+      this.ptsObj.renderOrder = 30; this.ptsObj.raycast = () => {}; this.scene.add(this.ptsObj);
+    }
+    const g = this.ptsObj.geometry; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere();
+  }
+  toScreen(w) { const r = this.el.getBoundingClientRect(), v = w.clone().project(this.cam); return v.z > 1 ? null : [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
+  pickPoint(cx, cy, add) {
+    let best = null, bd = 12;
+    for (const q of this.editPts()) { const s = this.toScreen(q.w); if (!s) continue; const d = Math.hypot(s[0] - cx, s[1] - cy); if (d < bd) { bd = d; best = q.id + ':' + q.i; } }
+    const P = this.edit.picked;
+    if (best) { if (add) P.has(best) ? P.delete(best) : P.add(best); else { P.clear(); P.add(best); } } else if (!add) P.clear();
+    this.drawPoints(); this.placeGizmo();
+  }
+  boxPickPoints(x0, y0, x1, y1, add) {
+    const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
+    if (!add) this.edit.picked.clear();
+    for (const q of this.editPts()) { const s = this.toScreen(q.w); if (s && s[0] >= l && s[0] <= r && s[1] >= t && s[1] <= b) this.edit.picked.add(q.id + ':' + q.i); }
+    this.drawPoints(); this.placeGizmo();
+  }
+  editPick(all) { if (!this.edit) return; this.edit.picked = new Set(all ? this.editPts().map(q => q.id + ':' + q.i) : []); this.drawPoints(); this.placeGizmo(); }
+
+  // ---- for the quick bar: the top middle of the selection and the gizmo, in view pixels
+  selTop() {
+    const parts = this.doc.partsUnder(this.app.selected()); if (!parts.length || parts.length > 400) return null;
+    const box = this.bounds(parts); if (box.isEmpty()) return null;
+    const c = box.getCenter(new THREE.Vector3()); c.y = box.max.y + 0.15;
+    const s = this.toScreen(c), r = this.el.getBoundingClientRect(); return s && [s[0] - r.left, s[1] - r.top - 8];
+  }
+  gizmoAt() { if (!this.tc.object) return null; const s = this.toScreen(this.pivot.position), r = this.el.getBoundingClientRect(); return s && [s[0] - r.left, s[1] - r.top]; }
   // Tool previews: see-through pieces ({ Shape, Size, CFrame, tint? }). Unit geometry scaled, so changing sizes add nothing to the cache.
   ghost(list) {
     if (!this.ghosts) { this.ghosts = new THREE.Group(); this.scene.add(this.ghosts); this.ghostMats = {}; this.ghostEdge = new THREE.LineBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.7 }); }
@@ -175,13 +278,40 @@ export class View {
 
   // ---- gizmo drag: parts follow live, one undo step on release
   dragStart() {
+    if (this.edit) { // points: per part, which sides of each axis are picked
+      const pts = this.pickedPts(), by = new Map();
+      for (const q of pts) { let sg = by.get(q.id); if (!sg) by.set(q.id, sg = [new Set(), new Set(), new Set()]); q.s.forEach((v, a) => sg[a].add(v)); }
+      this.drag = { edit: true, p0: this.pivot.position.clone(), start: [...by].map(([id, sg]) => { const n = this.doc.get(id), m = cfToMatrix(n.props.CFrame); return { n, m, sg, size: n.props.Size.slice(), q: new THREE.Quaternion().setFromRotationMatrix(m), c: new THREE.Vector3().setFromMatrixPosition(m) }; }) };
+      return;
+    }
     const parts = this.doc.partsUnder(this.app.selected()).filter(n => !n.props.Locked);
     this.drag = { parts, inv: this.pivot.matrixWorld.clone().invert(), p0: this.pivot.position.clone(), q0: this.pivot.quaternion.clone(),
       start: parts.map(n => ({ n, m: cfToMatrix(n.props.CFrame), size: n.props.Size.slice() })) };
+    const ax = this.tc.axis; // SIZE: the grabbed end moves, the other stays (Ctrl = both ends)
+    if (this.tc.mode === 'scale' && parts.length === 1 && ax?.length === 1) { const loc = this.tc.pointStart.clone().applyQuaternion(this.drag.q0.clone().invert()); this.drag.side = { a: 'XYZ'.indexOf(ax), s: Math.sign(loc[ax.toLowerCase()]) || 1 }; }
+  }
+  free() { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); } // Shift = no snap
+  dragEditMove(d) {
+    const step = this.free() ? 0 : this.grid_, delta = this.pivot.position.clone().sub(d.p0);
+    if (step > 0) { delta.set(Math.round(delta.x / step) * step, Math.round(delta.y / step) * step, Math.round(delta.z / step) * step); this.pivot.position.copy(d.p0).add(delta); }
+    const live = {};
+    for (const st of d.start) {
+      const dl = delta.clone().applyQuaternion(st.q.clone().invert()).toArray(), size = st.size.slice(), shift = [0, 0, 0];
+      for (let a = 0; a < 3; a++) {
+        const sg = st.sg[a];
+        if (sg.size === 1 && !sg.has(0)) { const s = [...sg][0]; size[a] = Math.max(0.05, st.size[a] + s * dl[a]); shift[a] = s * (size[a] - st.size[a]) / 2; }
+        else shift[a] = dl[a];
+      }
+      st.newSize = size; st.pos = st.c.clone().add(new THREE.Vector3(...shift).applyQuaternion(st.q));
+      const m = this.meshes.get(st.n.id); if (m) { m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material)); m.position.copy(st.pos); if (m.userData.edge) m.userData.edge.geometry = edges(m.geometry); }
+      live[st.n.id] = { size, m: st.m.clone().setPosition(st.pos) };
+    }
+    this.drawPoints(live);
   }
   dragMove() {
     const d = this.drag; if (!d) return;
-    const step = this.grid_;
+    if (d.edit) return this.dragEditMove(d);
+    const step = this.free() ? 0 : this.grid_;
     if (this.tc.mode === 'translate' && step > 0) { // snap the move by grid steps from where it started (Studio style)
       const delta = this.pivot.position.clone().sub(d.p0).applyQuaternion(d.q0.clone().invert());
       delta.set(Math.round(delta.x / step) * step, Math.round(delta.y / step) * step, Math.round(delta.z / step) * step);
@@ -195,6 +325,10 @@ export class View {
         const size = st.size.map((v, i) => { const k = [s.x, s.y, s.z][i]; let nv = v * k; if (step > 0) nv = Math.max(step, Math.round(nv / step) * step); return Math.max(0.05, nv); });
         st.newSize = size;
         if (d.parts.length > 1) { const rel = new THREE.Vector3().setFromMatrixPosition(st.m).sub(d.p0).multiply(s); st.pos = d.p0.clone().add(rel); m.position.copy(st.pos); }
+        else if (d.side && !this.keys.has('ControlLeft') && !this.keys.has('ControlRight')) { // the grabbed end moves, the far end stays put
+          const a = d.side.a, off = new THREE.Vector3(); off.setComponent(a, d.side.s * (size[a] - st.size[a]) / 2);
+          st.pos = d.p0.clone().add(off.applyQuaternion(d.q0)); m.position.copy(st.pos);
+        } else if (st.pos) { st.pos = null; m.position.copy(d.p0); }
         m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material));
         if (m.userData.edge) m.userData.edge.geometry = edges(m.geometry);
       }
@@ -205,6 +339,10 @@ export class View {
   }
   dragEnd() {
     const d = this.drag; this.drag = null; if (!d) return;
+    if (d.edit) {
+      this.doc.run('Points edited', () => { for (const st of d.start) if (st.newSize) { this.doc.set(st.n, 'p:Size', st.newSize); this.doc.set(st.n, 'p:CFrame', { p: st.pos.toArray().map(v => Math.round(v * 1e4) / 1e4), r: st.n.props.CFrame.r.slice() }); } });
+      this.placeGizmo(); return;
+    }
     const label = this.tc.mode === 'translate' ? 'Move' : this.tc.mode === 'rotate' ? 'Rotate' : 'Scale';
     this.doc.run(label, () => {
       for (const st of d.start) {
@@ -271,8 +409,9 @@ export class View {
       const still = Math.hypot(e.clientX - sx, e.clientY - sy) < 5;
       if (mode === 'tool' && still) this.app.tools.click(e);
       else if (mode === 'look' && still) this.app.tools.cancel();
+      else if (mode === 'left' && this.edit) this.pickPoint(e.clientX, e.clientY, e.shiftKey || e.ctrlKey);
       else if (mode === 'left') { const h = this.pick(e.clientX, e.clientY); this.app.clickSelect(h ? h.node : null, e.shiftKey || e.ctrlKey, e.altKey); }
-      else if (mode === 'box') { this.selBox.style.display = 'none'; this.boxSelect(sx, sy, e.clientX, e.clientY, e.shiftKey || e.ctrlKey); }
+      else if (mode === 'box') { this.selBox.style.display = 'none'; (this.edit ? this.boxPickPoints : this.boxSelect).call(this, sx, sy, e.clientX, e.clientY, e.shiftKey || e.ctrlKey); }
       mode = null;
     });
     cv.addEventListener('wheel', e => {
@@ -282,7 +421,7 @@ export class View {
       this.cam.position.add(dir.multiplyScalar(-Math.sign(e.deltaY) * Math.max(1, dist * 0.15)));
     }, { passive: false });
     cv.addEventListener('dblclick', e => { const h = this.pick(e.clientX, e.clientY); if (h) this.focus([h.node]); });
-    addEventListener('keydown', e => { if (!e.target.matches('input,select,textarea')) this.keys.add(e.code); });
+    addEventListener('keydown', e => { if (!e.target.matches?.('input,select,textarea')) this.keys.add(e.code); });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
   }
@@ -300,6 +439,7 @@ export class View {
 
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    const rs = this.free() || !this.rotSnap ? null : THREE.MathUtils.degToRad(this.rotSnap); if (this.tc.rotationSnap !== rs) this.tc.setRotationSnap(rs);
     if (!document.activeElement?.matches('input,select,textarea') && !this.keys.has('ControlLeft') && !this.keys.has('ControlRight')) {
       const k = this.keys, v = new THREE.Vector3();
       if (k.has('KeyW')) v.z -= 1; if (k.has('KeyS')) v.z += 1; if (k.has('KeyA')) v.x -= 1; if (k.has('KeyD')) v.x += 1;

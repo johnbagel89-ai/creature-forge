@@ -7,6 +7,7 @@ import { MATERIALS } from './materials.js';
 import { Doc } from './doc.js';
 import { cfToMatrix, matrixToCF } from './view.js';
 import * as M from './build.js';
+import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -208,7 +209,7 @@ const TOOLS = {
     help: 'PAINT: click parts to paint them. Alt+click copies a part\'s look. APPLY paints the selection.',
     s: { what: 'both', look: { Color: [163, 162, 165], Material: 'Plastic' } },
     ui(T, s) {
-      T.row('PALETTE', ...PALETTE.map(c => { const b = btn('', () => { s.look.Color = c.slice(); T.render(); }, 'sw', hex(c)); b.style.background = hex(c); if (hex(c) === hex(s.look.Color)) b.classList.add('on'); return b; }));
+      T.row('PALETTE', ...PALETTE.map(c => { const b = btn('', () => { s.look.Color = c.slice(); T.render(); }, 'chip', hex(c)); b.style.background = hex(c); if (hex(c) === hex(s.look.Color)) b.classList.add('on'); return b; }));
       T.look('LOOK', s.look); T.chips('PAINT', s, 'what', ['both', 'color', 'material'], ['BOTH', 'COLOUR', 'MATERIAL']);
       T.buttons(['APPLY TO SELECTION', () => this.apply(T, s), 'sm pri'], ['SELECT SAME LOOK', () => this.same(T, s)]);
     },
@@ -400,10 +401,10 @@ export class Tools {
   open(name) {
     this.close(); this.name = name; this.st = {};
     this.t.open?.(this);
-    this.box.hidden = false; $('toolTitle').textContent = '// ' + this.t.title;
+    $('toolTitle').textContent = '// ' + this.t.title; setBoxIcon(this.box, iconKey(this.t.title)); showPane(this.box);
     this.render(); this.refresh(); if (this.t.clicks || !this.t.preview) this.app.status(this.t.help);
   }
-  close() { if (!this.name) return; this.t.close?.(this); this.view.ghost([]); this.name = null; this.st = {}; this.box.hidden = true; }
+  close() { if (!this.name) return; this.t.close?.(this); this.view.ghost([]); this.name = null; this.st = {}; this.box.classList.add('hide'); }
   render() { this.opts.replaceChildren(); this.t.ui(this, this.cur); }
   refresh() { if (this.name) this.t.preview?.(this, this.cur); }
   hover(e) { this.t?.hover?.(this, this.cur, e); }
@@ -413,9 +414,9 @@ export class Tools {
   step() { return this.view.grid_ || 1; }
 
   // ---- option rows
-  row(label, ...els) {
-    const r = document.createElement('div'); r.className = 'prow';
-    const l = document.createElement('label'); l.textContent = label; const v = document.createElement('div'); v.className = 'tv'; v.append(...els);
+  row(label, ...els) { // Creature Forge row: a caption, then the controls
+    const r = document.createElement('div'); r.className = 'row';
+    const l = document.createElement('span'); l.className = 'cap'; l.textContent = label; const v = document.createElement('span'); v.className = 'row tv'; v.append(...els);
     r.append(l, v); this.opts.append(r); return v;
   }
   numInput(s, key, min = 0, step = 0.5) {
