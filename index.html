@@ -4499,7 +4499,7 @@ $('bTurn').onclick = () => { // 8 angles, 45 degrees apart, front first: a 4 x 2
 const SYNC = 'http://127.0.0.1:8777', CLINE = 'loadstring(game:GetService("HttpService"):GetAsync("' + SYNC + '/creature.luau", true))()()';
 function showLine(title, where) {
   $('mTitle').textContent = title; $('mLoad').classList.add('hide');
-  $('mText').value = '1. Studio: File > Import 3D > ' + (where || 'Tools\\creature-forge\\inbox\\<Name>') + '\\' + safeName() + '.glb' + (UI.bones ? ' (Rig: Custom)' : '') + '\n2. Select the imported model.\n3. Command bar (View > Command Bar), paste and Enter: colours, materials, Neon and see-through go on by mesh name.\n\n' + CLINE;
+  $('mText').value = '1. Studio: File > Import 3D > ' + (where || 'Tools\\creature-forge\\inbox\\<Name>') + '\\' + safeName() + '.glb' + (UI.bones ? ' (Rig: Custom)' : '') + '\n2. Select the imported model (or nothing: the line finds the model whose mesh names match).\n3. Command bar (View > Command Bar), paste and Enter: colours, materials, Neon, see-through and VFX go on by mesh name. The result prints in Output.\n\n' + CLINE;
   $('modal').classList.remove('hide');
 }
 $('bLine').onclick = () => showLine('// COLOUR LINE (Studio Sync must run)');
