@@ -1808,7 +1808,7 @@ function cutPlan(h) {
     else { let lo = -1, hi = 1; for (const c of p.scuts || []) if (c.ax === ax) { if (c.u <= v && c.u > lo) lo = c.u; if (c.u >= v && c.u < hi) hi = c.u; }
       us = []; for (let k = 1; k <= S.cuts; k++) us.push(r3(lo + (hi - lo) * k / (S.cuts + 1))); }
   }
-  return { p, ts, best, m: h.mesh.matrix.clone(), ax, us, v };
+  return { p, ts, best, m: h.mesh.matrix.clone(), ax, us, v, xr, zr, hx, hz };
 }
 function scutNear(c) { let bi = -1, bd = 0.06; (c.p.scuts || []).forEach((q, i) => { const d = Math.abs(q.u - c.v); if (q.ax === c.ax && d < bd) { bd = d; bi = i; } }); return bi; }
 function ringNear(c) { // an existing loop cut under the mouse (not the base / tip ends)
@@ -1987,9 +1987,11 @@ renderer.domElement.addEventListener('pointerup', e => {
     return edit(() => { for (const t of c.ts) if (!c.p.rings.some(r => Math.abs(r.t - t) < 1e-3)) c.p.rings.push(ringAt(c.p, t)); c.p.rings.sort((a, b) => a.t - b.t); }, `Loop cut: ${c.ts.length} ring(s) on ${c.p.name}`);
   }
   if (S.mode === 'rings' && h && h.p.id === S.sel && h.p.kind === 'block') { // nearest ring to the click
-    const c = cutPlan(h); const t = c ? c.ts[0] : 0; let bi = 0, bd = 9;
-    h.p.rings.forEach((r, i) => { if (Math.abs(r.t - t) < bd) { bd = Math.abs(r.t - t); bi = i; } });
-    S.ring = bi; S.scut = null; drawMarks(); syncProxy(); renderProps(); return;
+    const c = cutPlan(h); if (!c) return; let bi = 0, bd = 1e9, si = -1, sd = 1e9; // nearest ring or side cut, in studs
+    h.p.rings.forEach((r, i) => { const d = Math.abs(r.t - c.best) * h.p.len; if (d < bd) { bd = d; bi = i; } });
+    (h.p.scuts || []).forEach((q, i) => { const d = q.ax === 'x' ? Math.abs(c.xr - q.u) * c.hx : Math.abs(c.zr - q.u) * c.hz; if (d < sd) { sd = d; si = i; } });
+    if (si >= 0 && sd < bd) { S.ring = -1; S.scut = { id: h.p.id, i: si }; } else { S.ring = bi; S.scut = null; }
+    drawMarks(); syncProxy(); renderProps(); return;
   }
   if (e.shiftKey && h && S.sel && h.p.id !== S.sel && S.mode === 'select') return toggleMulti(h.p.id);
   S.multi = []; S.sel = h ? h.p.id : null; S.ring = -1; S.joint = -1;
