@@ -187,6 +187,9 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 .fxCard:hover{transform:translateY(-2px) scale(1.05);border-color:var(--c)}.fxCard:active{transform:scale(.94)}
 .fxCard .ic{width:22px;height:22px}.fxCard span{font-size:10px}
 #vfxIn{display:flex;flex-direction:column;gap:6px}.fxEd{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--faint);padding-top:6px}
+.cpop{position:fixed;z-index:9999;width:250px;background:var(--panel);border:1px solid var(--faint);padding:8px;display:flex;flex-direction:column;gap:5px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+.cpop .cpSw{height:34px;border:1px solid var(--faint)}.cpop .cpBar{height:8px;border-radius:4px;margin:0 2px -4px}.cpop .lbl{font-size:10px;opacity:.75;display:flex;justify-content:space-between}
+.cpop input[type=number]{width:56px}.cpop input.cpHex{width:90px;font-family:monospace}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -1217,6 +1220,7 @@ function rebuildNow() {
           if (ghost) mesh.castShadow = false;
           if (S.wedit ? pc.el === S.wel && pc.el !== undefined : false) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.55; }
           else if (S.wedit) {}
+          else if (S.picking) {} // colour popup open: true colours, no selection tint
           else if ((p.id === S.sel || S.multi.includes(p.id)) && S.sil) { mesh.material = SIL.clone(); mesh.material.color.setHex(0x2c4a70); }
           else if ((p.id === S.sel || S.multi.includes(p.id)) && (mesh.material.wireframe || S.shade === 'solid')) { mesh.material = mesh.material.clone(); mesh.material.color.setHex(mesh.material.wireframe ? 0xffb347 : 0xe0a060); } // WIREFRAME / SOLID: selected = orange
           else if (p.id === S.sel || S.multi.includes(p.id)) { mesh.material = mesh.material.clone(); mesh.material.emissive = new THREE.Color(0x5f7fa8); mesh.material.emissiveIntensity = 0.45; }
@@ -4571,6 +4575,36 @@ function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to bu
       rate: Math.min(VFX_MAX, v.rate), speed: v.speed, life: Math.min(20, v.life), dir: v.dir, spread: v.spread, accel: v.grav, glow: v.glow, light: !!v.light, transparency: [v.a0, v.a1], spin: v.spin, drag: v.drag }; }).filter(x => x.meshes.length);
 }
 
+// COLOUR POPUP: every colour box opens this instead of the browser picker: HUE / SATURATION / LIGHTNESS sliders + HEX.
+// The box keeps the value and gets the same input / change events, so every tool works as before. Selection tint hides while it is open.
+const cpop = (() => {
+  const box = document.createElement('div'); box.className = 'cpop hide'; document.body.appendChild(box);
+  const K = { H: ['HUE', 360], S: ['SATURATION', 100], L: ['LIGHTNESS', 100] };
+  box.innerHTML = '<div class="cpSw"></div><div class="row"><span class="cap">HEX</span><input type="text" class="cpHex" maxlength="7" spellcheck="false"></div>' +
+    Object.entries(K).map(([k, [n, mx]]) => `<div class="lbl"><span>${n}</span></div><div class="cpBar cpB${k}"></div><div class="row slide"><input type="range" class="cp${k}" min="0" max="${mx}" step="1" aria-label="${n}"><input type="number" class="cpN${k}" min="0" max="${mx}" step="1" aria-label="${n}"></div>`).join('') +
+    '<div class="row"><button class="cpOk pri">DONE</button><span class="note">Esc / click outside = done</span></div>';
+  const q = c => box.querySelector('.' + c), hsl = { h: 0, s: 0, l: 50 }; let inp = null;
+  const hex = () => '#' + new THREE.Color().setHSL(hsl.h / 360, hsl.s / 100, hsl.l / 100).getHexString();
+  const paint = (skipHex) => { const h = hsl.h, s = hsl.s, l = hsl.l;
+    q('cpSw').style.background = hex(); if (!skipHex) q('cpHex').value = hex();
+    q('cpBH').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(a => `hsl(${a},${s}%,${l}%)`).join(',') + ')';
+    q('cpBS').style.background = `linear-gradient(90deg,hsl(${h},0%,${l}%),hsl(${h},100%,${l}%))`;
+    q('cpBL').style.background = `linear-gradient(90deg,#000,hsl(${h},${s}%,50%),#fff)`;
+    for (const k of 'HSL') { const v = Math.round(hsl[k.toLowerCase()]); if (document.activeElement !== q('cp' + k)) q('cp' + k).value = v; if (document.activeElement !== q('cpN' + k)) q('cpN' + k).value = v; } };
+  const push = () => { if (!inp) return; inp.value = hex(); inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  for (const k of 'HSL') for (const c of ['cp' + k, 'cpN' + k]) q(c).oninput = () => { const v = parseFloat(q(c).value); if (!isFinite(v)) return; hsl[k.toLowerCase()] = Math.max(0, Math.min(K[k][1], v)); paint(); push(); };
+  q('cpHex').oninput = () => { const v = q('cpHex').value.trim(); if (!/^#?[0-9a-f]{6}$/i.test(v)) return; const c = new THREE.Color(v[0] === '#' ? v : '#' + v), o = {}; c.getHSL(o); hsl.h = o.h * 360; hsl.s = o.s * 100; hsl.l = o.l * 100; paint(true); push(); };
+  const close = () => { if (!inp) return; const i = inp; inp = null; if (box.contains(document.activeElement)) document.activeElement.blur(); box.classList.add('hide'); S.picking = false; rebuild(); i.dispatchEvent(new Event('change', { bubbles: true })); };
+  const open = i => { if (inp) close(); inp = i; const c = new THREE.Color(i.value || '#808080'), o = {}; c.getHSL(o); Object.assign(hsl, { h: o.h * 360, s: o.s * 100, l: o.l * 100 });
+    box.classList.remove('hide'); paint(); const r = i.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
+    box.style.left = Math.max(4, Math.min(innerWidth - bw - 4, r.left)) + 'px'; box.style.top = (r.bottom + 4 + bh < innerHeight ? r.bottom + 4 : Math.max(4, r.top - bh - 4)) + 'px';
+    S.picking = true; rebuild(); };
+  q('cpOk').onclick = close;
+  document.addEventListener('click', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'color' && !t.disabled) { e.preventDefault(); open(t); } }, true);
+  document.addEventListener('pointerdown', e => { if (inp && !box.contains(e.target) && e.target !== inp) close(); }, true);
+  document.addEventListener('keydown', e => { if (inp && (e.key === 'Escape' || e.key === 'Enter')) { e.stopPropagation(); close(); } }, true);
+  return { open, close };
+})();
 (function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); vfxFrame(); renderer.render(scene, cam); placeQbar(); })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
 }
