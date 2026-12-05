@@ -379,7 +379,9 @@ export class Terrain {
   }
   node() { return this.doc.root.kids.find(k => k.cls === 'Terrain'); }
   get d() { return this.work || this.node()?.props; }
-  sync() { const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
+  // STUDIO PARTS terrain in the map: the voxel Terrain is only its height map, so it hides (follows undo too)
+  studio() { return this.doc.root.kids.some(k => k.attrs?.RoUltiStudio); }
+  sync() { this.group.visible = !this.studio(); const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
   clear() { for (const o of [...this.group.children]) { if (o.isGroup) o.traverse(x => x.isInstancedMesh && x.dispose()); else o.geometry?.dispose(); this.group.remove(o); } this.mesh = null; }
   build() {
     this.clear(); const d = this.d; this.view.grid.position.y = d ? d.Base - 4.05 : 0; if (!d) return; // the grid goes under the ground

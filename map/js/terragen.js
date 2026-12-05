@@ -283,6 +283,10 @@ export const PRESETS = {
   'BLOCKY ISLE': { style: { Style: 'blocky', Step: 2, Cap: { t: 1, side: 'Sand' } }, gen: { base: 'rolling', mask: 'island', height: 40, scale: 120, warp: 0.3, curve: 1.3, sea: 0.3, terraces: 4, tsharp: 4 }, paint: { shore: 'Sand' }, water: W([40, 170, 190], 0.5),
     colors: { Grass: [96, 176, 72], Sand: [232, 208, 150] }, leaves: [[80, 180, 70]], eco: [['PALM', 'shore', 1.2], ['BLOCK OAK', 'tree', 0.6], ['BUSH', 'under', 0.8], ['FLOWERS', 'open', 1]] },
 };
+// more VOXEL presets: a smooth preset's world built as stepped columns with a top layer
+for (const [name, from, Step, side] of [['VOXEL PEAKS', 'HIGHLANDS', 4, 'Rock'], ['VOXEL CANYON', 'CANYON', 4, 'Sandstone'], ['VOXEL SNOW', 'SNOW', 2, 'Rock'], ['VOXEL SWAMP', 'SWAMP', 1, 'Mud'], ['VOXEL VOLCANO', 'VOLCANIC', 4, 'Basalt']])
+  PRESETS[name] = { ...PRESETS[from], style: { Style: 'blocky', Step, Cap: { t: 1, side } } };
+export const presetKind = name => (PRESETS[name]?.style?.Style === 'blocky' ? 'voxel' : 'smooth');
 export const leavesOf = name => PRESETS[name]?.leaves;
 
 // the whole pipeline: a fresh terrain data object. keep = old data (Style / Step / Cap / Grass / Caves carry over unless the preset sets them)

@@ -68,7 +68,12 @@ class App {
     if (!fromTree) for (const n of nodes) this.explorer.reveal(n);
     this.view.refreshSelection(); this.renderPanels(); this.tools.refresh();
   }
-  clickSelect(node, add, alt) { const o = this.owner(node, alt); this.select(o ? [o] : [], add); }
+  clickSelect(node, add, alt) {
+    const o = this.owner(node, alt); this.select(o ? [o] : [], add);
+    // a click on a part brings the MOVE gizmo (no scrolling up to TOOLS); tools that work on the selection stay open
+    const t = this.tools.name;
+    if (o && !this.view.edit && (this.view.mode === 'select' || (t && !SELECTION_TOOLS.includes(t)))) this.setTool('move');
+  }
   boxSelect(nodes, add) { const s = [...new Set(nodes.map(n => this.owner(n, false)))]; this.select(s, add); }
 
   // ---- doc changed
@@ -190,7 +195,7 @@ class App {
   // the map Folder + UltiBuild's global materials folder beside it (Studio keeps it in Workspace, where UltiBuild looks)
   mapItems() {
     const kids = this.doc.root.kids, g = kids.find(n => n.name === GFOLDER);
-    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
+    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g && !(n.cls === 'Terrain' && this.terrain.studio())).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
   }
   // the Terrain node is not a Roblox instance here: SMOOTH = ModuleScript RoUltiTerrain (writes voxels), BLOCKY = Parts
   exportNode(n) { return n.cls === 'Terrain' ? this.terrain.exportJSON() : this.doc.toJSON(n); }
@@ -234,7 +239,7 @@ class App {
     const on = (id, fn) => { $(id).onclick = fn; };
     on('bNew', () => this.newMap()); on('bOpen', () => $('fileIn').click()); on('bImport', () => $('fileIn').click()); on('bSave', () => this.saveProject());
     on('bExport', () => this.exportRbxmx(false)); on('bExportSel', () => this.exportRbxmx(true)); on('bSend', () => this.sendToStudio());
-    on('bGroup', () => this.group()); on('bDup', () => this.duplicate()); on('bDel', () => this.del());
+    on('bGroup', () => this.group()); on('bUngroup', () => this.ungroup()); on('bDup', () => this.duplicate()); on('bDel', () => this.del());
     on('bEAll', () => this.view.editPick(true)); on('bENone', () => this.view.editPick(false)); on('bEExit', () => this.editOff());
     $('mapName').onchange = e => this.setName(e.target.value); $('mapName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); };
     $('fileIn').onchange = e => { const f = e.target.files[0]; if (f) this.openFile(f); e.target.value = ''; };
