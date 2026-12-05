@@ -3,251 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RoUlti · Roblox asset forge</title>
-<meta name="description" content="RoUlti: make Roblox assets by hand in your browser. Creature Forge, Asset Forge, Map Forge.">
+<title>RoUlti</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300&display=swap" rel="stylesheet">
 <style>
-/* RoUlti home: same slate + navy look as Creature Forge. One hero (live 3D blockout), three forge cards. */
-:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1a222b;--accent:#8ea3b8;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--ice:#7fd3ff;--amber:#ffb454;--red:#c4625c;--view:#0a1030}
+/* RoUlti home: Creature Forge / BLOCKBUSTED lobby look. Thin title, mono rows, foggy 3D scene behind. */
+:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1e262f;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--red:#c4625c;--view:#0a1030}
 *{box-sizing:border-box;margin:0}
-html,body{background:var(--bg);color:var(--text);font:400 15px/1.55 Inter,system-ui,sans-serif}
-a{color:inherit}
-#bg{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
-.veil{position:fixed;inset:0;z-index:1;pointer-events:none;background:
-  radial-gradient(ellipse 70% 55% at 50% 38%,transparent 0,rgba(10,12,15,.55) 70%,var(--bg) 100%),
-  linear-gradient(180deg,transparent 55%,var(--bg) 92%)}
-main{position:relative;z-index:2}
-nav{display:flex;align-items:center;gap:18px;padding:18px 32px;font:500 12px 'Roboto Mono',monospace;letter-spacing:.12em;color:var(--tdim)}
-nav .logo{font:800 18px Inter,sans-serif;letter-spacing:-.02em;color:var(--light);text-decoration:none;display:flex;align-items:center;gap:9px}
-nav .logo b{color:var(--ice)}
-nav .sp{flex:1}
-nav a.l{text-decoration:none}nav a.l:hover{color:var(--light)}
-.mark{width:22px;height:22px;display:inline-block;transform:rotate(45deg);border:2px solid var(--ice);box-shadow:inset 0 0 0 4px var(--bg),inset 0 0 0 9px var(--ice)}
-.hero{min-height:78vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:40px 24px 60px}
-.kicker{font:500 12px 'Roboto Mono',monospace;letter-spacing:.3em;color:var(--ice);text-transform:uppercase;margin-bottom:18px;opacity:0;animation:up .8s .1s forwards}
-h1{font:800 clamp(64px,13vw,168px)/.9 Inter,sans-serif;letter-spacing:-.05em;
-  background:linear-gradient(180deg,#fff 0%,#c9d4df 45%,#5d7891 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 10px 40px rgba(127,211,255,.18));opacity:0;animation:up .9s .2s forwards}
-h1 span{background:linear-gradient(180deg,#bdeaff 0%,var(--ice) 50%,#2f7fb0 100%);-webkit-background-clip:text;background-clip:text}
-.tag{text-shadow:0 2px 12px var(--bg),0 0 3px var(--bg);max-width:560px;margin-top:22px;font-size:18px;color:var(--light);font-weight:300;opacity:0;animation:up .9s .35s forwards}
-.tag b{font-weight:600;color:#fff}
-.cta{margin-top:34px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;opacity:0;animation:up .9s .5s forwards}
-.btn{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border-radius:10px;font:700 13px 'Roboto Mono',monospace;letter-spacing:.08em;text-decoration:none;text-transform:uppercase;transition:transform .15s,box-shadow .15s,background .15s}
-.btn.pri{background:var(--ice);color:#04131d;box-shadow:0 0 0 1px rgba(127,211,255,.5),0 10px 30px rgba(127,211,255,.25)}
-.btn.pri:hover{transform:translateY(-2px);box-shadow:0 0 0 1px #bdeaff,0 14px 40px rgba(127,211,255,.4)}
-.btn.sec{border:1px solid var(--faint);color:var(--light);background:rgba(17,21,26,.6);backdrop-filter:blur(6px)}
-.btn.sec:hover{border-color:var(--accent)}
-.scroll{margin-top:56px;font:500 11px 'Roboto Mono',monospace;letter-spacing:.25em;color:var(--dim);animation:bob 2.4s ease-in-out infinite}
-@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@keyframes bob{50%{transform:translateY(6px)}}
-
-section{max-width:1120px;margin:0 auto;padding:30px 24px 70px}
-.head{display:flex;align-items:baseline;gap:16px;margin-bottom:24px}
-.head h2{font:800 30px Inter,sans-serif;letter-spacing:-.03em;color:#fff}
-.head .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--faint),transparent)}
-.head small{font:500 11px 'Roboto Mono',monospace;letter-spacing:.2em;color:var(--dim)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.card{position:relative;display:flex;flex-direction:column;border-radius:16px;padding:26px;min-height:330px;text-decoration:none;overflow:hidden;
-  background:linear-gradient(160deg,rgba(30,38,47,.92),rgba(14,18,23,.95));border:1px solid var(--faint);transition:transform .2s,border-color .2s,box-shadow .2s;isolation:isolate}
-.card::before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),rgba(127,211,255,.16),transparent 60%);opacity:0;transition:opacity .25s}
-.card.live:hover{transform:translateY(-4px);border-color:rgba(127,211,255,.55);box-shadow:0 20px 50px rgba(0,0,0,.45),0 0 0 1px rgba(127,211,255,.2)}
-.card.live:hover::before{opacity:1}
-.card .ico{width:64px;height:64px;border-radius:14px;display:grid;place-items:center;background:rgba(127,211,255,.1);border:1px solid rgba(127,211,255,.3);margin-bottom:22px}
-.card .ico svg{width:36px;height:36px}
-.card h3{font:800 24px Inter,sans-serif;letter-spacing:-.02em;color:#fff;margin-bottom:8px}
-.card p{color:var(--tdim);font-size:14.5px}
-.card ul{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:6px}
-.card li{font:500 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:rgba(201,212,223,.06);border:1px solid var(--faint);color:var(--light)}
-.card .go{margin-top:auto;padding-top:22px;display:flex;align-items:center;justify-content:space-between;font:700 12px 'Roboto Mono',monospace;letter-spacing:.12em;color:var(--ice)}
-.card .go .arr{transition:transform .2s}.card.live:hover .go .arr{transform:translateX(5px)}
-.badge{position:absolute;top:22px;right:22px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.18em;padding:5px 9px;border-radius:20px}
-.live .badge{color:#04131d;background:var(--ice)}
-.card.soon{cursor:not-allowed;filter:grayscale(1);background:#101317}.card.soon>*{opacity:.4}
-.soon .badge{color:var(--tdim);border:1px solid var(--faint)}
-.soon .ico{background:rgba(255,255,255,.04);border-color:var(--faint)}
-.soon .go{color:var(--dim)}
-
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
-.step{padding:22px;border-left:2px solid var(--faint)}
-.step b{display:block;font:700 12px 'Roboto Mono',monospace;letter-spacing:.15em;color:var(--ice);margin-bottom:8px}
-.step h4{font:600 17px Inter,sans-serif;color:#fff;margin-bottom:6px}
-.step p{color:var(--tdim);font-size:14px}
-footer{position:relative;z-index:2;border-top:1px solid var(--faint);padding:22px 32px;display:flex;gap:16px;flex-wrap:wrap;font:500 11px 'Roboto Mono',monospace;letter-spacing:.1em;color:var(--dim)}
-footer .sp{flex:1}
-.testtag{color:var(--red);font:700 11px 'Roboto Mono',monospace;letter-spacing:.1em}
-@media (min-width:901px){.hero{align-items:flex-start;text-align:left;padding-left:8vw}.hero .cta{justify-content:flex-start}.hero .scroll{align-self:center}.veil{background:radial-gradient(ellipse 45% 60% at 72% 42%,transparent 0,rgba(10,12,15,.55) 70%,var(--bg) 100%),linear-gradient(180deg,transparent 55%,var(--bg) 92%)}}
-@media (max-width:600px){nav{padding:14px 18px}nav a.l{display:none}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;opacity:1!important}}
+html,body{height:100%;background:var(--view);color:var(--text);font:400 12px 'Roboto Mono',monospace;letter-spacing:.06em;overflow:hidden}
+#bg{position:fixed;inset:0;width:100%;height:100%;display:block}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(10,12,15,.88) 0,rgba(10,12,15,.55) 38%,transparent 70%)}
+main{position:relative;padding:64px 0 0 60px;width:min(540px,100%)}
+h1{font:300 64px/1 Inter,system-ui,sans-serif;letter-spacing:.01em;color:var(--light);margin-bottom:22px}
+.meta{line-height:16px;color:var(--light)}
+.meta .x{color:var(--red);font-weight:700}
+.lbl{margin:18px 0 6px;font-size:10px;color:var(--dim)}
+.row{display:flex;align-items:center;gap:14px;height:32px;padding:0 12px;margin-bottom:7px;background:rgba(10,12,15,.82);border:1px solid var(--faint);border-top-color:#4a5562;color:var(--light);text-decoration:none}
+.row i{font-style:normal;width:12px;color:var(--light);visibility:hidden}
+.row span{color:var(--tdim)}
+a.row:hover,a.row:focus-visible{background:var(--hover);outline:none}
+a.row:hover i,a.row:focus-visible i,.row.sel i{visibility:visible}
+.row.off{color:var(--dim);cursor:default}
+.row.off span{color:var(--faint)}
+.row.big{height:36px;font-size:14px;font-weight:500}
+@media (max-width:600px){main{padding:40px 20px 0}h1{font-size:46px}}
 </style>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
-<div class="veil"></div>
+<div class="shade"></div>
 <main>
-  <nav>
-    <a class="logo" href="./"><span class="mark"></span><span>Ro<b>Ulti</b></span></a>
-    <span class="sp"></span>
-    <a class="l" href="#forges">FORGES</a>
-    <a class="l" href="#how">HOW IT WORKS</a>
-    <a class="l" href="creature/">OPEN CREATURE FORGE</a>
-  </nav>
-
-  <header class="hero">
-    <div class="kicker">Roblox asset maker</div>
-    <h1>Ro<span>Ulti</span></h1>
-    <p class="tag">Build Roblox assets <b>by hand</b>, right in your browser. Block it out, shape it, colour it, then send it straight to Studio.</p>
-    <div class="cta">
-      <a class="btn pri" href="creature/">Start a creature <span>→</span></a>
-      <a class="btn sec" href="#forges">See the forges</a>
-    </div>
-    <div class="scroll">▾ SCROLL</div>
-  </header>
-
-  <section id="forges">
-    <div class="head"><h2>The forges</h2><span class="rule"></span><small>01 LIVE · 02 COMING</small></div>
-    <div class="grid">
-      <a class="card live" href="creature/">
-        <span class="badge">LIVE</span>
-        <div class="ico"><svg viewBox="0 0 36 36" fill="none" stroke="#7fd3ff" stroke-width="2" stroke-linejoin="round"><path d="M6 22h16v6H6zM22 18h7v7h-7zM8 28v4M18 28v4M29 18l3-5M24 18l-1-5M6 24l-4-3"/><circle cx="26.5" cy="21" r="1" fill="#7fd3ff"/></svg></div>
-        <h3>Creature Forge</h3>
-        <p>Blocky creatures with real bevels, bendy necks, tails and legs, wings, fins, patterns and VFX. Walk preview, poses and clips.</p>
-        <ul><li>GLB + COLOURS</li><li>IK LEGS</li><li>WINGS</li><li>VFX</li><li>SEND TO STUDIO</li></ul>
-        <div class="go">OPEN FORGE <span class="arr">→</span></div>
-      </a>
-      <div class="card soon" aria-disabled="true">
-        <span class="badge">SOON</span>
-        <div class="ico"><svg viewBox="0 0 36 36" fill="none" stroke="#c9d4df" stroke-width="2" stroke-linejoin="round"><path d="M18 4l12 7v14l-12 7-12-7V11zM18 18l12-7M18 18v14M18 18L6 11"/></svg></div>
-        <h3>Asset Forge</h3>
-        <p>Props, weapons, tools and furniture. Same hands-on blockout, made for things instead of animals.</p>
-        <ul><li>PROPS</li><li>WEAPONS</li><li>TOOLS</li></ul>
-        <div class="go">COMING SOON <span>·</span></div>
-      </div>
-      <div class="card soon" aria-disabled="true">
-        <span class="badge">SOON</span>
-        <div class="ico"><svg viewBox="0 0 36 36" fill="none" stroke="#c9d4df" stroke-width="2" stroke-linejoin="round"><path d="M4 9l9-4 10 4 9-4v22l-9 4-10-4-9 4zM13 5v22M23 9v22"/></svg></div>
-        <h3>Map Forge</h3>
-        <p>Lay out levels, paths, cliffs and scatter, then bring the whole map into Studio in one go.</p>
-        <ul><li>TERRAIN</li><li>PATHS</li><li>SCATTER</li></ul>
-        <div class="go">COMING SOON <span>·</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how">
-    <div class="head"><h2>How it works</h2><span class="rule"></span><small>NO INSTALL</small></div>
-    <div class="steps">
-      <div class="step"><b>01 · BLOCK</b><h4>Start from a body</h4><p>Pick a starter or a blank block. Add parts from the library.</p></div>
-      <div class="step"><b>02 · SHAPE</b><h4>Make it yours</h4><p>Bevel, bend, loop cut, mirror. Every number has a slider.</p></div>
-      <div class="step"><b>03 · COLOUR</b><h4>Paint and dress</h4><p>Palette, materials, patterns, decals and colour variants.</p></div>
-      <div class="step"><b>04 · SHIP</b><h4>Into Roblox Studio</h4><p>Export a GLB with its colours file, or send it to Studio.</p></div>
-    </div>
-  </section>
+  <h1>RoUlti</h1>
+  <div class="meta" id="meta">ROBLOX ASSETS &nbsp;·&nbsp; BY HAND<br>FORGES &nbsp;·&nbsp; 1 / 3 READY</div>
+  <div class="lbl">FORGES</div>
+  <a class="row sel" href="creature/"><i>▶</i>CREATURE FORGE <span>READY</span></a>
+  <div class="row off" aria-disabled="true"><i>▶</i>ASSET FORGE <span>SOON</span></div>
+  <div class="row off" aria-disabled="true"><i>▶</i>MAP FORGE <span>SOON</span></div>
+  <a class="row big" href="creature/"><i style="visibility:visible">▶</i>OPEN CREATURE FORGE</a>
 </main>
-<footer>
-  <span>ROULTI · MADE FOR ROBLOX STUDIO</span><span class="sp"></span>
-  <span>Saves stay in your browser</span>
-</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script>
 // Test site tag: same rule as Creature Forge ('-test' in the path).
-if (location.pathname.includes('-test')) { document.title += ' (TEST)'; document.querySelector('nav .logo').insertAdjacentHTML('afterend', '<span class="testtag">// TEST BUILD</span>'); }
+if (location.pathname.includes('-test')) { document.title += ' (TEST)'; document.getElementById('meta').insertAdjacentHTML('beforeend', '<br><span class="x">// TEST BUILD</span>'); }
 
-// Card glow follows the mouse.
-document.querySelectorAll('.card.live').forEach(c => c.addEventListener('pointermove', e => {
-  const r = c.getBoundingClientRect();
-  c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-}));
-
-// Hero background: a slowly turning blocky creature over a grid, floating cubes. Skipped if three.js did not load.
+// Background: a blocky creature turning slowly on the grid, in Creature Forge's navy fog. Skipped if three.js did not load.
 (function () {
   if (!window.THREE) return;
-  const cv = document.getElementById('bg');
-  const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  const R = new THREE.WebGLRenderer({ canvas: document.getElementById('bg'), antialias: true });
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0a0c0f, 26, 60);
-  const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x1a1208, 0.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(6, 12, 8); scene.add(sun);
-  const rim = new THREE.DirectionalLight(0x7fd3ff, 0.8); rim.position.set(-8, 4, -10); scene.add(rim);
+  scene.background = new THREE.Color(0x0a1030);
+  scene.fog = new THREE.Fog(0x0a1030, 16, 40);
+  const cam = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
+  scene.add(new THREE.HemisphereLight(0xc9d4df, 0x0a1030, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(6, 12, 8); scene.add(sun);
+  scene.add(new THREE.GridHelper(80, 80, 0x2c343e, 0x161c2e));
 
-  const grid = new THREE.GridHelper(80, 80, 0x2c4a63, 0x18222c); grid.position.y = -0.01; scene.add(grid);
-
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0x7fd3ff, transparent: true, opacity: 0.55 });
-  const pal = { body: 0x5d8fb3, belly: 0xc9e8f7, horn: 0xffb454, dark: 0x2c3e50, eye: 0x7fd3ff };
   const mats = {};
-  const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.05, flatShading: true }));
+  const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true }));
   const rig = new THREE.Group(); scene.add(rig);
   function box(w, h, d, x, y, z, col, rx = 0, ry = 0, rz = 0, parent = rig) {
-    const g = new THREE.BoxGeometry(w, h, d);
-    const m = new THREE.Mesh(g, mat(col)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
-    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
-    parent.add(m); return m;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col));
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
   }
-  // body, belly, neck, head, horns, legs, tail: a blockout deer-wyrm
-  box(3.2, 1.5, 1.6, 0, 3.0, 0, pal.body);
-  box(2.6, 0.4, 1.3, 0, 2.2, 0, pal.belly);
-  box(0.8, 1.6, 0.8, 1.6, 4.1, 0, pal.body, 0, 0, -0.5);
+  const C = { body: 0x6f8597, belly: 0xb9c6d2, horn: 0xc9b48a, dark: 0x3a4652, eye: 0x0a0c0f };
+  box(3.2, 1.5, 1.6, 0, 3.0, 0, C.body);
+  box(2.6, 0.4, 1.3, 0, 2.2, 0, C.belly);
+  box(0.8, 1.6, 0.8, 1.6, 4.1, 0, C.body, 0, 0, -0.5);
   const head = new THREE.Group(); head.position.set(2.2, 5.0, 0); rig.add(head);
-  box(1.4, 0.8, 0.9, 0.3, 0, 0, pal.body, 0, 0, 0, head);
-  box(0.6, 0.45, 0.7, 1.15, -0.15, 0, pal.belly, 0, 0, 0, head);
-  box(0.16, 0.16, 0.1, 0.55, 0.12, 0.46, pal.eye, 0, 0, 0, head); box(0.16, 0.16, 0.1, 0.55, 0.12, -0.46, pal.eye, 0, 0, 0, head);
+  box(1.4, 0.8, 0.9, 0.3, 0, 0, C.body, 0, 0, 0, head);
+  box(0.6, 0.45, 0.7, 1.15, -0.15, 0, C.belly, 0, 0, 0, head);
   for (const s of [1, -1]) {
-    box(0.18, 1.0, 0.18, 0, 0.8, 0.3 * s, pal.horn, 0.35 * s, 0, 0.25, head);
-    box(0.16, 0.6, 0.16, -0.25, 1.25, 0.55 * s, pal.horn, 0.9 * s, 0, 0.6, head);
-    box(0.16, 0.5, 0.16, 0.25, 1.35, 0.42 * s, pal.horn, 0.2 * s, 0, -0.6, head);
+    box(0.16, 0.16, 0.1, 0.55, 0.12, 0.46 * s, C.eye, 0, 0, 0, head);
+    box(0.18, 1.0, 0.18, 0, 0.8, 0.3 * s, C.horn, 0.35 * s, 0, 0.25, head);
+    box(0.16, 0.6, 0.16, -0.25, 1.25, 0.55 * s, C.horn, 0.9 * s, 0, 0.6, head);
   }
   const legs = [];
   for (const [x, z] of [[1.1, 0.55], [1.1, -0.55], [-1.1, 0.55], [-1.1, -0.55]]) {
     const L = new THREE.Group(); L.position.set(x, 2.4, z); rig.add(L);
-    box(0.5, 1.3, 0.5, 0, -0.6, 0, pal.body, 0, 0, 0, L);
-    box(0.38, 1.0, 0.38, 0, -1.7, 0, pal.dark, 0, 0, 0, L);
-    box(0.55, 0.25, 0.6, 0.08, -2.28, 0, pal.dark, 0, 0, 0, L);
+    box(0.5, 1.3, 0.5, 0, -0.6, 0, C.body, 0, 0, 0, L);
+    box(0.38, 1.0, 0.38, 0, -1.7, 0, C.dark, 0, 0, 0, L);
+    box(0.55, 0.25, 0.6, 0.08, -2.28, 0, C.dark, 0, 0, 0, L);
     legs.push(L);
   }
   const tail = [];
   let tp = rig;
   for (let i = 0; i < 5; i++) {
     const t = new THREE.Group(); t.position.set(i ? -0.6 : -1.6, i ? 0 : 3.2, 0); tp.add(t);
-    box(0.7 - i * 0.1, 0.55 - i * 0.07, 0.55 - i * 0.07, -0.3, 0, 0, i % 2 ? pal.belly : pal.body, 0, 0, 0, t);
+    box(0.7 - i * 0.1, 0.55 - i * 0.07, 0.55 - i * 0.07, -0.3, 0, 0, C.body, 0, 0, 0, t);
     tail.push(t); tp = t;
   }
-  rig.position.x = 0.3;
 
-  // floating cubes
-  const cubes = [];
-  for (let i = 0; i < 26; i++) {
-    const s = 0.25 + Math.random() * 0.7, g = new THREE.BoxGeometry(s, s, s);
-    const m = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: i % 5 ? 0x7fd3ff : 0xffb454, transparent: true, opacity: 0.25 + Math.random() * 0.4 }));
-    const a = Math.random() * Math.PI * 2, r = 7 + Math.random() * 14;
-    m.position.set(Math.cos(a) * r, 1 + Math.random() * 9, Math.sin(a) * r);
-    m.userData = { sp: 0.2 + Math.random() * 0.6, y: m.position.y, ph: Math.random() * 6 };
-    scene.add(m); cubes.push(m);
-  }
-
-  let mx = 0, my = 0;
-  addEventListener('pointermove', e => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
-  let wide = false;
-  // wide screens: text on the left, creature drawn right of centre
-  function size() { const W = innerWidth, H = innerHeight; wide = W > 900; R.setSize(W, H, false); cam.aspect = W / H; if (wide) cam.setViewOffset(W, H, -W * 0.22, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
+  // wide screens: menu on the left, creature drawn right of centre
+  function size() { const W = innerWidth, H = innerHeight; R.setSize(W, H, false); cam.aspect = W / H; if (W > 900) cam.setViewOffset(W, H, -W * 0.2, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
   addEventListener('resize', size); size();
+  cam.position.set(15, 5.5, 18); cam.lookAt(0, 3.6, 0);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clock = new THREE.Clock();
   (function frame() {
     const t = still ? 2 : clock.getElapsedTime();
-    rig.rotation.y = t * 0.25;
-    legs.forEach((L, i) => L.rotation.z = Math.sin(t * 2.2 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.18);
-    tail.forEach((s, i) => { s.rotation.y = Math.sin(t * 1.6 - i * 0.6) * 0.22; s.rotation.z = i ? 0.08 : -0.35; });
-    head.rotation.z = Math.sin(t * 0.9) * 0.08;
-    rig.position.y = Math.sin(t * 2.2 * 2) * 0.04;
-    cubes.forEach(c => { c.rotation.x += 0.003 * c.userData.sp; c.rotation.y += 0.004 * c.userData.sp; c.position.y = c.userData.y + Math.sin(t * c.userData.sp + c.userData.ph) * 0.5; });
-    const sy = scrollY / innerHeight;
-    cv.style.opacity = Math.max(0.12, 1 - sy * 1.1); // fade the hero creature behind the cards
-    const d = wide ? 14 : 20;
-    cam.position.set(Math.sin(mx * 0.6) * d, 6.5 - my * 2 + sy * 4, Math.cos(mx * 0.6) * d);
-    cam.lookAt(0, (wide ? 3.4 : 7) + sy * 2, 0);
+    rig.rotation.y = t * 0.15;
+    legs.forEach((L, i) => L.rotation.z = Math.sin(t * 2 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.15);
+    tail.forEach((s, i) => { s.rotation.y = Math.sin(t * 1.4 - i * 0.6) * 0.2; s.rotation.z = i ? 0.08 : -0.35; });
     R.render(scene, cam);
     if (!still) requestAnimationFrame(frame);
   })();

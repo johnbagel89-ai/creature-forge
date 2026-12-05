@@ -1,8 +1,8 @@
 # RoUlti (site) + Creature Forge
 
-The site is **RoUlti**: a browser asset maker for Roblox, by hand. `index.html` at the root is the RoUlti home page (live 3D blockout hero, forge cards). Forges:
+The site is **RoUlti**: a browser asset maker for Roblox, by hand. `index.html` at the root is the RoUlti home page: BLOCKBUSTED-lobby style menu (thin title, mono rows) over a foggy 3D blockout creature. No extra text. Forges:
 - **Creature Forge**: `creature/index.html` (URL `<site>/creature/`). Live.
-- **Asset Forge**, **Map Forge**: greyed-out "SOON" cards on the home page. Not built. Each new forge goes in its own folder (`asset/`, `map/`) and its card becomes a link.
+- **Asset Forge**, **Map Forge**: greyed-out "SOON" rows on the home page. Not built. Each new forge goes in its own folder (`asset/`, `map/`) and its row becomes a link.
 
 The Creature Forge top-left brand ("RoUlti / Creature Forge") links back home. Saves did not move: localStorage is per site, not per folder.
 
