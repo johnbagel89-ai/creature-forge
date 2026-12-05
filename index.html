@@ -2112,6 +2112,33 @@ function paste(label) { // same place as the copy; under its old parent, else un
     const r = byId(map.get(root.id)); setWorldOf(r, new M4().fromArray(clip.W)); S.sel = r.id; S.ring = -1; S.joint = -1;
   }, label || `Pasted ${clip.parts[0].name}`);
 }
+// SYMMETRY X > RENDER: the mirror twin becomes real parts (a copy to edit on its own side), live symmetry goes OFF for both sides
+function mirrorPartData(c, kid) { // flip a part's own shape across its local X (kid: its place under its parent too)
+  if (kid) { c.pos[0] = -c.pos[0]; c.rot = [c.rot[0], -c.rot[1], -c.rot[2]]; }
+  if (c.tilt) c.tilt = [c.tilt[0], -c.tilt[1], -c.tilt[2]];
+  if (c.rep) { if (c.rep.step) c.rep.step[0] = -c.rep.step[0]; if (c.rep.rstep) c.rep.rstep = [c.rep.rstep[0], -c.rep.rstep[1], -c.rep.rstep[2]]; }
+  const n = ctrlCount(c), pf = c.prof, drawn = pf && pf.pts && pf.pts.length >= 3, perm = drawn ? i => n - 1 - i : pf && pf.n >= 3 ? i => (n - i) % n : i => [1, 0, 3, 2][i];
+  const flipK = K => K && K.length ? Array.from({ length: n }, (_, i) => { const o = K[perm(i)]; return o ? [-o[0], o[1], o[2] || 0] : [0, 0, 0]; }) : K; // point offsets follow their mirrored point
+  if (drawn) pf.pts = pf.pts.map(([x, z]) => [-x, z]).reverse(); // reversed: same turn, faces stay outward
+  if (c.kind === 'block') { for (const r of c.rings) { r.ox = -r.ox; if (r.rot) r.rot = [r.rot[0], -r.rot[1], -r.rot[2]]; if (r.k) r.k = flipK(r.k); }
+    if (c.bend) c.bendDir = 180 - (c.bendDir || 0); for (const q of c.scuts || []) { if (q.ax === 'x') q.u = -q.u; else q.od = -q.od; } }
+  if (c.kind === 'chain') { for (const j of c.chain.joints) j.p[0] = -j.p[0]; if (c.chain.curl) c.chain.curlDir = 180 - (c.chain.curlDir || 0); if (c.chain.k) c.chain.k = c.chain.k.map(flipK); }
+  if (c.kind === 'wing') c.wing.flip = !c.wing.flip;
+}
+function bakeMirror() {
+  const roots = [...new Set([S.sel, ...S.multi].map(byId).filter(Boolean).map(p => { let r = p; for (let a = byId(r.parent); a && mirrored(a); a = byId(a.parent)) r = a; return r; }))].filter(mirrored); // the top of each twin
+  if (!roots.length) return say('No mirror twin to render (SYMMETRY X is off, or the part sits on the middle line)');
+  edit(() => { const made = [];
+    for (const r of roots) {
+      const src = subtree(r), W = new Map(src.map(x => [x.id, MIR.clone().multiply(worldM(x)).multiply(MIR)])), map = new Map(src.map(x => [x.id, uid()])); // MIR * world * MIR: the twin's place, turned (no flip)
+      const cs = src.map(x => { const c = JSON.parse(JSON.stringify(x)); c.id = map.get(x.id); c.name = uniqueName(x.name); c.parent = x === r ? r.parent : map.get(x.parent);
+        if (c.chain && c.chain.endId) c.chain.endId = map.get(c.chain.endId) || null; mirrorPartData(c, x !== r); doc.parts.push(c); return c; });
+      cs.forEach((c, i) => setWorldOf(c, W.get(src[i].id))); // parents first
+      for (const q of [...src, ...cs]) { q.sym = null; delete q.mid; } r.sym = false; cs[0].sym = false; made.push(cs[0]);
+    }
+    S.sel = made[0].id; S.multi = made.slice(1).map(c => c.id);
+  }, `Rendered the mirror: ${roots.map(r => r.name).join(', ')} now has a real twin, live symmetry OFF`);
+}
 function dup() { const keep = clip; if (copySel(true)) paste('Duplicated in place: ' + clip.parts[0].name); clip = keep; }
 function cutSel() { if (copySel(true)) { del(); say(`Cut ${clip.parts[0].name}: Ctrl+V puts it back`); } }
 function linkToParent() {
@@ -3547,6 +3574,7 @@ function renderProps() {
   // SYMMETRY X: set on this part, its children (and theirs) follow it again
   const clearKids = q => { for (const k of kids(q)) { k.sym = null; clearKids(k); } };
   toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; }); b.lastChild.dataset.q = 'sym';
+  pbt(b.lastChild, 'RENDER', bakeMirror, 'pri').title = 'RENDER: the mirror twin becomes real parts you can edit on their own; live symmetry turns OFF for both sides';
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
   if (p.kind !== 'point') toggles(b, 'MATERIAL', [['', 'PLASTIC'], ['SmoothPlastic', 'SMOOTH'], ['Neon', 'NEON'], ['Glass', 'GLASS'], ['Metal', 'METAL'], ['Foil', 'FOIL'], ['Ice', 'ICE'], ['ForceField', 'FORCE']], () => p.mat || '', v => p.mat = v); if (p.kind !== 'point') b.lastChild.dataset.q = 'mat';
   if (p.kind === 'point') b.insertAdjacentHTML('beforeend', '<div class="note">ATTACH POINT: exports as a tiny mesh named ' + esc(p.name) + '_Att; Roblox\'s 3D importer turns it into an Attachment (weapons, saddles, hats, VFX). Name it for its job (Mouth, Saddle, HandGrip). +Y (yellow tip) = the attachment\'s up. Mirror twins get _L / _R. Listed in _colors.json under "attachments".</div>');
