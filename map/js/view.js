@@ -2,7 +2,13 @@
 // shortcut: one mesh per part (shared geometry + material); fine to ~20k parts. Upgrade to chunked instancing + BVH for big maps (P2/P7).
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { threeMaterial, texStuds } from './materials.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { threeMaterial, texStuds, setEnv } from './materials.js';
+
+// LIGHT panel settings (saved in this browser): time of day moves the sun, so normal + roughness maps show their detail
+export const LIGHT_DEF = { time: 14, turn: 40, sun: 1, amb: 1, env: 0.45, exp: 1.05, fog: 0, sky: false, cycle: false, haze: [196, 210, 226] };
+const SKY = { day: new THREE.Color(0x8fb8e8), dusk: new THREE.Color(0xe8946a), night: new THREE.Color(0x0b1230) };
+const clamp01 = v => Math.max(0, Math.min(1, v));
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -90,7 +96,10 @@ export class View {
     el.prepend(R.domElement); R.domElement.tabIndex = 0;
     const S = this.scene = new THREE.Scene();
     S.background = new THREE.Color(0x0a1030);
-    S.add(new THREE.HemisphereLight(0xdfe8f2, 0x30363f, 1.1));
+    S.add(this.hemi = new THREE.HemisphereLight(0xdfe8f2, 0x30363f, 1.1));
+    const pm = new THREE.PMREMGenerator(R); S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); // soft sky reflections: roughness maps read
+    this.sunDir = new THREE.Vector3(0.45, 0.82, 0.3);
+    try { this.light = { ...LIGHT_DEF, ...JSON.parse(localStorage.getItem('mapLight')) }; } catch { this.light = { ...LIGHT_DEF }; }
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 1.9);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 800 });
@@ -125,6 +134,7 @@ export class View {
     tc.addEventListener('dragging-changed', e => (e.value ? this.dragStart() : this.dragEnd()));
     tc.addEventListener('objectChange', () => this.dragMove());
     this.mode = 'select'; this.grid_ = 1; this.rotSnap = 15; this.space = 'local'; this.shade = 'render'; this.edit = null; this.viewHex = 0x0a1030;
+    this.applyLight();
 
     this.selBox = document.createElement('div'); this.selBox.id = 'selBox'; el.append(this.selBox);
     this.bindInput();
@@ -190,11 +200,27 @@ export class View {
   // ---- Z wheel shading + page theme
   setShade(v) {
     this.shade = v; this.el.classList.toggle('sil', v === 'sil');
-    this.scene.background.setHex(v === 'sil' ? 0xdfe6ee : this.viewHex); this.grid.visible = v !== 'sil' && this.gridOn !== false;
+    this.bg(); this.grid.visible = v !== 'sil' && this.gridOn !== false;
     this.resyncAll();
   }
+  bg() { const b = this.scene.background; if (this.shade === 'sil') b.setHex(0xdfe6ee); else if (this.light.sky) b.copy(this.skyCol); else b.setHex(this.viewHex); }
+  // sun from the time of day (moon at night), sky + haze colour, fog, exposure
+  applyLight(save = true) {
+    const L = this.light, el = Math.PI * (L.time - 6) / 12, moon = Math.sin(el) < 0, e = moon ? el - Math.PI : el, turn = L.turn * Math.PI / 180;
+    const up = Math.sin(e), day = moon ? 0 : clamp01(up * 4 + 0.1), low = 1 - clamp01(up * 2.5);
+    this.sunDir.set(Math.cos(e) * Math.cos(turn), Math.max(up, 0.06), Math.cos(e) * Math.sin(turn)).normalize();
+    this.sun.color.set(moon ? 0x9fb4ff : 0xffffff).lerp(new THREE.Color(0xffa060), moon ? 0 : low * 0.8);
+    this.sun.intensity = L.sun * (moon ? 0.3 : 2.4 * clamp01(up * 3 + 0.15));
+    this.skyCol = SKY.night.clone().lerp(SKY.dusk, clamp01(day * 2)).lerp(SKY.day, clamp01(day * 2 - 1) * (1 - low * 0.6));
+    this.hemi.color.copy(this.skyCol).lerp(new THREE.Color(0xffffff), 0.45); this.hemi.intensity = L.amb * (0.2 + 0.9 * day);
+    const haze = new THREE.Color().setRGB(L.haze[0] / 255, L.haze[1] / 255, L.haze[2] / 255, THREE.SRGBColorSpace).lerp(this.skyCol, 0.35).multiplyScalar(0.25 + 0.75 * day);
+    this.scene.fog = L.fog > 0 ? new THREE.FogExp2(haze, L.fog * 0.008) : null;
+    if (L.fog > 0 && L.sky) this.skyCol.lerp(haze, clamp01(L.fog * 1.5));
+    this.renderer.toneMappingExposure = L.exp; setEnv(L.env * (0.25 + 0.75 * day)); this.bg();
+    if (save) localStorage.setItem('mapLight', JSON.stringify(L));
+  }
   setTheme(c) { // { view, mid, line }: background + grid lines in the theme
-    this.viewHex = new THREE.Color(c.view).getHex(); if (this.shade !== 'sil') this.scene.background.setHex(this.viewHex);
+    this.viewHex = new THREE.Color(c.view).getHex(); this.bg();
     const [g1, g2] = this.grid.children;
     for (const [g, hex] of [[g1, c.line], [g2, c.mid]]) { const ca = g.geometry.attributes.color, col = new THREE.Color(hex); for (let i = 0; i < ca.count; i++) col.toArray(ca.array, i * 3); ca.needsUpdate = true; }
   }
@@ -462,7 +488,8 @@ export class View {
       if (v.lengthSq()) { const sp = (k.has('ShiftLeft') || k.has('ShiftRight') ? 120 : 36) * dt; v.normalize().multiplyScalar(sp); const up = v.y; v.y = 0; v.applyQuaternion(this.cam.quaternion); v.y += up; this.cam.position.add(v); }
     }
     const tgt = this.cam.position.clone().add(this.forward().multiplyScalar(60)); tgt.y = Math.max(0, tgt.y * 0.3);
-    this.sun.target.position.copy(tgt); this.sun.position.copy(tgt).add(new THREE.Vector3(120, 220, 80));
+    if (this.light.cycle) { this.light.time = (this.light.time + dt * 0.4) % 24; this.applyLight(false); } // DAY CYCLE: one day in a minute
+    this.sun.target.position.copy(tgt); this.sun.position.copy(tgt).addScaledVector(this.sunDir, 300);
     this.renderer.render(this.scene, this.cam);
     this.app.tick?.();
   }

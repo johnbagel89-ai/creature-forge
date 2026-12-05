@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { MATERIALS } from './materials.js';
 import { Doc } from './doc.js';
-import { cfToMatrix, matrixToCF } from './view.js';
+import { cfToMatrix, matrixToCF, LIGHT_DEF } from './view.js';
 import * as M from './build.js';
 import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
 import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt } from './terrain.js';
 import { GEN, PRESETS, BASES, MASKS, EDGES, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
+import { PALETTES, CAPS, cap, rockCluster, waterLayers, studioTerrain, zNudge, part as studioPart } from './studio.js';
 import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
@@ -665,7 +666,7 @@ const TOOLS = {
   decor: {
     title: 'DECOR', clicks: true, terrain: true,
     help: 'DECOR: make a tree, bush, plant, rock, log or mushroom, then click the terrain (or a part) to place it. Trees: drag the white joints in the preview to bend them.',
-    s: { name: 'OAK', o: structuredClone(STARTERS.OAK), n: 0 },
+    s: { name: 'OAK', o: structuredClone(STARTERS.OAK), n: 0, count: 1, spread: 16, mix: 0.3 },
     // the preview: the maker at the origin (no variety), with the tree's joints as weight points
     draw(T, s) {
       const pv = T.st.pv; if (!pv) return;
@@ -712,7 +713,22 @@ const TOOLS = {
       });
       T.buttons(['SAVE TO LIBRARY', () => { const n = prompt('Name for this maker', s.name.replace(/^★ /, '')); if (!n) return; saveRecipe(n.toUpperCase(), o); s.name = n.toUpperCase(); T.render(); T.app.status(`Saved ${s.name}: it is in START FROM and in SCATTER > KIND`); }, 'sm pri'],
         ...(lib[s.name] ? [['DELETE SAVED', () => { if (confirm('Delete ' + s.name + '?')) { dropRecipe(s.name); T.render(); } }]] : []));
-      T.note('Click the terrain or a part to place. Models go in the Decor folder; SCATTER plants them too.');
+      T.slider('SPAM', s, 'count', 1, 12, 1);
+      if (s.count > 1) { T.slider('SPREAD', s, 'spread', 2, 80, 1); T.slider('SIZE MIX', s, 'mix', 0, 0.8, 0.05); }
+      T.note('Click the terrain or a part to place. SPAM > 1: a clump per click, each turned and sized at random (pines on mountains, clumps of three). Models go in the Decor folder; SCATTER plants them too.');
+    },
+    // SPAM: copies around the click, dropped onto whatever is under them, each turned + sized at random
+    spam(T, s, p) {
+      const n = s.count || 1, out = [];
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.28, d = i ? Math.sqrt(Math.random()) * (s.spread || 16) : 0, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+        const hit = i ? new THREE.Raycaster(V(x, p.y + 60, z), V(0, -1, 0)).intersectObjects([...T.view.pickable, ...(T.app.terrain.mesh && T.app.terrain.group.visible ? [T.app.terrain.mesh] : [])], true)[0] : null;
+        const at = i ? (hit ? hit.point : V(x, p.y, z)) : p, k = 1 + (Math.random() - 0.5) * 2 * (s.mix ?? 0.3) * (n > 1 ? 1 : 0);
+        const m = makeDecor(s.o, at, i ? Math.random() * 6.28 : T.st.yaw ?? 0, rng(s.o.vary ? s.o.seed + s.n + i : s.o.seed), null, s.name);
+        if (k !== 1) for (const q of m.k) { q.p.Size = q.p.Size.map(v => fmt(v * k)); const c = q.p.CFrame.p; q.p.CFrame = { ...q.p.CFrame, p: [at.x + (c[0] - at.x) * k, at.y + (c[1] - at.y) * k, at.z + (c[2] - at.z) * k].map(fmt) }; }
+        out.push(m);
+      }
+      return out;
     },
     load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.st.bone = null; if (T.st.pv) T.st.pv.keepView = false; T.render(); },
     spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
@@ -722,15 +738,168 @@ const TOOLS = {
     },
     click(T, s, e) {
       const p = this.spot(T, e); if (!p) return;
-      const m = makeDecor(s.o, p, T.st.yaw ?? Math.random() * 6.28, rng(s.o.vary ? s.o.seed + s.n : s.o.seed), null, s.name);
-      T.doc.run('Place ' + s.name, () => T.doc.add(m, T.folder('Decor'))); s.n++; T.st.yaw = Math.random() * 6.28;
-      T.app.status(`${s.name} placed (${m.k.length} parts)`);
+      T.st.yaw ??= Math.random() * 6.28; const ms = this.spam(T, s, p);
+      T.doc.run('Place ' + s.name, () => { for (const m of ms) T.doc.add(m, T.folder('Decor')); }); s.n += ms.length; T.st.yaw = Math.random() * 6.28;
+      T.app.status(`${ms.length} × ${s.name} placed (${ms.reduce((a, m) => a + m.k.length, 0)} parts)`);
     },
     close(T) { T.view.ghost([]); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
   },
+  light: {
+    title: 'LIGHT', terrain: true,
+    help: 'LIGHT: move the sun to see the Roblox textures (bumps, shine). Viewer only; COPY LIGHTING LINE sets Studio to match.',
+    s: {},
+    preview(T) { T.view.applyLight(); },
+    ui(T) {
+      const L = T.view.light, set = o => { Object.assign(L, o); T.view.applyLight(); T.render(); };
+      T.row('LOOK', ...Object.entries(LIGHT_PRESETS).map(([k, o]) => btn(k, () => set({ ...LIGHT_DEF, ...o }), 'sm')));
+      T.slider('TIME', L, 'time', 0, 24, 0.1);
+      T.slider('SUN TURN', L, 'turn', 0, 360, 1);
+      T.chips('DAY CYCLE', L, 'cycle', [false, true], ['OFF', 'ON']);
+      T.chips('SKY', L, 'sky', [false, true], ['EDITOR', 'SKY']);
+      T.slider('FOG', L, 'fog', 0, 1, 0.01);
+      T.row('HAZE', T.color(L.haze, v => set({ haze: v })));
+      T.fold('ADVANCED OPTIONS', () => {
+        T.slider('SUN', L, 'sun', 0, 2, 0.05); T.slider('AMBIENT', L, 'amb', 0, 2, 0.05); T.slider('SHINE', L, 'env', 0, 1.5, 0.05); T.slider('EXPOSURE', L, 'exp', 0.4, 2, 0.05);
+      });
+      T.buttons(['COPY LIGHTING LINE', () => { navigator.clipboard.writeText(lightingLua(L)).then(() => T.app.status('Copied: paste it in the Studio command bar, press Enter'), () => T.app.status('Copy failed')); }, 'sm pri']);
+      T.note('Textures: Roblox\'s own material packs. Low sun (TIME 7 or 17) shows the bumps best. SKY swaps the editor background for the sky colour.');
+    },
+  },
 };
+// ---- STUDIO-STYLE building (part terrain, after the Deepwoken-style terrain tutorial)
+const STUDIO_TOOLS = {
+  studio: {
+    title: 'STUDIO TERRAIN', terrain: true,
+    help: 'STUDIO TERRAIN: turn the height map into hand-built style parts: rock blocks, grass caps, layers, cliffs, water planes. BUILD = one undo step.',
+    s: { cell: 16, step: 4, rot: 8, tilt: 2, cap: 'flush', thick: 1, inset: 1, messy: 0.5, layers: 1, cliff: 1, merge: 3, palette: 'MOSSY', water: true, core: 0.7, seed: 1 },
+    ui(T, s) {
+      const TR = T.app.terrain;
+      if (!TR.d) T.note('Make a height map first: TERRAIN > GENERATE (any preset). This builds it again from parts.');
+      paletteRow(T, s);
+      T.chips('GRASS CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
+      T.slider('CAP THICK', s, 'thick', 0.2, 4, 0.1);
+      T.slider('TURN', s, 'rot', 0, 30, 1);
+      T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1);
+      T.fold('ADVANCED OPTIONS', () => {
+        T.slider('BLOCK SIZE', s, 'cell', 8, 48, 2); T.slider('STEP HEIGHT', s, 'step', 1, 12, 0.5); T.slider('TILT', s, 'tilt', 0, 10, 0.5);
+        if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1);
+        T.slider('LAYERS', s, 'layers', 0, 3, 1); T.slider('CLIFF ROCKS', s, 'cliff', 0, 4, 1); T.slider('MERGE', s, 'merge', 1, 6, 1);
+        T.slider('DETAILED AREA', s, 'core', 0.2, 1.5, 0.05); T.chips('WATER PLANES', s, 'water', [false, true], ['OFF', 'ON']);
+        T.row('SEED', T.numInput(s, 'seed', 1, 1), btn('NEW SHAPE', () => { s.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); }, 'sm'));
+      });
+      T.buttons(['BUILD', () => this.apply(T, s), 'sm pri'], [TR.group.visible ? 'HIDE VOXELS' : 'SHOW VOXELS', () => { TR.group.visible = !TR.group.visible; T.render(); }]);
+      T.note('Grass sits on rock; caps a third sunk in, a hair apart so tops never Z-fight. DETAILED AREA: outside it, bigger plainer blocks (background). Hide or delete the voxel Terrain after.');
+    },
+    apply(T, s) {
+      const d = T.app.terrain.d; if (!d) return T.app.status('Make a terrain first: TERRAIN > GENERATE');
+      const t0 = performance.now(), m = studioTerrain(d, s, rng(s.seed)), old = T.doc.root.kids.filter(k => k.attrs?.RoUltiStudio);
+      T.doc.run('Studio terrain', () => { for (const o of old) T.doc.remove(o); T.doc.add(m); });
+      T.app.terrain.group.visible = false; T.render();
+      T.app.status(`Studio terrain: ${m.k.reduce((a, g) => a + g.k.length, 0)} parts in ${Math.round(performance.now() - t0)} ms. Voxels hidden (SHOW VOXELS brings them back)`);
+    },
+  },
+  rocks: {
+    title: 'ROCKS', clicks: true, terrain: true,
+    help: 'ROCKS: click or drag to spam big turned rock blocks (they get smaller as they rise) with grass on top. One undo step a drag.',
+    s: { size: 10, count: 2, levels: 2, taper: 0.75, rot: 90, tilt: 6, cap: 'flush', thick: 1, inset: 1, messy: 1, palette: 'MOSSY', gap: 8 },
+    ui(T, s) {
+      paletteRow(T, s);
+      T.slider('SIZE', s, 'size', 2, 60, 1); T.slider('BLOCKS', s, 'count', 1, 8, 1); T.slider('STACK', s, 'levels', 1, 6, 1);
+      T.chips('GRASS CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
+      T.fold('ADVANCED OPTIONS', () => {
+        T.slider('NARROW UP', s, 'taper', 0.4, 1, 0.05); T.slider('TURN', s, 'rot', 0, 90, 1); T.slider('TILT', s, 'tilt', 0, 30, 1);
+        T.slider('CAP THICK', s, 'thick', 0.2, 4, 0.1); if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1);
+        T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); T.slider('DRAG GAP', s, 'gap', 2, 40, 1);
+      });
+      T.note('Big masses in the back make the map feel huge; keep walk areas flat. Mix dark and bright (PALETTE).');
+    },
+    spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
+    hover(T, s, e) { if (T.st.list) return; const p = this.spot(T, e); T.view.ghost(p ? [{ ...M.piece('Block', [s.size, s.size * 0.6, s.size], M.cf(p.clone().add(V(0, s.size * 0.3, 0)), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))), tint: 0x9fe08a }] : []); },
+    down(T, s, e) { const p = this.spot(T, e); if (!p) return; T.st.list = rockCluster(p, s, Math.random); T.st.last = p; this.show(T); },
+    drag(T, s, e) { if (!T.st.list) return; const p = this.spot(T, e); if (!p || p.distanceTo(T.st.last) < s.gap) return; T.st.last = p; T.st.list.push(...rockCluster(p, s, Math.random)); this.show(T); },
+    up(T) { const L = T.st.list; T.st.list = null; T.view.ghost([]); if (!L?.length) return; T.doc.run('Rocks', () => { const m = T.doc.add({ c: 'Model', n: 'Rocks' }, T.folder('Studio')); for (const q of L) T.doc.add(q, m); }); T.app.status(`${L.length} rock parts placed`); },
+    show(T) { T.view.ghost(T.st.list.map(q => ({ ...q.p, tint: q.n === 'Grass' ? 0x9fe08a : 0xcfd6e0 }))); },
+    close(T) { T.st.list = null; T.view.ghost([]); },
+  },
+  water: {
+    title: 'WATER PLANES', clicks: true, terrain: true,
+    help: 'WATER PLANES: click where the water top goes: a dark bottom, a see-through middle and a top plane (the part way to do water).',
+    s: { w: 48, d: 48, depth: 4, palette: 'MOSSY', rise: 0.5 },
+    ui(T, s) { paletteRow(T, s); T.slider('WIDTH', s, 'w', 4, 400, 2); T.slider('LENGTH', s, 'd', 4, 400, 2); T.slider('DEPTH', s, 'depth', 1, 20, 0.5); T.slider('RAISE', s, 'rise', -4, 8, 0.25); T.note('No CanCollide: players walk on the bottom. Glass top shines in the LIGHT panel.'); },
+    at(T, s, e) { const p = ROCK_SPOT(T, e); return p && p.clone().add(V(0, s.rise, 0)); },
+    hover(T, s, e) { const p = this.at(T, s, e); T.view.ghost(p ? waterLayers(p, s.w, s.d, s, PALETTES[s.palette]).map(q => ({ ...q.p, tint: 0x6fb6e8 })) : []); },
+    click(T, s, e) { const p = this.at(T, s, e); if (!p) return; T.doc.run('Water planes', () => { const m = T.doc.add({ c: 'Model', n: 'Water' }, T.folder('Studio')); for (const q of waterLayers(p, s.w, s.d, s, PALETTES[s.palette])) T.doc.add(q, m); }); T.app.status('Water placed'); },
+  },
+  cap: {
+    title: 'GRASS CAP',
+    help: 'GRASS CAP: select rock parts, pick the cap, APPLY: grass on top of each (FLUSH, INSET or OVERHANG), messy bits on the edges.',
+    s: { cap: 'flush', thick: 1, inset: 1, messy: 1, palette: 'MOSSY' },
+    ui(T, s) {
+      paletteRow(T, s); T.chips('STYLE', s, 'cap', CAPS.slice(0, 3), ['FLUSH', 'INSET', 'OVERHANG']); T.slider('THICK', s, 'thick', 0.2, 4, 0.1);
+      if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1);
+      T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
+      T.note('Thin caps = modern sleek look; thick = old blocky games. INSET shows a rock rim (good up high, rocky areas).');
+    },
+    parts(T) { return T.doc.partsUnder(T.app.selected()).filter(isBlock); },
+    make(T, s, n, r) { const F = M.frameOf(n), o = { ...s, messy: 0 }, g = cap(F.p, F.s, F, o, r, PALETTES[s.palette]); return [g, ...messyFor(F, s, r)]; },
+    preview(T, s) { const ps = this.parts(T); let k = 1; T.view.ghost(ps.flatMap(n => this.make(T, s, n, rng(k++)).map(q => ({ ...q.p, tint: 0x9fe08a })))); if (!ps.length) T.app.status('GRASS CAP: select block parts'); },
+    apply(T, s) {
+      const ps = this.parts(T); if (!ps.length) return T.app.status('Select block parts to cap'); let k = 1, n = 0;
+      T.doc.run('Grass cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } });
+      T.app.status(`${n} grass parts added`);
+    },
+  },
+  roughen: {
+    title: 'ROUGHEN',
+    help: 'ROUGHEN: break the grid on the selection: turn, size and shade each part a little; FIX Z-FIGHT nudges overlapping tops apart.',
+    s: { rot: 8, tilt: 2, size: 0.1, shade: 0.06 },
+    ui(T, s) {
+      T.slider('TURN', s, 'rot', 0, 45, 1); T.slider('TILT', s, 'tilt', 0, 15, 0.5); T.slider('SIZE', s, 'size', 0, 0.5, 0.01); T.slider('SHADE', s, 'shade', 0, 0.3, 0.01);
+      T.buttons(['ROUGHEN', () => this.apply(T, s), 'sm pri'], ['FIX Z-FIGHT', () => this.zfix(T)]);
+      T.note('Not locked to one plane: small random turns make part terrain look natural. Run FIX Z-FIGHT after layering grass.');
+    },
+    parts(T) { return T.doc.partsUnder(T.app.selected()); },
+    apply(T, s) {
+      const ps = this.parts(T); if (!ps.length) return T.app.status('Select parts to roughen'); const r = Math.random, D = Math.PI / 180;
+      T.doc.run('Roughen', () => { for (const n of ps) {
+        const m = cfToMatrix(n.props.CFrame), pos = V().setFromMatrixPosition(m); m.setPosition(0, 0, 0);
+        m.premultiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((r() - 0.5) * 2 * s.tilt * D, (r() - 0.5) * 2 * s.rot * D, (r() - 0.5) * 2 * s.tilt * D))).setPosition(pos);
+        T.doc.set(n, 'p:CFrame', matrixToCF(m)); T.doc.set(n, 'p:Size', n.props.Size.map(v => fmt(v * (1 + (r() - 0.5) * 2 * s.size))));
+        const k = 1 + (r() - 0.5) * 2 * s.shade; T.doc.set(n, 'p:Color', n.props.Color.map(v => Math.round(Math.min(255, v * k))));
+      } });
+      T.app.status(`Roughened ${ps.length} parts`);
+    },
+    zfix(T) {
+      const ps = this.parts(T); if (!ps.length) return T.app.status('Select parts first');
+      const list = ps.map(n => { const F = M.frameOf(n), c = []; for (const a of [-1, 1]) for (const b of [-1, 1]) for (const e of [-1, 1]) c.push(F.p.clone().addScaledVector(F.X, a * F.s[0] / 2).addScaledVector(F.Y, b * F.s[1] / 2).addScaledVector(F.Z, e * F.s[2] / 2));
+        return { id: n.id, top: Math.max(...c.map(v => v.y)), box: [Math.min(...c.map(v => v.x)), Math.min(...c.map(v => v.z)), Math.max(...c.map(v => v.x)), Math.max(...c.map(v => v.z))] }; });
+      const dy = zNudge(list); if (!dy.size) return T.app.status('No Z-fighting tops found');
+      T.doc.run('Fix Z-fight', () => { for (const [id, y] of dy) { const n = T.doc.get(id), c = structuredClone(n.props.CFrame); c.p[1] = fmt(c.p[1] + y); T.doc.set(n, 'p:CFrame', c); } });
+      T.app.status(`Nudged ${dy.size} parts apart (Z-fight fixed)`);
+    },
+  },
+};
+const ROCK_SPOT = (T, e) => STUDIO_TOOLS.rocks.spot(T, e);
+function messyFor(F, s, r) { const pal = PALETTES[s.palette], out = []; for (let i = Math.round(s.messy * (1 + r() * 2)); i > 0; i--) out.push(...rockMessy(F, s, r, pal)); return out; }
+function rockMessy(F, s, r, pal) { // one small grass slab on an edge of the top (same as the generator's messy grass)
+  const side = Math.floor(r() * 4), u = r() - 0.5, e = 0.5 - r() * 0.15, x = side < 2 ? (side ? e : -e) * F.s[0] : u * F.s[0], z = side < 2 ? u * F.s[2] : (side === 2 ? e : -e) * F.s[2], t = s.thick * (0.5 + r() * 0.6);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(F.Y, (r() - 0.5) * 1.2), X = F.X.clone().applyQuaternion(yaw), Z = F.Z.clone().applyQuaternion(yaw);
+  return [studioPart('Grass', [1.2 + r() * Math.min(5, F.s[0] * 0.3), t, 1 + r() * Math.min(4, F.s[2] * 0.3)], F.p.clone().addScaledVector(F.X, x).addScaledVector(F.Z, z).addScaledVector(F.Y, F.s[1] / 2 + t * 0.3 + r() * 0.05), { X, Y: F.Y, Z }, pal.grass[Math.floor(r() * pal.grass.length)], pal.grassMat)];
+}
+function paletteRow(T, s) {
+  T.row('PALETTE', ...Object.entries(PALETTES).map(([k, p]) => { const b = btn(k, () => { s.palette = k; T.render(); T.refresh(); }, s.palette === k ? 'sm on' : 'sm'); b.style.borderBottom = `3px solid ${hex(p.grass[0])}`; b.style.borderTop = `3px solid ${hex(p.rock[1])}`; return b; }));
+}
+Object.assign(TOOLS, STUDIO_TOOLS);
+const LIGHT_PRESETS = { NOON: { time: 13 }, MISTY: { time: 15.5, fog: 0.45, sky: true, amb: 1.15, sun: 0.8, haze: [178, 196, 214] }, DUSK: { time: 17.6, sky: true, fog: 0.12, haze: [230, 170, 130] }, NIGHT: { time: 22, sky: true, amb: 1.4, fog: 0.1, haze: [60, 70, 110] } };
+// the LIGHT panel as one Studio command-bar line (Lighting + Atmosphere)
+function lightingLua(L) {
+  const c = a => `Color3.fromRGB(${a.map(Math.round).join(', ')})`;
+  return `local L = game:GetService("Lighting") L.ClockTime = ${fmt(L.time)} L.Brightness = ${fmt(L.sun * 2)} L.ExposureCompensation = ${fmt(Math.log2(L.exp / 1.05))} `
+    + `L.EnvironmentSpecularScale = ${fmt(Math.min(1, L.env * 2))} L.EnvironmentDiffuseScale = ${fmt(Math.min(1, L.amb * 0.6))} L.OutdoorAmbient = ${c(L.haze.map(v => v * 0.55 * L.amb))} `
+    + `local a = L:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere", L) a.Density = ${fmt(L.fog * 0.6)} a.Offset = 0.25 a.Haze = ${fmt(L.fog * 2.5)} a.Color = ${c(L.haze)} a.Decay = ${c(L.haze.map(v => v * 0.7))} a.Glare = 0`;
+}
 export const CLICK_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].clicks && !TOOLS[k].terrain);
-export const SELECTION_TOOLS = Object.keys(TOOLS).filter(k => !TOOLS[k].clicks);
+export const SELECTION_TOOLS = Object.keys(TOOLS).filter(k => !TOOLS[k].clicks && !TOOLS[k].terrain);
 export const TERRAIN_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].terrain);
 
 // terrain helpers for the tools above

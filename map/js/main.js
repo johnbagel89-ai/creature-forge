@@ -9,6 +9,7 @@ import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle } from '.
 import { Terrain, terrainSelfTest } from './terrain.js';
 import { genSelfTest } from './terragen.js';
 import { decorSelfTest } from './decor.js';
+import { studioSelfTest } from './studio.js';
 import { selfTest } from './build.js';
 import { Paint, paintSelfTest, GFOLDER } from './paint.js';
 import * as K from '../../shared/forge-ui.js';
@@ -43,7 +44,7 @@ class App {
     if (K.UI.noVbar) $('vbar').style.display = 'none';
     this.renderVbar(); this.bindKeys();
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest()].join(' / '); // debug + tests
+    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest(), studioSelfTest()].join(' / '); // debug + tests
   }
   async start() {
     const saved = await store.load(TEST).catch(() => null);

@@ -99,6 +99,81 @@ function texture(mat) {
   texCache.set(gen, t); return t;
 }
 
+// ---- Roblox's own PBR texture packs (MaximumADHD/Roblox-Materials, 2023 snapshot), shrunk to 512 px webp in map/textures/<Material>/:
+// c.webp = colour RGB + tintmask A, n.webp = normal (OpenGL), m.webp = R height, G roughness, B metalness.
+// Loaded the first time a material shows; until then the code-drawn texture stands in.
+const PBR = new Set(['Asphalt', 'Basalt', 'Brick', 'CeramicTiles', 'ClayRoofTiles', 'Cobblestone', 'Concrete', 'CorrodedMetal', 'CrackedLava', 'DiamondPlate', 'Fabric', 'Foil',
+  'Glacier', 'Glass', 'Granite', 'Grass', 'Ground', 'Ice', 'LeafyGrass', 'Limestone', 'Marble', 'Metal', 'Mud', 'Pavement', 'Pebble', 'Plastic', 'Rock', 'RoofShingles',
+  'Rubber', 'Salt', 'Sand', 'Sandstone', 'Slate', 'Snow', 'Wood', 'WoodPlanks']);
+const METAL = new Set(['CorrodedMetal', 'DiamondPlate', 'Foil', 'Rubber']);
+const NO_COLOR = new Set(['Plastic', 'WoodPlanks']); // Plastic has only a normal map; the repo's WoodPlanks colour PNG is cut short
+const BASE = new URL('../textures/', import.meta.url).href, loader = new THREE.TextureLoader(), pbrCache = new Map();
+export const LIGHT = { env: 0.45 }; // reflection strength of the sky on every material (the LIGHT panel sets it)
+const live = new Set(); // every textured material, so LIGHT can reach them
+function pbr(mat) {
+  if (!PBR.has(mat)) return null;
+  if (!pbrCache.has(mat)) pbrCache.set(mat, Promise.all(['c', 'n', 'm'].map(k => k === 'c' && NO_COLOR.has(mat) ? null
+    : loader.loadAsync(`${BASE}${mat}/${k}.webp`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (k === 'c') t.colorSpace = THREE.SRGBColorSpace; return t; })))
+    .then(([c, n, m]) => ({ c, n, m })).catch(() => null));
+  return pbrCache.get(mat);
+}
+// Roblox tint: tintmask says how much of each pixel takes the part colour (mortar, highlights stay their own colour)
+const TINT = `#ifdef USE_MAP
+  vec4 texC = texture2D( map, vMapUv );
+  vec3 tintC = diffuseColor.rgb;
+  #ifdef USE_COLOR
+    tintC *= vColor;
+  #endif
+  diffuseColor.rgb = mix( texC.rgb, texC.rgb * tintC, texC.a );
+#elif defined( USE_COLOR )
+  diffuseColor.rgb *= vColor;
+#endif`;
+// world-space UVs (box / triplanar pick by the face normal): terrain and instanced blocks have no stud-scaled UVs of their own
+const WORLD_V = `#include <project_vertex>
+  #ifdef USE_INSTANCING
+    vWPos = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz; vWNor = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
+  #else
+    vWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vWNor = mat3( modelMatrix ) * objectNormal;
+  #endif`;
+const WORLD_F = `varying vec3 vWPos; varying vec3 vWNor; uniform float uStuds; vec2 tuv;
+#define vMapUv tuv
+#define vNormalMapUv tuv
+#define vRoughnessMapUv tuv
+#define vMetalnessMapUv tuv
+#define vAoMapUv tuv
+void main() {
+  vec3 an = abs( vWNor ); tuv = ( an.y >= an.x && an.y >= an.z ? vWPos.xz : an.x >= an.z ? vWPos.zy : vWPos.xy ) / uStuds;`;
+function shader(m, world, studs) {
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', TINT).replace('#include <color_fragment>', '');
+    if (!world) return;
+    s.uniforms.uStuds = { value: studs };
+    s.vertexShader = 'varying vec3 vWPos; varying vec3 vWNor;\n' + s.vertexShader.replace('#include <project_vertex>', WORLD_V);
+    s.fragmentShader = s.fragmentShader.replace('void main() {', WORLD_F);
+  };
+  m.customProgramCacheKey = () => world ? 'tintW' + studs : 'tint';
+}
+// add the Roblox textures to a material (once loaded) + the tint shader. world: UVs from world position, every `studs`
+export function usePBR(m, mat, world = false, refl = 0) {
+  shader(m, world, texStuds(mat)); m.envMapIntensity = LIGHT.env; live.add(m);
+  pbr(mat)?.then(t => {
+    if (!t) return;
+    if (t.c) m.map = t.c;
+    m.normalMap = t.n; m.roughnessMap = m.aoMap = t.m; m.aoMapIntensity = 0.8; // height as cavity shade: low spots catch less sky
+    if (METAL.has(mat)) { m.metalnessMap = t.m; m.metalness = 1; } // only these packs have a metalness map; Metal keeps its number
+    m.roughness = Math.max(0.05, 1 - refl * 0.6); m.needsUpdate = true;
+  });
+  return m;
+}
+export function setEnv(k) { LIGHT.env = k; for (const m of live) m.envMapIntensity = k; }
+// terrain / blocky ground: vertex (or instance) colours tint the Roblox texture, UVs from the world
+const terrCache = new Map();
+export function terrainMaterial(mat, instanced = false) { // instanced: colours come per instance (InstancedMesh.setColorAt), not per vertex
+  const key = mat + instanced; let m = terrCache.get(key); if (m) return m;
+  m = new THREE.MeshStandardMaterial({ vertexColors: !instanced, roughness: 0.95, metalness: 0, map: texture(mat), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  usePBR(m, mat, true); terrCache.set(key, m); return m;
+}
+
 const matCache = new Map();
 // One shared three.js material per (material, colour, transparency, reflectance).
 export function threeMaterial(p) {
@@ -106,12 +181,13 @@ export function threeMaterial(p) {
   let m = matCache.get(key); if (m) return m;
   const [, , rough, metal] = LOOK[p.Material] || LOOK.Plastic;
   const col = new THREE.Color().setRGB(p.Color[0] / 255, p.Color[1] / 255, p.Color[2] / 255, THREE.SRGBColorSpace);
-  const opts = { color: col, roughness: Math.max(0.05, rough - p.Reflectance * 0.6), metalness: metal, map: p.Material === 'ForceField' ? null : texture(p.Material) };
+  const opts = { color: col, roughness: Math.max(0.05, rough - p.Reflectance * 0.6), metalness: metal, map: ['ForceField', 'SmoothPlastic', 'Neon'].includes(p.Material) ? null : texture(p.Material) };
   if (p.Material === 'Neon') { opts.emissive = col.clone(); opts.emissiveIntensity = 1.4; }
   let alpha = 1 - p.Transparency;
   if (p.Material === 'Glass') alpha = Math.min(alpha, 0.55);
   if (p.Material === 'ForceField') { alpha = Math.min(alpha, 0.35); opts.emissive = col.clone(); opts.emissiveIntensity = 0.8; }
   if (alpha < 1) { opts.transparent = true; opts.opacity = alpha; opts.depthWrite = alpha > 0.5; }
   m = new THREE.MeshStandardMaterial(opts);
+  if (PBR.has(p.Material)) usePBR(m, p.Material, false, p.Reflectance); else { m.envMapIntensity = LIGHT.env; live.add(m); }
   matCache.set(key, m); return m;
 }

@@ -6,6 +6,8 @@
 // BLOCKY = Parts, equal columns merged along X. Facts: fwjelaa "Terrain - Engine Reference Card".
 import * as THREE from 'three';
 import * as M from './build.js';
+import { terrainMaterial } from './materials.js';
+const BOX = new THREE.BoxGeometry(1, 1, 1);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -371,7 +373,6 @@ export class Terrain {
   constructor(app) {
     this.app = app; this.doc = app.doc; this.view = app.view; this.work = null; this.sig = [];
     this.group = new THREE.Group(); this.view.scene.add(this.group);
-    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.waterMat = new THREE.MeshStandardMaterial({ color: 0x2f7fa0, transparent: true, opacity: 0.55, roughness: 0.15, depthWrite: false });
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffe28a, depthTest: false })); this.ring.renderOrder = 30; this.ring.visible = false; this.ring.raycast = () => {};
     this.view.scene.add(this.ring);
@@ -379,20 +380,25 @@ export class Terrain {
   node() { return this.doc.root.kids.find(k => k.cls === 'Terrain'); }
   get d() { return this.work || this.node()?.props; }
   sync() { const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
-  clear() { for (const o of [...this.group.children]) { o.geometry?.dispose(); this.group.remove(o); } this.mesh = null; }
+  clear() { for (const o of [...this.group.children]) { if (o.isGroup) o.traverse(x => x.isInstancedMesh && x.dispose()); else o.geometry?.dispose(); this.group.remove(o); } this.mesh = null; }
   build() {
     this.clear(); const d = this.d; this.view.grid.position.y = d ? d.Base - 4.05 : 0; if (!d) return; // the grid goes under the ground
     const N = d.N, n = N + 1, col = new Float32Array(n * n * 3);
-    if (d.Style === 'blocky') {
-      const cap = d.Cap?.t || 0, m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), N * N * (cap ? 2 : 1)), M4 = new THREE.Matrix4(), C = new THREE.Color();
-      const side = mi(d.Cap?.side || 'Ground'), soft = ['Sand', 'Snow', 'Mud'].map(mi); let k2 = 0;
-      const put = (x, z, y0, y1, rgb, k) => { m.setMatrixAt(k2, M4.makeScale(4, y1 - y0, 4).setPosition(x, (y1 + y0) / 2, z)); m.setColorAt(k2++, C.setRGB(rgb[0] / 255 * k, rgb[1] / 255 * k, rgb[2] / 255 * k, THREE.SRGBColorSpace)); };
+    if (d.Style === 'blocky') { // one instanced mesh per material, so each wears its own Roblox texture
+      const cap = d.Cap?.t || 0, M4 = new THREE.Matrix4(), C = new THREE.Color(), boxes = new Map();
+      const side = mi(d.Cap?.side || 'Ground'), soft = ['Sand', 'Snow', 'Mud'].map(mi);
+      const put = (x, z, y0, y1, mat, k) => { const rgb = matRGB(d, mat); (boxes.get(mat) || boxes.set(mat, []).get(mat)).push([x, z, y0, y1, rgb[0] / 255 * k, rgb[1] / 255 * k, rgb[2] / 255 * k]); };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const c = j * N + i, h = topH(d, i, j), y0 = d.Base - 4, mat = d.M[c], k = 0.92 + 0.08 * hash(i, j, 5), x = d.Ox + i * 4 + 2, z = d.Oz + j * 4 + 2;
-        if (cap && mat !== side && !soft.includes(mat)) { put(x, z, y0, h - cap, matRGB(d, side), k); put(x, z, h - cap, h, matRGB(d, mat), k); }
-        else put(x, z, y0, h, matRGB(d, mat), k);
+        if (cap && mat !== side && !soft.includes(mat)) { put(x, z, y0, h - cap, side, k); put(x, z, h - cap, h, mat, k); }
+        else put(x, z, y0, h, mat, k);
       }
-      m.count = k2; m.instanceMatrix.needsUpdate = true; this.mesh = m;
+      this.mesh = new THREE.Group();
+      for (const [mat, list] of boxes) {
+        const m = new THREE.InstancedMesh(BOX, terrainMaterial(TMAT_NAMES[mat], true), list.length);
+        list.forEach(([x, z, y0, y1, r, g, b], k) => { m.setMatrixAt(k, M4.makeScale(4, y1 - y0, 4).setPosition(x, (y1 + y0) / 2, z)); m.setColorAt(k, C.setRGB(r, g, b, THREE.SRGBColorSpace)); });
+        m.receiveShadow = m.castShadow = true; m.userData.terrain = true; this.mesh.add(m);
+      }
     } else {
       const pos = new Float32Array(n * n * 3), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -401,10 +407,14 @@ export class Terrain {
         for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < N && cj < N) { const t = matRGB(d, d.M[cj * N + ci]); r += t[0]; g += t[1]; b += t[2]; k++; }
         const C = new THREE.Color().setRGB(r / k / 255, g / k / 255, b / k / 255, THREE.SRGBColorSpace), jit = 0.93 + 0.07 * hash(i, j, 9);
         col.set([C.r * jit, C.g * jit, C.b * jit], v * 3);
-        if (i < N && j < N) idx.push(v, v + n, v + 1, v + 1, v + n, v + n + 1);
+        if (i < N && j < N) (idx[d.M[j * N + i]] ||= []).push(v, v + n, v + 1, v + 1, v + n, v + n + 1);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      this.mesh = new THREE.Mesh(g, this.mat);
+      // triangles grouped by their cell's material: each group wears that material's Roblox texture, the vertex colours still blend
+      const g = new THREE.BufferGeometry(), all = [], mats = [];
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      idx.forEach((list, mat) => { if (!list) return; g.addGroup(all.length, list.length, mats.length); mats.push(terrainMaterial(TMAT_NAMES[mat])); for (const v of list) all.push(v); });
+      g.setIndex(all); g.computeVertexNormals();
+      this.mesh = new THREE.Mesh(g, mats); this.mesh.receiveShadow = this.mesh.castShadow = true;
     }
     this.mesh.userData.terrain = true; this.group.add(this.mesh);
     const wp = [];
@@ -441,7 +451,7 @@ export class Terrain {
     m.renderOrder = 6; m.raycast = () => {}; this.group.add(m);
   }
   // the point on the terrain under the mouse (null = off the terrain)
-  hit(e) { if (!this.mesh) return null; const h = this.view.ray(e.clientX, e.clientY).intersectObject(this.mesh, false)[0]; return h ? h.point.clone() : null; }
+  hit(e) { if (!this.mesh || !this.group.visible) return null; const h = this.view.ray(e.clientX, e.clientY).intersectObject(this.mesh, true)[0]; return h ? h.point.clone() : null; }
   showRing(p, r) {
     if (!p || !this.d) { this.ring.visible = false; return; }
     const pts = []; for (let a = 0; a < 48; a++) { const x = p.x + Math.cos(a / 48 * 6.283) * r, z = p.z + Math.sin(a / 48 * 6.283) * r; pts.push(V(x, heightAt(this.d, x, z) + 0.4, z)); }
