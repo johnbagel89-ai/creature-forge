@@ -255,7 +255,7 @@ function handEdits(parts, o, at, yaw) {
       const P = q.p, mx = cfToMatrix(P.CFrame), pos = V().setFromMatrixPosition(mx); mx.setPosition(0, 0, 0);
       if (e.turn) mx.premultiply(new THREE.Matrix4().makeRotationY(e.turn * Math.PI / 180));
       if (e.d) pos.add(V(...e.d).applyAxisAngle(UP, yaw));
-      if (e.sc && e.sc !== 1) { P.Size = P.Size.map(v => R2(Math.max(0.05, v * e.sc))); }
+      if ((e.sc && e.sc !== 1) || e.grow) P.Size = P.Size.map((v, k) => R2(Math.max(0.05, v * (e.sc || 1) + (e.grow?.[k] || 0)))); // grow: POINTS drags, studs per local axis
       P.CFrame = matrixToCF(mx.setPosition(pos));
       if (e.Color) P.Color = e.Color.slice(); if (e.Material) P.Material = e.Material;
     }
@@ -312,7 +312,7 @@ export class DecorPreview {
     this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true, alpha: true });
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1.6, 0.1, 500);
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a4030, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(5, 9, 4); this.scene.add(sun);
-    this.root = new THREE.Group(); this.scene.add(this.root); this.yaw = 0.6; this.pitch = 0.33; this.spin = true;
+    this.root = new THREE.Group(); this.scene.add(this.root); this.yaw = 0.6; this.pitch = 0.33; this.spin = true; this.tmode = 'move'; // tmode: what dragging the picked part does (move / turn / size / points)
     this.handles = new THREE.Group(); this.scene.add(this.handles); this.ray = new THREE.Raycaster();
     // a tree's joints are weight points: drag one to bend its branch (onDrag(id, point)), click one to pick it (onPick(id))
     // parts: click one to pick it (onPart(number)), drag the picked one to move it (onPartDrag(number, offset), onDrop)
@@ -328,8 +328,12 @@ export class DecorPreview {
       const h = this.hit(e), hp = !h && this.partHit(e);
       const dragOn = (point, move, drop) => { const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.cam.getWorldDirection(V()), point); let moved = false;
         this.cv.onpointermove = m => { const p = V(); if (this.rayAt(m).ray.intersectPlane(plane, p)) { moved = true; move(p); } }; end(() => drop(moved)); };
+      if (h?.object.userData.pt) return dragOn(h.point, p => this.onPoint?.(this.part, h.object.userData.pt, p.clone().sub(h.point)), () => this.onDrop?.());
       if (h) return dragOn(h.point, p => this.onDrag?.(h.object.userData.bone, p), moved => (moved ? this.onDrop?.() : this.onPick?.(h.object.userData.bone)));
-      if (hp && hp.object.userData.ix === this.part) return dragOn(hp.point, p => this.onPartDrag?.(this.part, p.clone().sub(hp.point)), moved => (moved ? this.onDrop?.() : this.onPart?.(null)));
+      if (hp && hp.object.userData.ix === this.part) {
+        if (this.tmode === 'turn' || this.tmode === 'size') { let moved = false; this.cv.onpointermove = m => { moved = true; if (this.tmode === 'turn') this.onPartTurn?.(this.part, (m.clientX - x0) * 0.5); else this.onPartScale?.(this.part, Math.exp(-(m.clientY - y0) * 0.006)); }; return end(() => (moved ? this.onDrop?.() : this.onPart?.(null))); }
+        return dragOn(hp.point, p => this.onPartDrag?.(this.part, p.clone().sub(hp.point)), moved => (moved ? this.onDrop?.() : this.onPart?.(null)));
+      }
       let moved = false; // empty space or another part: turn the view; a click without a drag picks the part (or drops the pick)
       this.cv.onpointermove = m => { if (Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) > 3) moved = true; this.yaw = yaw0 + (m.clientX - x0) * 0.01; this.pitch = clamp(pitch0 + (m.clientY - y0) * 0.008, -1.3, 1.45); };
       end(() => { if (!moved && this.onPart) this.onPart(hp ? hp.object.userData.ix : null); });
@@ -339,14 +343,22 @@ export class DecorPreview {
   rayAt(e) { const r = this.cv.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), this.cam); return this.ray; }
   hit(e) { return this.handles.children.length ? this.rayAt(e).intersectObjects(this.handles.children, false)[0] : null; }
   partHit(e) { return this.rayAt(e).intersectObjects(this.root.children, false)[0] || null; }
-  joints(sk, sel) { // a dot on the end of every bone (orange = picked); drawn over the tree
-    this.sk = sk; this.sel = sel; this.handles.clear(); if (!sk) return;
+  joints(sk, sel) { // a dot on the end of every bone (orange = picked); drawn over the tree. POINTS mode: the picked part's corners, edges and faces
+    this.sk = sk; this.sel = sel; this.handles.clear();
+    if (this.tmode === 'points' && this.pp) {
+      const P = this.pp, r = P.CFrame.r, ax = [V(r[0], r[3], r[6]), V(r[1], r[4], r[7]), V(r[2], r[5], r[8])], c = V(...P.CFrame.p);
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const d of [-1, 0, 1]) {
+        if (!a && !b && !d) continue; const m = new THREE.Mesh(this.dot ||= new THREE.SphereGeometry(1, 12, 8), this.ptMat ||= new THREE.MeshBasicMaterial({ color: 0x6fd3ff, depthTest: false }));
+        m.position.copy(c).addScaledVector(ax[0], a * P.Size[0] / 2).addScaledVector(ax[1], b * P.Size[1] / 2).addScaledVector(ax[2], d * P.Size[2] / 2); m.renderOrder = 50; m.userData.pt = [a, b, d]; this.handles.add(m);
+      }
+    }
+    if (!sk) return;
     const J = joints(sk), s = Math.max(0.35, (this.dist || 20) * 0.018);
     for (const b of sk.bones) { const m = new THREE.Mesh(this.dot ||= new THREE.SphereGeometry(1, 12, 8), b.id === sel ? (this.selMat ||= new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false })) : (this.dotMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }))); m.scale.setScalar(s * (b.id === sel ? 1.35 : 1)); m.position.copy(J.get(b.id).b); m.renderOrder = 50; m.userData.bone = b.id; this.handles.add(m); }
   }
   show(model, sk, sel, part) {
     for (const m of [...this.root.children]) { m.material.dispose(); this.root.remove(m); } // geometry is shared (view.js cache)
-    const box = new THREE.Box3(); this.part = part ?? null;
+    const box = new THREE.Box3(); this.part = part ?? null; this.pp = this.part != null ? model.k[model.ix?.indexOf(this.part) ?? -1]?.p : null;
     for (const [i, p] of model.k.entries()) {
       const P = p.p, picked = model.ix?.[i] === this.part, mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(P.Color[0] / 255, P.Color[1] / 255, P.Color[2] / 255, THREE.SRGBColorSpace), roughness: 0.85, flatShading: P.Shape === 'Block', emissive: picked ? 0x7a4a10 : 0 });
       if (P.Material === 'Neon') mat.emissive = mat.color.clone().multiplyScalar(0.8); if (P.Material === 'Glass') { mat.transparent = true; mat.opacity = 0.6; }
@@ -361,7 +373,7 @@ export class DecorPreview {
     const w = this.cv.clientWidth, h = this.cv.clientHeight; if (w && (this.cv.width !== w * devicePixelRatio || this.cv.height !== h * devicePixelRatio)) { this.r.setPixelRatio(devicePixelRatio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     if (this.spin) this.yaw += 0.008;
     const f = this.focus || V(), cp = Math.cos(this.pitch) * this.dist; this.cam.position.set(f.x + Math.sin(this.yaw) * cp, f.y + Math.sin(this.pitch) * this.dist, f.z + Math.cos(this.yaw) * cp); this.cam.lookAt(f);
-    const hs = this.dist * 0.011 * Math.max(0.6, 300 / Math.max(150, this.cv.clientHeight)); for (const m of this.handles.children) m.scale.setScalar(hs * (m.userData.bone === this.sel ? 1.35 : 1)); // same size on screen at any zoom
+    const hs = this.dist * 0.011 * Math.max(0.6, 300 / Math.max(150, this.cv.clientHeight)); for (const m of this.handles.children) m.scale.setScalar(hs * (m.userData.pt ? 0.7 : m.userData.bone === this.sel ? 1.35 : 1)); // same size on screen at any zoom
     this.r.render(this.scene, this.cam); return true;
   }
 }

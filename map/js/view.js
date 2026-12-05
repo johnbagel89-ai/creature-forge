@@ -433,7 +433,7 @@ export class View {
       if (mode === 'tool' && this.app.tools.drags && !this.app.paint?.picking) { mode = 'brush'; this.app.tools.down(e); }
     });
     cv.addEventListener('pointermove', e => {
-      if (!mode) { this.app.tools.hover(e); return; }
+      this.lastMove = e; if (!mode) { this.app.tools.hover(e); return; }
       const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
       if (mode === 'brush') this.app.tools.drag(e);
       else if (mode === 'look') { this.yaw -= dx * 0.005; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.005)); this.applyLook(); }

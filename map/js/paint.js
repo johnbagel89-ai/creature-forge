@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { MATERIALS, threeMaterial, texStuds } from './materials.js';
 import { geometry } from './view.js';
 import * as K from '../../shared/forge-ui.js';
+import { setCustomPalettes } from './studio.js';
 
 export const GFOLDER = 'UltiBuild_GlobalMaterials', GTAG = 'UltiBuildGlobal_', GATTR = 'UltiBuildGlobal';
 const ALL = { color: true, material: true, transparency: true, reflectance: true, castShadow: true };
@@ -264,6 +265,24 @@ export class Paint {
         return c;
       }));
     });
+
+    // PALETTES: named rock + top colour sets; they join every PALETTE row (BLOXY, ROCKS, CLIFF, CAP...)
+    const pals = () => store.get('roultiPalettes', []), savePals = L => { store.set('roultiPalettes', L); setCustomPalettes(L); this.refresh(true); const TR = this.app.terrain; if (TR) { TR.sig = []; TR.sync(); } this.app.tools?.name && this.app.tools.render(); };
+    const palBox = el('div', 'pPals'); palBox.dataset.q = 'pals';
+    swb.append(el('div', 'cap', 'PALETTES'), row(null, btn('+ NEW PALETTE', () => {
+      const n = (prompt('Palette name') || '').trim().toUpperCase().replace(/[^\w -]/g, ''); if (!n) return;
+      if (pals().some(P => P.n === n) || ['MOSSY', 'AUTUMN', 'SNOWY', 'DESERT', 'DARK'].includes(n)) return this.app.status('That name is taken');
+      savePals([...pals(), { n, rock: [[this.color(), S.Material]], top: [[this.color(), S.Material]] }]); this.app.status(`Palette ${n}: pick colours, then + ROCK / + TOP`);
+    }, 'pri')), palBox, el('div', 'note', 'Pick a colour + material (or click a swatch), then + ROCK or + TOP adds it. Right-click a colour to drop it. Rock shades mix at random; the first TOP material is the cap material.'));
+    H(() => {
+      palBox.replaceChildren(...pals().map((P, i) => {
+        const chips = key => P[key].map(([c, m], k) => { const b = el('button', 'pSw'); b.style.background = K.rgbToHex(c); b.title = `${K.rgbToHex(c).toUpperCase()} ${m}`; b.oncontextmenu = e => { e.preventDefault(); if (P[key].length < 2) return this.app.status('A palette needs one colour each'); const L = pals(); L[i][key].splice(k, 1); savePals(L); }; return b; });
+        const add = key => btn('+ ' + (key === 'rock' ? 'ROCK' : 'TOP'), () => { const L = pals(); L[i][key].push([this.color(), S.Material]); savePals(L); }, 'sm', 'Add the current colour + material');
+        const r = el('div', 'pPal'); r.append(row(P.n, btn('DELETE', () => { if (confirm('Delete palette ' + P.n + '?')) savePals(pals().filter((_, k) => k !== i)); }, 'sm warn')), row('ROCK', ...chips('rock'), add('rock')), row('TOP', ...chips('top'), add('top')));
+        return r;
+      }));
+    });
+    setCustomPalettes(pals());
 
     // GLOBAL MATERIALS
     const gb = K.section(host, 'GLOBAL MATERIALS');

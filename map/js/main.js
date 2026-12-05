@@ -283,6 +283,7 @@ class App {
     addEventListener('keydown', e => {
       if (e.target.matches?.('input,select,textarea')) return;
       const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+      if (this.tools.key(e)) { e.preventDefault(); return; }
       const act = c ? { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), c: () => this.copy(), x: () => this.copy(true), v: () => this.paste(), d: () => this.duplicate(),
         g: () => this.group(), u: () => this.ungroup(), a: () => this.selectAll(), e: () => this.exportRbxmx(false), s: () => this.saveProject(), o: () => $('fileIn').click(),
         1: () => this.setTool('select'), 2: () => this.setTool('move'), 3: () => this.setTool('scale'), 4: () => this.setTool('rotate') }[k]

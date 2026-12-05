@@ -7,10 +7,10 @@ import { MATERIALS } from './materials.js';
 import { Doc } from './doc.js';
 import { cfToMatrix, matrixToCF, LIGHT_DEF } from './view.js';
 import * as M from './build.js';
-import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
+import { setBoxIcon, iconKey, showPane, icon } from '../../shared/forge-ui.js';
 import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt, BLOXY_DEF, bloxyOpts } from './terrain.js';
 import { GEN, PRESETS, BASES, MASKS, EDGES, presetKind, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
-import { PALETTES, CAPS, rockCluster, waterLayers, zNudge, part as studioPart, LOOKS, capPlate, cliffStack, mossStroke, MOSS_MAX } from './studio.js';
+import { PALETTES, CAPS, rockCluster, waterLayers, zNudge, part as studioPart, capPlate, cliffStack, CLIFF_DEF, mossStroke, MOSS_MAX, SPAM, SPAM_DEF, hiddenParts } from './studio.js';
 import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
@@ -712,7 +712,7 @@ const TOOLS = {
   },
 
   decor: {
-    title: 'DECOR', clicks: true, terrain: true,
+    title: 'DECOR', clicks: true, terrain: true, place: true,
     help: 'DECOR: make a tree, bush, plant, rock, log or mushroom, then click the terrain (or a part) to place it. Trees: drag the white joints in the preview to bend them.',
     s: { name: 'OAK', o: structuredClone(STARTERS.OAK), n: 0, count: 1, spread: 16, mix: 0.3 },
     // the preview: the maker at the origin (no variety), with the tree's joints as weight points
@@ -731,7 +731,16 @@ const TOOLS = {
         pv.onDrag = (id, p) => { const sk = T.st.sk; reach(sk, id, p); s.o.bones = structuredClone(sk.bones); s.o.leaves = structuredClone(sk.leaves); T.st.bone = id; pv.keepView = true; this.draw(T, s); };
         pv.onPart = ix => { T.st.part = ix; T.render(); };
         pv.onPartDrag = (ix, off) => { const e = this.pe(s, ix); T.st.d0 ??= (e.d || [0, 0, 0]).slice(); e.d = T.st.d0.map((v, k) => fmt(v + off.getComponent(k))); pv.keepView = true; this.draw(T, s); };
-        pv.onDrop = () => { T.st.d0 = null; T.render(); };
+        pv.onPartTurn = (ix, deg) => { const e = this.pe(s, ix); T.st.t0 ??= e.turn || 0; e.turn = Math.round(T.st.t0 + deg); pv.keepView = true; this.draw(T, s); };
+        pv.onPartScale = (ix, f) => { const e = this.pe(s, ix); T.st.s0 ??= e.sc || 1; e.sc = fmt(Math.max(0.05, T.st.s0 * f)); pv.keepView = true; this.draw(T, s); };
+        pv.onPoint = (ix, sg, dv) => { // POINTS: drag a corner / edge / face; that side moves, the opposite side stays
+          const e = this.pe(s, ix), m = T.st.model, P = m.k[m.ix.indexOf(ix)].p, r = P.CFrame.r;
+          const st = T.st.pt0 ??= { grow: (e.grow || [0, 0, 0]).slice(), d: (e.d || [0, 0, 0]).slice(), size: P.Size.slice(), ax: [V(r[0], r[3], r[6]), V(r[1], r[4], r[7]), V(r[2], r[5], r[8])] };
+          const g = st.grow.slice(), d = V(...st.d);
+          for (let k = 0; k < 3; k++) { if (!sg[k]) continue; let dl = dv.dot(st.ax[k]); if (st.size[k] + sg[k] * dl < 0.1) dl = (0.1 - st.size[k]) / sg[k]; g[k] = fmt(st.grow[k] + sg[k] * dl); d.addScaledVector(st.ax[k], dl / 2); }
+          e.grow = g; e.d = d.toArray().map(fmt); pv.keepView = true; this.draw(T, s);
+        };
+        pv.onDrop = () => { T.st.d0 = T.st.t0 = T.st.s0 = T.st.pt0 = null; T.render(); };
       }
       if (T.st.big) { if (!T.st.pv.cv.classList.contains('big')) this.big(T, true); } else T.opts.append(T.st.pv.cv);
       this.draw(T, s);
@@ -767,18 +776,19 @@ const TOOLS = {
       });
       T.buttons(['SAVE TO LIBRARY', () => { const n = prompt('Name for this maker', s.name.replace(/^★ /, '')); if (!n) return; saveRecipe(n.toUpperCase(), o); s.name = n.toUpperCase(); T.render(); T.app.status(`Saved ${s.name}: it is in START FROM and in SCATTER > KIND`); }, 'sm pri'],
         ...(lib[s.name] ? [['DELETE SAVED', () => { if (confirm('Delete ' + s.name + '?')) { dropRecipe(s.name); T.render(); } }]] : []));
-      T.slider('SPAM', s, 'count', 1, 12, 1);
+      T.placeRow(); T.slider('SPAM', s, 'count', 1, 12, 1);
       if (s.count > 1) { T.slider('SPREAD', s, 'spread', 2, 80, 1); T.slider('SIZE MIX', s, 'mix', 0, 0.8, 0.05); }
       T.note('Click the terrain or a part to place. SPAM > 1: a clump per click, each turned and sized at random (pines on mountains, clumps of three). Models go in the Decor folder; SCATTER plants them too.');
     },
     // SPAM: copies around the click, dropped onto whatever is under them, each turned + sized at random
+    yaw(T) { return T.place.yaw ? T.place.yaw * Math.PI / 180 : (T.st.yaw ??= Math.random() * 6.28); }, // PLACE turn set (R) = that turn, else a random one each time
     spam(T, s, p) {
-      const n = s.count || 1, out = [];
+      const n = s.count || 1, out = []; p = p.clone().add(V(0, T.place.dy, 0));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * 6.28, d = i ? Math.sqrt(Math.random()) * (s.spread || 16) : 0, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
         const hit = i ? new THREE.Raycaster(V(x, p.y + 60, z), V(0, -1, 0)).intersectObjects([...T.view.pickable, ...(T.app.terrain.mesh && T.app.terrain.group.visible ? [T.app.terrain.mesh] : [])], true)[0] : null;
         const at = i ? (hit ? hit.point : V(x, p.y, z)) : p, k = 1 + (Math.random() - 0.5) * 2 * (s.mix ?? 0.3) * (n > 1 ? 1 : 0);
-        const m = makeDecor(s.o, at, i ? Math.random() * 6.28 : T.st.yaw ?? 0, rng(s.o.vary ? s.o.seed + s.n + i : s.o.seed), null, s.name);
+        const m = makeDecor(s.o, at, i ? Math.random() * 6.28 : this.yaw(T), rng(s.o.vary ? s.o.seed + s.n + i : s.o.seed), null, s.name);
         if (k !== 1) for (const q of m.k) { q.p.Size = q.p.Size.map(v => fmt(v * k)); const c = q.p.CFrame.p; q.p.CFrame = { ...q.p.CFrame, p: [at.x + (c[0] - at.x) * k, at.y + (c[1] - at.y) * k, at.z + (c[2] - at.z) * k].map(fmt) }; }
         out.push(m);
       }
@@ -799,25 +809,39 @@ const TOOLS = {
     },
     // the decor editor fills the main view (and back)
     big(T, on) {
-      const pv = T.st.pv; T.st.big = on; T.st.exit?.remove(); T.st.exit = null;
-      if (on) { pv.cv.classList.add('big'); $('view').append(pv.cv); T.st.exit = btn('BACK TO PANEL (Esc)', () => this.big(T, false), 'sm pri decorExit'); $('view').append(T.st.exit); pv.keepView = false; T.app.status('DECOR EDIT VIEW: drag = turn, wheel = zoom, right-drag = pan; click parts or joints to edit. Esc = back'); }
+      const pv = T.st.pv; T.st.big = on; T.st.exit?.remove(); T.st.exit = null; T.st.modes?.remove(); T.st.modes = null;
+      if (on) {
+        pv.cv.classList.add('big'); $('view').append(pv.cv); T.st.exit = btn('BACK TO PANEL (Esc)', () => this.big(T, false), 'sm pri decorExit'); $('view').append(T.st.exit);
+        const bar = T.st.modes = document.createElement('div'); bar.className = 'decorModes'; // the transform icons, for the picked part
+        for (const [m, ic, l] of [['move', 'move', 'MOVE (G)'], ['turn', 'turn', 'TURN (R)'], ['size', 'size', 'SIZE (T)'], ['points', 'pencil', 'POINTS (Tab): corners, edges, faces']]) { const b = btn('', () => this.mode(T, m), 'sm' + (pv.tmode === m ? ' on' : ''), l); b.dataset.m = m; b.innerHTML = icon(ic); bar.append(b); }
+        $('view').append(bar); pv.keepView = false; T.app.status('DECOR EDIT VIEW: drag = turn, wheel = zoom, right-drag = pan; click parts or joints to edit. Esc = back'); }
       else pv.cv.classList.remove('big');
       T.render();
     },
+    // keys in the decor edit view: G move, R turn, T size, Tab points, Delete = the picked part (never the map's parts)
+    key(T, s, e) {
+      if (!T.st.big || e.ctrlKey || e.metaKey) return false;
+      const k = e.key.toLowerCase(), mode = { g: 'move', r: 'turn', t: 'size' }[k];
+      if (mode) this.mode(T, mode); else if (k === 'tab') this.mode(T, T.st.pv.tmode === 'points' ? 'move' : 'points');
+      else if (k === 'delete' || k === 'backspace') { if (T.st.part != null) { this.pe(s, T.st.part).del = 1; T.st.part = null; T.render(); } }
+      else return false;
+      return true;
+    },
+    mode(T, m) { const pv = T.st.pv; pv.tmode = m; for (const b of T.st.modes?.children || []) b.classList.toggle('on', b.dataset.m === m); this.draw(T, T.cur); T.app.status(`DECOR ${m.toUpperCase()}: ${{ move: 'drag the picked part', turn: 'drag left / right on the picked part', size: 'drag up / down on the picked part', points: 'drag a blue corner, edge or face point of the picked part' }[m]}${T.st.part == null ? ' (click a part first)' : ''}`); },
     cancel(T) { if (T.st.big) { this.big(T, false); return true; } if (T.st.part != null) { T.st.part = null; T.render(); return true; } return false; },
     load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.st.bone = null; T.st.part = null; if (T.st.pv) T.st.pv.keepView = false; T.render(); },
     spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
     hover(T, s, e) {
       const p = this.spot(T, e); if (!p) return T.view.ghost([]);
-      T.view.ghost(makeDecor(s.o, p, T.st.yaw ??= Math.random() * 6.28, rng(s.o.vary ? s.o.seed + s.n : s.o.seed)).k.map(q => ({ ...q.p, tint: 0x9fe08a })));
+      T.view.ghost(makeDecor(s.o, p.clone().add(V(0, T.place.dy, 0)), this.yaw(T), rng(s.o.vary ? s.o.seed + s.n : s.o.seed)).k.map(q => ({ ...q.p, tint: 0x9fe08a })));
     },
     click(T, s, e) {
       const p = this.spot(T, e); if (!p) return;
-      T.st.yaw ??= Math.random() * 6.28; const ms = this.spam(T, s, p);
+      const ms = this.spam(T, s, p);
       T.doc.run('Place ' + s.name, () => { for (const m of ms) T.doc.add(m, T.folder('Decor')); }); s.n += ms.length; T.st.yaw = Math.random() * 6.28;
       T.app.status(`${ms.length} × ${s.name} placed (${ms.reduce((a, m) => a + m.k.length, 0)} parts)`);
     },
-    close(T) { T.view.ghost([]); T.st.exit?.remove(); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
+    close(T) { T.view.ghost([]); T.st.exit?.remove(); T.st.modes?.remove(); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
   },
   light: {
     title: 'LIGHT', terrain: true,
@@ -857,70 +881,76 @@ function studioRows(T, s) {
   });
 }
 const STUDIO_TOOLS = {
-  rocks: {
-    title: 'ROCKS', clicks: true, terrain: true,
-    help: 'ROCKS: click or drag to spam big turned rock blocks (they get smaller as they rise) with grass on top. One undo step a drag.',
-    s: { size: 10, count: 2, levels: 2, taper: 0.75, rot: 90, tilt: 6, cap: 'flush', thick: 1, inset: 1, messy: 1, palette: 'MOSSY', gap: 8 },
-    ui(T, s) {
-      paletteRow(T, s);
-      T.slider('SIZE', s, 'size', 2, 60, 1); T.slider('BLOCKS', s, 'count', 1, 8, 1); T.slider('STACK', s, 'levels', 1, 6, 1);
-      T.chips('GRASS CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
-      T.fold('ADVANCED OPTIONS', () => {
-        T.slider('NARROW UP', s, 'taper', 0.4, 1, 0.05); T.slider('TURN', s, 'rot', 0, 90, 1); T.slider('TILT', s, 'tilt', 0, 30, 1);
-        T.slider('CAP THICK', s, 'thick', 0.2, 4, 0.1); if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1);
-        T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); T.slider('DRAG GAP', s, 'gap', 2, 40, 1);
-      });
-      T.note('Big masses in the back make the map feel huge; keep walk areas flat. Mix dark and bright (PALETTE).');
-    },
-    spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
-    hover(T, s, e) { if (T.st.list) return; const p = this.spot(T, e); T.view.ghost(p ? [{ ...M.piece('Block', [s.size, s.size * 0.6, s.size], M.cf(p.clone().add(V(0, s.size * 0.3, 0)), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))), tint: 0x9fe08a }] : []); },
-    down(T, s, e) { const p = this.spot(T, e); if (!p) return; T.st.list = rockCluster(p, s, Math.random); T.st.last = p; this.show(T); },
-    drag(T, s, e) { if (!T.st.list) return; const p = this.spot(T, e); if (!p || p.distanceTo(T.st.last) < s.gap) return; T.st.last = p; T.st.list.push(...rockCluster(p, s, Math.random)); this.show(T); },
-    up(T) { const L = T.st.list; T.st.list = null; T.view.ghost([]); if (!L?.length) return; T.doc.run('Rocks', () => { const m = T.doc.add({ c: 'Model', n: 'Rocks' }, T.folder('Studio')); for (const q of L) T.doc.add(q, m); }); T.app.status(`${L.length} rock parts placed`); },
-    show(T) { T.view.ghost(T.st.list.map(q => ({ ...q.p, tint: q.n === 'Grass' ? 0x9fe08a : 0xcfd6e0 }))); },
-    close(T) { T.st.list = null; T.view.ghost([]); },
-  },
+  rocks: spamTool('ROCKS', 'ROCKS: click or drag to spam big turned rock blocks (they get smaller as they rise) with grass on top. One undo step a drag.',
+    { size: 10, count: 2, levels: 2, taper: 0.75, rot: 90, tilt: 6, cap: 'flush', thick: 1, inset: 1, messy: 1, palette: 'MOSSY' },
+    (T, s) => { T.slider('SIZE', s, 'size', 2, 60, 1); T.slider('BLOCKS', s, 'count', 1, 8, 1); T.slider('STACK', s, 'levels', 1, 6, 1); T.chips('GRASS CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
+      T.fold('ADVANCED OPTIONS', () => { T.slider('NARROW UP', s, 'taper', 0.4, 1, 0.05); T.slider('TURN', s, 'rot', 0, 90, 1); T.slider('TILT', s, 'tilt', 0, 30, 1); T.slider('CAP THICK', s, 'thick', 0.2, 4, 0.1); if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); }); },
+    rockCluster, 'Big masses in the back make the map feel huge; keep walk areas flat. Mix dark and bright (PALETTE).'),
+  pillars: spamTool('PILLARS', 'PILLARS: click or drag: tall stacked columns that narrow as they rise (basalt, hoodoos), capped.', { ...SPAM_DEF, size: 6, count: 3, tall: 1.2 }, spamRows, SPAM.PILLARS, 'TALL stretches them; TURN 0 = straight stacks.'),
+  slabs: spamTool('SLABS', 'SLABS: click or drag: flat plates stacked and shifted (shelf stone, layered outcrops).', { ...SPAM_DEF, size: 10, count: 2 }, spamRows, SPAM.SLABS, 'TALL = more plates. Good on slopes and at cliff feet.'),
+  boulders: spamTool('BOULDERS', 'BOULDERS: click or drag: chunky tumbled blocks, half sunk, moss on top.', { ...SPAM_DEF, size: 6, count: 4, tilt: 12 }, spamRows, SPAM.BOULDERS, 'TILT tumbles them more. Use [ and ] to sink them deeper.'),
+  pebbles: spamTool('PEBBLES', 'PEBBLES: click or drag: lots of small flat stones (riverbeds, path edges).', { ...SPAM_DEF, size: 6, count: 4, cap: 'none' }, spamRows, SPAM.PEBBLES, 'COUNT x 6 stones in SIZE studs.'),
   water: {
     title: 'WATER PLANES', clicks: true, terrain: true,
     help: 'WATER PLANES: click where the water top goes: a dark bottom, a see-through middle and a top plane (the part way to do water).',
-    s: { w: 48, d: 48, depth: 4, palette: 'MOSSY', rise: 0.5 },
-    ui(T, s) { paletteRow(T, s); T.slider('WIDTH', s, 'w', 4, 400, 2); T.slider('LENGTH', s, 'd', 4, 400, 2); T.slider('DEPTH', s, 'depth', 1, 20, 0.5); T.slider('RAISE', s, 'rise', -4, 8, 0.25); T.note('No CanCollide: players walk on the bottom. Glass top shines in the LIGHT panel.'); },
+    place: true, s: { w: 48, d: 48, depth: 4, palette: 'MOSSY', rise: 0.5 },
+    sample(s) { return waterLayers(V(), Math.min(s.w, 24), Math.min(s.d, 24), s, PALETTES[s.palette] || PALETTES.MOSSY); },
+    preview(T, s) { T.samplePv(this.sample(s)); },
+    ui(T, s) { T.samplePv(this.sample(s), true); paletteRow(T, s); T.placeRow(); T.slider('WIDTH', s, 'w', 4, 400, 2); T.slider('LENGTH', s, 'd', 4, 400, 2); T.slider('DEPTH', s, 'depth', 1, 20, 0.5); T.slider('RAISE', s, 'rise', -4, 8, 0.25); T.note('No CanCollide: players walk on the bottom. Glass top shines in the LIGHT panel.'); },
     at(T, s, e) { const p = ROCK_SPOT(T, e); return p && p.clone().add(V(0, s.rise, 0)); },
-    hover(T, s, e) { const p = this.at(T, s, e); T.view.ghost(p ? waterLayers(p, s.w, s.d, s, PALETTES[s.palette]).map(q => ({ ...q.p, tint: 0x6fb6e8 })) : []); },
-    click(T, s, e) { const p = this.at(T, s, e); if (!p) return; T.doc.run('Water planes', () => { const m = T.doc.add({ c: 'Model', n: 'Water' }, T.folder('Studio')); for (const q of waterLayers(p, s.w, s.d, s, PALETTES[s.palette])) T.doc.add(q, m); }); T.app.status('Water placed'); },
+    make(T, s, p) { return T.placed(waterLayers(p, s.w, s.d, s, PALETTES[s.palette] || PALETTES.MOSSY), p); },
+    hover(T, s, e) { const p = this.at(T, s, e); T.view.ghost(p ? this.make(T, s, p).map(q => ({ ...q.p, tint: 0x6fb6e8 })) : []); },
+    click(T, s, e) { const p = this.at(T, s, e); if (!p) return; T.doc.run('Water planes', () => { const m = T.doc.add({ c: 'Model', n: 'Water' }, T.folder('Studio')); for (const q of this.make(T, s, p)) T.doc.add(q, m); }); T.app.status('Water placed'); },
   },
   // UltiBuild's CAP / CLIFF / GRASS (studio.js capPlate, cliffStack, mossStroke); they sit under DECOR in the TERRAIN box
   cap: {
     title: 'CAP', clicks: true, terrain: true,
     help: 'CAP: click a part: a plate on its top face (any turn), overhanging the sides. Or select parts and CAP SELECTION.',
-    s: { look: 'grass', thick: 0.6, over: 0.3, messy: 1 },
+    s: { palette: 'MOSSY', thick: 0.6, over: 0.3, messy: 1 },
+    sample(s) { const F = { p: V(0, 2.5, 0), X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1), s: [8, 5, 8] }, pal = PALETTES[s.palette] || PALETTES.MOSSY; return [studioPart('Rock', F.s, F.p, F, pal.rock[1] || pal.rock[0], pal.rockMat[0]), ...this.makeF(F, s, rng(3))]; },
+    preview(T, s) { T.samplePv(this.sample(s)); },
     ui(T, s) {
-      lookRow(T, s); T.slider('THICK', s, 'thick', 0.1, 4, 0.1); T.slider('OVERHANG', s, 'over', -2, 2, 0.05); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1);
+      T.samplePv(this.sample(s), true); paletteRow(T, s); T.slider('THICK', s, 'thick', 0.1, 4, 0.1); T.slider('OVERHANG', s, 'over', -2, 2, 0.05); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1);
       T.buttons(['CAP SELECTION', () => this.apply(T, s), 'sm pri']);
       T.note('OVERHANG below 0 = inset: a rock rim shows. Thin caps = modern sleek look; thick = old blocky games. Messy bits only on flat-topped parts.');
     },
-    make(T, s, n, r) { const F = M.frameOf(n), c = capPlate(F, s.thick, s.over, LOOKS[s.look], r); if (!c) return []; return [c.part, ...(c.axis === 1 ? messyFor({ ...F, s: F.s.map((v, i) => (i === 1 ? v : v + 2 * s.over)) }, { ...s, thick: s.thick * 0.8 }, r, { grass: LOOKS[s.look].top, grassMat: LOOKS[s.look].topMat }) : [])]; },
+    make(T, s, n, r) { return this.makeF(M.frameOf(n), s, r); },
+    makeF(F, s, r) { const pal = PALETTES[s.palette] || PALETTES.MOSSY, c = capPlate(F, s.thick, s.over, { top: pal.grass, topMat: pal.grassMat }, r); if (!c) return []; return [c.part, ...(c.axis === 1 ? messyFor({ ...F, s: F.s.map((v, i) => (i === 1 ? v : v + 2 * s.over)) }, { ...s, thick: s.thick * 0.8 }, r, pal) : [])]; },
     hover(T, s, e) { const h = T.pick(e); T.view.ghost(h ? this.make(T, s, h.node, rng(1)).map(q => ({ ...q.p, tint: 0x9fe08a })) : []); },
     click(T, s, e) { const h = T.pick(e); if (!h) return T.app.status('CAP: click a part'); this.add(T, [h.node], s); },
-    add(T, ps, s) { let k = 1, n = 0; T.doc.run('Cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(Math.floor(Math.random() * 1e6) + k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } }); T.app.status(n ? `${n} cap parts added` : 'STONE look has no cap: pick GRASS, SNOW or SAND'); },
+    add(T, ps, s) { let k = 1, n = 0; T.doc.run('Cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(Math.floor(Math.random() * 1e6) + k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } }); T.app.status(`${n} cap parts added`); },
     apply(T, s) { const ps = T.doc.partsUnder(T.app.selected()).filter(isBlock); if (!ps.length) return T.app.status('Select block parts to cap'); this.add(T, ps, s); },
     close(T) { T.view.ghost([]); },
   },
   cliff: {
-    title: 'CLIFF', clicks: true, terrain: true,
-    help: 'CLIFF: click two corners on the ground: stacked rock slabs, each smaller and turned, with a cap on top.',
-    s: { look: 'grass', height: 16, layers: 4, inset: 1, jitter: 6, cap: true },
+    title: 'CLIFF', clicks: true, terrain: true, place: true,
+    help: 'CLIFF: click two corners on the ground: stacked rock slabs, each smaller and turned, with caps. R turns it, [ ] sinks / lifts it.',
+    s: { ...CLIFF_DEF },
+    sample(s) { return cliffStack(V(-8, 0, -6), V(8, 0, 6), s, rng(s.seed)); },
+    preview(T, s) { T.samplePv(this.sample(s)); },
     ui(T, s) {
-      lookRow(T, s, true); T.slider('HEIGHT', s, 'height', 2, 120, 1); T.slider('LAYERS', s, 'layers', 1, 12, 1); T.slider('INSET', s, 'inset', 0, 6, 0.1); T.slider('TURN', s, 'jitter', 0, 30, 1);
-      T.chips('CAP', s, 'cap', [true, false], ['ON', 'OFF']); T.note('First click = one corner, second = the other. Esc drops the first corner.');
+      T.samplePv(this.sample(s), true);
+      T.row('PRESET', ...Object.entries(CLIFF_PRESETS).map(([k, P]) => btn(k, () => { Object.assign(s, CLIFF_DEF, P, { palette: s.palette, seed: s.seed }); T.render(); T.refresh(); }, 'sm')));
+      paletteRow(T, s); T.slider('HEIGHT', s, 'height', 2, 160, 1); T.slider('LAYERS', s, 'layers', 1, 16, 1);
+      T.slider('INSET', s, 'inset', -3, 6, 0.1); T.chips('CAP', s, 'cap', [true, false], ['ON', 'OFF']);
+      T.fold('SHAPE', () => {
+        T.slider('CURVE', s, 'curve', 0.3, 3, 0.05); T.slider('VARY HEIGHTS', s, 'vary', 0, 1, 0.05); T.slider('SPLIT', s, 'split', 1, 6, 1);
+        T.note('INSET below 0 = an overhang (wider on top). CURVE above 1 = steep foot and a narrow top; below 1 = a fast step-in then straight. SPLIT breaks each layer into chunks.');
+      }, true);
+      T.fold('MESSY', () => { T.slider('TURN', s, 'jitter', 0, 45, 1); T.slider('TILT', s, 'tilt', 0, 15, 0.5); T.slider('WANDER', s, 'wander', 0, 6, 0.1); });
+      T.fold('EXTRAS', () => { T.slider('LEDGES', s, 'ledges', 0, 12, 1); T.slider('RUBBLE', s, 'rubble', 0, 30, 1); T.slider('CAP THICK', s, 'capThick', 0.1, 3, 0.05); T.slider('CAP OVERHANG', s, 'capOver', -1.5, 2, 0.05); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); });
+      T.row('SHAPE SEED', T.numInput(s, 'seed', 1, 1), btn('NEW SHAPE', () => { s.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); T.refresh(); }, 'sm'));
+      T.placeRow(); T.note('First click = one corner, second = the other. Esc drops the first corner. The view ghost shows the real cliff.');
     },
     spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
-    hover(T, s, e) { const p = this.spot(T, e); if (!p) return; const a = T.st.a; T.view.ghost(a ? cliffStack(a, p, s, rng(T.st.seed)).map(q => ({ ...q.p, tint: 0xcfd6e0 })) : [T.dot(p)]); },
+    make(T, s, a, b) { return T.placed(cliffStack(a, b, s, rng(s.seed)), V((a.x + b.x) / 2, Math.min(a.y, b.y), (a.z + b.z) / 2)); },
+    hover(T, s, e) { const p = this.spot(T, e); if (!p) return; const a = T.st.a; T.view.ghost(a ? this.make(T, s, a, p).map(q => ({ ...q.p, tint: 0xcfd6e0 })) : [T.dot(p)]); },
     click(T, s, e) {
       const p = this.spot(T, e); if (!p) return;
-      if (!T.st.a) { T.st.a = p; T.st.seed = Math.floor(Math.random() * 1e6); return T.app.status('CLIFF: now click the other corner'); }
-      const L = cliffStack(T.st.a, p, s, rng(T.st.seed)); T.st.a = null; T.view.ghost([]); if (!L.length) return T.app.status('CLIFF: the corners are too close');
+      if (!T.st.a) { T.st.a = p; return T.app.status('CLIFF: now click the other corner'); }
+      const L = this.make(T, s, T.st.a, p); T.st.a = null; T.view.ghost([]); if (!L.length) return T.app.status('CLIFF: the corners are too close');
       T.doc.run('Cliff', () => { const m = T.doc.add({ c: 'Model', n: 'Cliff' }, T.folder('Decor')); for (const q of L) T.doc.add(q, m); }); T.app.status(`Cliff: ${L.length} parts`);
+      s.seed = 1 + Math.floor(Math.random() * 1e6); T.refresh(); // the next cliff gets its own shape
     },
     cancel(T) { if (!T.st.a) return false; T.st.a = null; T.view.ghost([]); T.app.status('First corner dropped'); return true; },
     close(T) { T.st.a = null; T.view.ghost([]); },
@@ -929,10 +959,13 @@ const STUDIO_TOOLS = {
     title: 'GRASS', clicks: true, terrain: true,
     help: 'GRASS: LINE = click points along a surface, Enter builds; BRUSH = drag. Moss cushions + grass tufts on any surface (floors, walls, rocks).',
     s: { mode: 'brush', kind: 'both', width: 4, density: 1, blade: 0.8, moss: [72, 96, 50], grass: [106, 140, 66] },
+    sample(s) { const flat = p => ({ p: V(p.x, 0, p.z), n: V(0, 1, 0) }), F = { X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1) }; return [studioPart('Ground', [16, 1, 8], V(0, -0.5, 0), F, [120, 110, 96], 'Slate'), ...mossStroke([V(-5, 0, 0), V(5, 0, 0)], [V(0, 1, 0), V(0, 1, 0)], { ...s, width: Math.min(s.width, 6) }, rng(4), flat)]; },
+    preview(T, s) { T.samplePv(this.sample(s)); },
     ui(T, s) {
+      T.samplePv(this.sample(s), true);
       T.chips('MODE', s, 'mode', ['brush', 'line'], ['BRUSH (DRAG)', 'LINE (CLICKS + ENTER)']); T.chips('MAKE', s, 'kind', ['both', 'moss', 'grass'], ['MOSS + GRASS', 'MOSS', 'GRASS']);
       T.slider('WIDTH', s, 'width', 0.5, 30, 0.5); T.slider('DENSITY', s, 'density', 0.1, 5, 0.1); T.slider('BLADE HEIGHT', s, 'blade', 0.2, 4, 0.1);
-      T.row('COLOURS', Object.assign(T.color(s.moss, v => { s.moss = v; }), { title: 'Moss' }), Object.assign(T.color(s.grass, v => { s.grass = v; }), { title: 'Grass blades' }));
+      T.row('COLOURS', Object.assign(T.color(s.moss, v => { s.moss = v; T.refresh(); }), { title: 'Moss' }), Object.assign(T.color(s.grass, v => { s.grass = v; T.refresh(); }), { title: 'Grass blades' }));
       if (s.mode === 'line') T.buttons(['BUILD (Enter)', () => this.apply(T, s), 'sm pri'], ['CLEAR POINTS (Esc)', () => this.cancel(T)]);
       T.note(`Denser and bigger in the middle, thinning at the edges. No collide, no shadow; new strokes go through old ones. Up to ${MOSS_MAX} parts a stroke.`);
     },
@@ -953,6 +986,27 @@ const STUDIO_TOOLS = {
     apply(T, s) { const P = T.st.pts; T.st.pts = null; this.build(T, s, P || []); },
     cancel(T) { if (!T.st.pts?.length) return false; T.st.pts = null; T.view.ghost([]); return true; },
     close(T) { T.st.pts = null; T.view.ghost([]); T.app.terrain.showRing(null); },
+  },
+  optimize: {
+    title: 'OPTIMIZE',
+    help: 'OPTIMIZE: find parts nobody can see (fully inside another solid block) and tiny bits; REMOVE deletes them (one undo step). Nothing selected = the whole map.',
+    s: { hidden: true, tiny: 0 },
+    find(T, s) {
+      const sel = T.app.selected(), parts = T.doc.partsUnder(sel.length ? sel : T.doc.root.kids).filter(n => n.props.Size && n.props.CFrame), go = new Set();
+      if (s.hidden) for (const id of hiddenParts(parts.map(n => ({ id: n.id, ...M.frameOf(n), solid: isBlock(n) && !(n.props.Transparency > 0) })))) go.add(id);
+      if (s.tiny) for (const n of parts) if (Math.max(...n.props.Size) < s.tiny) go.add(n.id);
+      return [parts, [...go].map(id => T.doc.get(id))];
+    },
+    ui(T, s) {
+      T.chips('HIDDEN INSIDE', s, 'hidden', [true, false], ['FIND', 'SKIP']); T.slider('TINY UNDER', s, 'tiny', 0, 2, 0.05);
+      const [all, go] = this.find(T, s);
+      T.note(`${go.length} of ${all.length} parts can go (red in the view)${T.app.selected().length ? ' in the selection' : ' in the whole map'}.`);
+      T.buttons([`REMOVE ${go.length}`, () => this.apply(T, s), 'sm pri']);
+      T.note('Fewer parts = faster maps on phones. Also: UNGROUP is free, but every part counts, so prefer bigger plain blocks (BLOXY MERGE, bigger BLOCK SIZE). Baking parts into one mesh needs Roblox to upload the mesh (Studio\'s 3D Importer), so the browser cannot do it yet.');
+    },
+    preview(T, s) { T.view.ghost(this.find(T, s)[1].map(n => ({ ...n.props, tint: 0xff4d4d }))); },
+    apply(T, s) { const go = this.find(T, s)[1]; if (!go.length) return T.app.status('Nothing to remove'); T.doc.run('Optimize', () => { for (const n of go) T.doc.remove(n); }); T.app.status(`Optimized: removed ${go.length} hidden / tiny parts`); T.render(); },
+    close(T) { T.view.ghost([]); },
   },
   roughen: {
     title: 'ROUGHEN',
@@ -985,17 +1039,44 @@ const STUDIO_TOOLS = {
   },
 };
 const ROCK_SPOT = (T, e) => STUDIO_TOOLS.rocks.spot(T, e);
+const CLIFF_PRESETS = { // CLIFF > PRESET: a starting point, every number stays editable
+  'STEPPED': { layers: 5, inset: 1.2, curve: 1, jitter: 6 },
+  'MESA': { layers: 3, inset: 0.3, curve: 2, vary: 0.4, ledges: 2, rubble: 6, jitter: 3 },
+  'SPIRE': { height: 40, layers: 8, inset: 0.6, curve: 0.8, jitter: 12, tilt: 2, wander: 0.8 },
+  'OVERHANG': { layers: 5, inset: -0.8, curve: 1.6, jitter: 5, capOver: 0.8 },
+  'BROKEN': { layers: 4, split: 3, jitter: 14, tilt: 4, wander: 1.5, rubble: 12, vary: 0.5 },
+  'LAYERED': { height: 22, layers: 10, inset: 0.4, vary: 0.6, jitter: 3, ledges: 4 },
+};
+// a brush tool that spams clusters like ROCKS: the view ghost is the real next cluster (same seed), the panel shows a turntable sample
+function spamRows(T, s) {
+  T.slider('SIZE', s, 'size', 1, 60, 0.5); T.slider('COUNT', s, 'count', 1, 12, 1); T.slider('TALL', s, 'tall', 0.3, 3, 0.05); T.chips('CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
+  T.fold('ADVANCED OPTIONS', () => { T.slider('TURN', s, 'rot', 0, 90, 1); T.slider('TILT', s, 'tilt', 0, 40, 1); T.slider('CAP THICK', s, 'thick', 0.1, 3, 0.05); if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); });
+}
+function spamTool(title, help, s, rows, gen, note) {
+  return {
+    title, clicks: true, terrain: true, place: true, help, s: { gap: 8, palette: 'MOSSY', ...s },
+    sample(T, s) { return gen(V(), s, rng(T.st.seed ??= 1 + Math.floor(Math.random() * 1e6))); },
+    preview(T, s) { T.samplePv(this.sample(T, s)); },
+    ui(T, s) { T.samplePv(this.sample(T, s), true); paletteRow(T, s); rows(T, s); T.slider('DRAG GAP', s, 'gap', 2, 40, 1); T.placeRow(); T.note(note + ' The view ghost is the exact next one; NEW SHAPE rolls another.'); T.buttons(['NEW SHAPE', () => { T.st.seed = null; T.refresh(); }]); },
+    spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
+    make(T, s, p) { const L = T.placed(gen(p, s, rng(T.st.seed ??= 1 + Math.floor(Math.random() * 1e6))), p); T.st.seed = null; return L; },
+    hover(T, s, e) { if (T.st.list) return; const p = this.spot(T, e); T.view.ghost(p ? T.placed(gen(p, s, rng(T.st.seed ??= 1 + Math.floor(Math.random() * 1e6))), p).map(q => ({ ...q.p, tint: q.n === 'Grass' ? 0x9fe08a : 0xcfd6e0 })) : []); },
+    down(T, s, e) { const p = this.spot(T, e); if (!p) return; T.st.list = this.make(T, s, p); T.st.last = p; this.show(T); },
+    drag(T, s, e) { if (!T.st.list) return; const p = this.spot(T, e); if (!p || p.distanceTo(T.st.last) < s.gap) return; T.st.last = p; T.st.list.push(...this.make(T, s, p)); this.show(T); },
+    up(T) { const L = T.st.list; T.st.list = null; T.view.ghost([]); if (!L?.length) return; T.doc.run(title, () => { const m = T.doc.add({ c: 'Model', n: title[0] + title.slice(1).toLowerCase() }, T.folder('Studio')); for (const q of L) T.doc.add(q, m); }); T.app.status(`${title}: ${L.length} parts`); T.refresh(); },
+    show(T) { T.view.ghost(T.st.list.map(q => ({ ...q.p, tint: q.n === 'Grass' ? 0x9fe08a : 0xcfd6e0 }))); },
+    close(T) { T.st.list = null; T.view.ghost([]); },
+  };
+}
 function messyFor(F, s, r, pal) { const out = []; for (let i = Math.round(s.messy * (1 + r() * 2)); i > 0; i--) out.push(...rockMessy(F, s, r, pal)); return out; }
 function rockMessy(F, s, r, pal) { // one small grass slab on an edge of the top (same as the generator's messy grass)
   const side = Math.floor(r() * 4), u = r() - 0.5, e = 0.5 - r() * 0.15, x = side < 2 ? (side ? e : -e) * F.s[0] : u * F.s[0], z = side < 2 ? u * F.s[2] : (side === 2 ? e : -e) * F.s[2], t = s.thick * (0.5 + r() * 0.6);
   const yaw = new THREE.Quaternion().setFromAxisAngle(F.Y, (r() - 0.5) * 1.2), X = F.X.clone().applyQuaternion(yaw), Z = F.Z.clone().applyQuaternion(yaw);
   return [studioPart('Grass', [1.2 + r() * Math.min(5, F.s[0] * 0.3), t, 1 + r() * Math.min(4, F.s[2] * 0.3)], F.p.clone().addScaledVector(F.X, x).addScaledVector(F.Z, z).addScaledVector(F.Y, F.s[1] / 2 + t * 0.3 + r() * 0.05), { X, Y: F.Y, Z }, pal.grass[Math.floor(r() * pal.grass.length)], pal.grassMat)];
 }
-function lookRow(T, s, stone) { // UltiBuild's LOOKS: grass / snow / sand (/ stone = no cap)
-  T.row('LOOK', ...Object.entries(LOOKS).filter(([k]) => stone || k !== 'stone').map(([k, L]) => { const b = btn(k.toUpperCase(), () => { s.look = k; T.render(); T.refresh(); }, s.look === k ? 'sm on' : 'sm'); b.style.borderBottom = `3px solid ${hex((L.top || L.rock)[0])}`; return b; }));
-}
 function paletteRow(T, s) {
-  T.row('PALETTE', ...Object.entries(PALETTES).map(([k, p]) => { const b = btn(k, () => { s.palette = k; T.render(); T.refresh(); }, s.palette === k ? 'sm on' : 'sm'); b.style.borderBottom = `3px solid ${hex(p.grass[0])}`; b.style.borderTop = `3px solid ${hex(p.rock[1])}`; return b; }));
+  T.row('PALETTE', ...Object.entries(PALETTES).map(([k, p]) => { const b = btn((p.custom ? '★ ' : '') + k, () => { s.palette = k; T.render(); T.refresh(); }, s.palette === k ? 'sm on' : 'sm', p.custom ? 'Your palette (COLOR + MATERIAL > SWATCHES > PALETTES)' : ''); b.style.borderBottom = `3px solid ${hex(p.grass[0])}`; b.style.borderTop = `3px solid ${hex(p.rock[1] || p.rock[0])}`; return b; }),
+    btn('+ MY PALETTES', () => T.app.paint.show('pals'), 'sm', 'Make your own rock + top colours under SWATCHES'));
 }
 Object.assign(TOOLS, STUDIO_TOOLS);
 const LIGHT_PRESETS = { NOON: { time: 13 }, MISTY: { time: 15.5, fog: 0.45, sky: true, amb: 1.15, sun: 0.8, haze: [178, 196, 214] }, DUSK: { time: 17.6, sky: true, fog: 0.12, haze: [230, 170, 130] }, NIGHT: { time: 22, sky: true, amb: 1.4, fog: 0.1, haze: [60, 70, 110] } };
@@ -1008,7 +1089,7 @@ function lightingLua(L) {
 }
 export const CLICK_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].clicks && !TOOLS[k].terrain);
 export const SELECTION_TOOLS = Object.keys(TOOLS).filter(k => !TOOLS[k].clicks && !TOOLS[k].terrain);
-const T_ORDER = ['terrain', 'sculpt', 'land', 'path', 'cave', 'scatter', 'decor', 'cap', 'cliff', 'grass']; // the TERRAIN box: CAP / CLIFF / GRASS right under DECOR
+const T_ORDER = ['terrain', 'sculpt', 'land', 'path', 'cave', 'scatter', 'decor', 'cap', 'cliff', 'grass', 'rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'water']; // the TERRAIN box: CAP / CLIFF / GRASS right under DECOR
 export const TERRAIN_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].terrain).sort((a, b) => (T_ORDER.indexOf(a) + 1 || 99) - (T_ORDER.indexOf(b) + 1 || 99));
 
 // terrain helpers for the tools above
@@ -1047,7 +1128,7 @@ export const toolTitle = k => TOOLS[k].title;
 
 export class Tools {
   constructor(app) {
-    this.app = app; this.doc = app.doc; this.view = app.view; this.name = null; this.st = {};
+    this.app = app; this.doc = app.doc; this.view = app.view; this.name = null; this.st = {}; this.place = { yaw: 0, dy: 0 }; // place: turn + height for placing tools (R, [ ])
     this.s = Object.fromEntries(Object.entries(TOOLS).map(([k, t]) => [k, structuredClone(t.s)]));
     this.box = $('toolBox'); this.opts = $('toolOpts'); this.meas = [];
     try { this.folds = JSON.parse(localStorage.getItem('mapFolds')) || {}; } catch { this.folds = {}; }
@@ -1061,7 +1142,36 @@ export class Tools {
     $('toolTitle').textContent = '// ' + this.t.title; setBoxIcon(this.box, iconKey(this.t.title)); showPane(this.box);
     this.render(); this.refresh(); if (this.t.clicks || !this.t.preview) this.app.status(this.t.help);
   }
-  close() { if (!this.name) return; this.t.close?.(this); this.view.ghost([]); this.name = null; this.st = {}; this.box.classList.add('hide'); }
+  close() { if (!this.name) return; this.t.close?.(this); this.view.ghost([]); const pv = this.st.spv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } this.name = null; this.st = {}; this.box.classList.add('hide'); }
+  // a turntable of what the tool makes with these settings (first = put it at the top of the panel)
+  samplePv(parts, first) {
+    let pv = this.st.spv;
+    if (!pv) { pv = this.st.spv = new DecorPreview(); pv.cv.title = 'What this makes with these settings: drag = turn, wheel = zoom'; const loop = () => { if (this.st.spv === pv && pv.frame()) requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+    if (first) this.opts.append(pv.cv); pv.keepView = !pv.spin; pv.show({ k: parts });
+  }
+  // placing tools: R turns 15 degrees (Shift = back), [ ] lowers / raises 0.5 stud (Shift = 2); the tool calls placed() on what it makes
+  placed(parts, pivot) {
+    const P = this.place; if (!P.yaw && !P.dy) return parts;
+    const m = new THREE.Matrix4().makeTranslation(pivot.x, pivot.y + P.dy, pivot.z).multiply(new THREE.Matrix4().makeRotationY(P.yaw * Math.PI / 180)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    for (const q of parts) xform(q, m); return parts;
+  }
+  placeRow() {
+    const P = this.place, upd = () => { this.app.status(`PLACE: turn ${P.yaw}°, height ${P.dy > 0 ? '+' : ''}${P.dy} studs`); };
+    const i1 = this.numInput(P, 'yaw', -360, 15), i2 = this.numInput(P, 'dy', -1000, 0.5); i1.oninput = i2.oninput = upd;
+    this.row('PLACE', i1, i2, btn('RESET', () => { P.yaw = 0; P.dy = 0; this.render(); this.refresh(); }, 'sm'));
+    this.note('PLACE: TURN (degrees) and HEIGHT (studs, below 0 = into the ground). Keys while placing: R / Shift+R turn 15°, [ lower, ] raise (Shift = 2 studs).');
+  }
+  key(e) { // keys a tool takes before the editor's own (true = taken)
+    if (this.t?.key?.(this, this.cur, e)) return true;
+    if (!this.t?.place || e.ctrlKey || e.metaKey) return false;
+    const P = this.place, k = e.key.toLowerCase();
+    if (k === 'r') P.yaw = ((P.yaw + (e.shiftKey ? -15 : 15)) % 360 + 360) % 360;
+    else if (k === '[' || k === '{') P.dy = fmt(P.dy - (e.shiftKey ? 2 : 0.5));
+    else if (k === ']' || k === '}') P.dy = fmt(P.dy + (e.shiftKey ? 2 : 0.5));
+    else return false;
+    this.app.status(`PLACE: turn ${P.yaw}°, height ${P.dy > 0 ? '+' : ''}${P.dy} studs`); this.render(); this.refresh(); if (this.view.lastMove) this.hover(this.view.lastMove);
+    return true;
+  }
   render() { this.opts.replaceChildren(); this.t.ui(this, this.cur); }
   refresh() { if (this.name) this.t.preview?.(this, this.cur); }
   hover(e) { this.t?.hover?.(this, this.cur, e); }

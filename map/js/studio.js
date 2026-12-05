@@ -19,6 +19,12 @@ export const PALETTES = {
   DARK: { rock: [[92, 92, 96], [70, 70, 74], [52, 52, 56], [104, 96, 90]], rockMat: ['Basalt', 'Slate', 'Basalt', 'Rock'], grass: [[66, 86, 56], [58, 78, 50], [80, 96, 60]], grassMat: 'LeafyGrass', water: [[12, 24, 34], [26, 52, 66], [60, 100, 120]] },
 };
 export const CAPS = ['flush', 'inset', 'over', 'none'];
+// custom palettes (COLOR + MATERIAL > SWATCHES > PALETTES): [{ n, rock: [[rgb, material]], top: [[rgb, material]] }] joined into PALETTES
+const CUSTOM = new Set();
+export function setCustomPalettes(list) {
+  for (const k of CUSTOM) delete PALETTES[k]; CUSTOM.clear();
+  for (const P of list) if (P.rock?.length && P.top?.length && !PALETTES[P.n]) { PALETTES[P.n] = { rock: P.rock.map(x => x[0]), rockMat: P.rock.map(x => x[1]), grass: P.top.map(x => x[0]), grassMat: P.top[0][1], water: PALETTES.MOSSY.water, custom: true }; CUSTOM.add(P.n); }
+}
 
 const pick = (a, r) => a[Math.floor(r() * a.length) % a.length];
 const shade = (c, r, k = 0.08) => { const f = 1 + (r() - 0.5) * k * 2; return c.map(v => clamp(Math.round(v * f), 0, 255)); };
@@ -157,21 +163,84 @@ export function capPlate(F, thick, over, look, r) {
   const size = F.s.map((v, i) => (i === a ? thick : Math.max(0.2, v + 2 * over))), at = F.p.clone().addScaledVector(ax[a], sg * (F.s[a] / 2 + thick / 2));
   return { part: part('Cap', size, at, { X: F.X, Y: F.Y, Z: F.Z }, shade(pick(look.top, r), r, 0.04), look.topMat), axis: a };
 }
-// CLIFF over the rectangle a..b (floor points): stacked rock slabs, each smaller (inset) and turned (jitter degrees), + a cap. o: { height, layers, inset, jitter, cap, look }
+// CLIFF over the rectangle a..b (floor points): stacked rock slabs, each smaller (inset, negative = overhang) and turned, + caps.
+// o: { height, layers, inset, curve, vary, split, jitter, tilt, wander, ledges, rubble, cap, capThick, capOver, messy, palette }
+export const CLIFF_DEF = { height: 16, layers: 4, inset: 1, curve: 1, vary: 0.2, split: 1, jitter: 6, tilt: 0, wander: 0.5, ledges: 0, rubble: 0, cap: true, capThick: 0.4, capOver: 0.3, messy: 0, palette: 'MOSSY', seed: 1 };
 export function cliffStack(a, b, o, r) {
-  const look = LOOKS[o.look] || LOOKS.grass, x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z), sx = x1 - x0, sz = z1 - z0, out = [];
+  o = { ...CLIFF_DEF, ...o };
+  const pal = PALETTES[o.palette] || PALETTES.MOSSY, x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z), sx = x1 - x0, sz = z1 - z0, out = [], tops = [];
   if (sx < 0.5 || sz < 0.5) return out;
-  const w8 = Array.from({ length: o.layers }, () => 0.8 + r() * 0.4), tot = w8.reduce((p, q) => p + q, 0), y0 = Math.min(a.y, b.y); let y = y0, top = null;
+  const rock = () => { const k = Math.floor(r() * pal.rock.length); return [shade(pal.rock[k], r, 0.05), pal.rockMat[k % pal.rockMat.length]]; };
+  const L = Math.max(1, Math.round(o.layers)), w8 = Array.from({ length: L }, () => Math.max(0.15, 1 + (r() * 2 - 1) * o.vary)), tot = w8.reduce((p, q) => p + q, 0), y0 = Math.min(a.y, b.y), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  let y = y0; const layers = [];
   w8.forEach((wt, i) => {
-    const h = o.height * wt / tot, sh = i * o.inset, w = Math.max(0.5, sx - 2 * sh - r() * o.inset), d = Math.max(0.5, sz - 2 * sh - r() * o.inset);
-    const F = frame((r() * 2 - 1) * o.jitter * DEG), c = V((x0 + x1) / 2 + (r() * 2 - 1) * o.inset * 0.5, y + h / 2, (z0 + z1) / 2 + (r() * 2 - 1) * o.inset * 0.5);
-    top = part('Cliff', [w, h, d], c, F, shade(pick(look.rock, r), r, 0.04), 'Slate'); out.push(top); y += h;
-    top.F = { p: c, ...F, s: [w, h, d] };
+    const h = o.height * wt / tot, t = L > 1 ? i / (L - 1) : 0, sh = o.inset * (L - 1) * t ** o.curve; // how far in this layer sits (curve: >1 = steep foot, narrow top)
+    const w = Math.max(0.5, sx - 2 * sh - r() * Math.abs(o.inset)), d = Math.max(0.5, sz - 2 * sh - r() * Math.abs(o.inset));
+    const ox = cx + (r() * 2 - 1) * o.wander, oz = cz + (r() * 2 - 1) * o.wander, n = Math.max(1, Math.round(o.split)), alongX = w >= d, len = (alongX ? w : d) / n, row = [];
+    for (let k = 0; k < n; k++) { // split: the layer in n chunks along its long side, each its own height and turn
+      const hk = n > 1 ? h * (0.8 + r() * 0.45) : h, off = (k + 0.5) * len - (alongX ? w : d) / 2, size = alongX ? [len * (n > 1 ? 1.08 : 1), hk, d] : [w, hk, len * (n > 1 ? 1.08 : 1)];
+      const F = frame((r() * 2 - 1) * o.jitter * DEG, (r() * 2 - 1) * o.tilt * DEG, (r() * 2 - 1) * o.tilt * DEG), c = V(ox + (alongX ? off : 0), y + hk / 2, oz + (alongX ? 0 : off)), [col, mat] = rock();
+      out.push(part('Cliff', size, c, F, col, mat)); row.push({ p: c, ...F, s: size });
+    }
+    layers.push({ y, h, w, d, ox, oz }); if (i === L - 1) tops.push(...row); y += h;
   });
-  if (o.cap && top) { const cp = capPlate(top.F, 0.4, 0.3, look, r); if (cp) out.push(cp.part); }
-  for (const q of out) delete q.F;
+  for (let k = 0; k < o.ledges; k++) { // ledges: thin slabs sticking out of a side
+    const Ly = layers[Math.floor(r() * Math.max(1, L - 1))], side = Math.floor(r() * 4), out1 = 1 + r() * 2.5, t = Math.max(0.4, Ly.h * (0.2 + r() * 0.2)), along = (side < 2 ? Ly.d : Ly.w) * (0.3 + r() * 0.3);
+    const sxL = side < 2 ? out1 * 2 : along, szL = side < 2 ? along : out1 * 2, px = Ly.ox + (side < 2 ? (side ? 1 : -1) * Ly.w / 2 : (r() - 0.5) * Ly.w * 0.6), pz = Ly.oz + (side < 2 ? (r() - 0.5) * Ly.d * 0.6 : (side === 2 ? 1 : -1) * Ly.d / 2);
+    const F = frame((r() * 2 - 1) * o.jitter * DEG, (r() - 0.5) * 0.08, (r() - 0.5) * 0.08), c = V(px, Ly.y + Ly.h * (0.3 + r() * 0.6), pz), [col, mat] = rock();
+    out.push(part('Ledge', [sxL, t, szL], c, F, col, mat)); tops.push({ p: c, ...F, s: [sxL, t, szL] });
+  }
+  for (let k = 0; k < o.rubble; k++) { // rubble: tumbled chunks round the foot, half sunk
+    const a2 = r() * 6.283, rx = sx / 2 + 1 + r() * 3, rz = sz / 2 + 1 + r() * 3, sc = Math.max(0.6, o.height / 16) * (0.6 + r() * 1.6), [col, mat] = rock();
+    out.push(part('Rubble', [sc * (0.8 + r() * 0.6), sc * (0.5 + r() * 0.5), sc * (0.8 + r() * 0.6)], V(cx + Math.cos(a2) * rx, y0 + sc * 0.15, cz + Math.sin(a2) * rz), frame(r() * 6.283, (r() - 0.5) * 0.9, (r() - 0.5) * 0.9), col, mat));
+  }
+  if (o.cap) for (const F of tops) { const cp = capPlate(F, o.capThick, o.capOver, { top: pal.grass, topMat: pal.grassMat }, r); if (cp) { out.push(cp.part); if (o.messy && cp.axis === 1) out.push(...messy(F.p, F.s, F, { thick: o.capThick }, r, pal, Math.round(o.messy * (1 + r() * 3)))); } }
   return out;
 }
+// brush spam kinds like ROCKS (one cluster per click / drag step). o: { size, count, tall, tilt, rot, cap, thick, messy, palette }
+export const SPAM_DEF = { size: 8, count: 3, tall: 1, tilt: 6, rot: 90, cap: 'flush', thick: 0.6, inset: 1, messy: 0.5 };
+const rockOf = (pal, r) => { const k = Math.floor(r() * pal.rock.length); return [shade(pal.rock[k], r, 0.06), pal.rockMat[k % pal.rockMat.length]]; };
+const spot2 = (p, rad, r) => { const a = r() * 6.283, d = Math.sqrt(r()) * rad; return V(p.x + Math.cos(a) * d, p.y, p.z + Math.sin(a) * d); };
+const topCap = (out, c, s, F, o, r, pal) => { const g = cap(c, s, F, o, r, pal); if (g) out.push(g, ...messy(c, s, F, o, r, pal, Math.round(o.messy * 2 * r()))); };
+export const SPAM = {
+  PILLARS(p, o, r) { // tall stacked columns that narrow as they rise (basalt, hoodoos)
+    const pal = PALETTES[o.palette] || PALETTES.MOSSY, out = [];
+    for (let i = 0; i < o.count; i++) {
+      const b = i ? spot2(p, o.size * 0.7, r) : p.clone(), segs = 2 + Math.floor(r() * 3), H = o.size * (1.2 + r() * 1.8) * o.tall; let y = b.y - 0.3, w = o.size * (0.25 + r() * 0.2);
+      for (let k = 0; k < segs; k++) {
+        const h = H / segs * (0.8 + r() * 0.4), F = frame(r() * o.rot * DEG * 2, (r() - 0.5) * o.tilt * DEG, (r() - 0.5) * o.tilt * DEG), c = V(b.x + (r() - 0.5) * w * 0.2, y + h / 2, b.z + (r() - 0.5) * w * 0.2), s = [w, h, w * (0.8 + r() * 0.4)], [col, mat] = rockOf(pal, r);
+        out.push(part('Pillar', s, c, F, col, mat)); if (k === segs - 1) topCap(out, c, s, F, o, r, pal); y += h * 0.95; w *= 0.78 + r() * 0.12;
+      }
+    }
+    return out;
+  },
+  SLABS(p, o, r) { // flat plates stacked and shifted (shelf stone, layered outcrops)
+    const pal = PALETTES[o.palette] || PALETTES.MOSSY, out = [];
+    for (let i = 0; i < o.count; i++) {
+      const b = i ? spot2(p, o.size * 0.8, r) : p.clone(), n = 2 + Math.floor(r() * 3 * o.tall); let y = b.y - 0.2, w = o.size * (0.7 + r() * 0.6), d = o.size * (0.5 + r() * 0.5);
+      for (let k = 0; k < n; k++) {
+        const t = o.size * (0.1 + r() * 0.12), F = frame(r() * o.rot * DEG * 2, (r() - 0.5) * o.tilt * DEG, (r() - 0.5) * o.tilt * DEG), c = V(b.x + (r() - 0.5) * w * 0.3, y + t / 2, b.z + (r() - 0.5) * d * 0.3), s = [w, t, d], [col, mat] = rockOf(pal, r);
+        out.push(part('Slab', s, c, F, col, mat)); if (k === n - 1) topCap(out, c, s, F, o, r, pal); y += t * 0.92; w *= 0.7 + r() * 0.2; d *= 0.7 + r() * 0.2;
+      }
+    }
+    return out;
+  },
+  BOULDERS(p, o, r) { // chunky tumbled blocks, half sunk, moss on top
+    const pal = PALETTES[o.palette] || PALETTES.MOSSY, out = [];
+    for (let i = 0; i < o.count; i++) {
+      const b = i ? spot2(p, o.size * 0.9, r) : p.clone(), k = o.size * (0.35 + r() * 0.5), s = [k * (0.9 + r() * 0.5), k * (0.6 + r() * 0.5) * o.tall, k * (0.8 + r() * 0.5)];
+      const F = frame(r() * 6.283, (r() - 0.5) * o.tilt * DEG * 3, (r() - 0.5) * o.tilt * DEG * 3), c = V(b.x, b.y + s[1] * 0.25, b.z), [col, mat] = rockOf(pal, r);
+      out.push(part('Boulder', s, c, F, col, mat)); topCap(out, c, s, F, { ...o, messy: o.messy * 0.5 }, r, pal);
+    }
+    return out;
+  },
+  PEBBLES(p, o, r) { // lots of small flat stones (riverbeds, path edges)
+    const pal = PALETTES[o.palette] || PALETTES.MOSSY, out = [];
+    for (let i = 0; i < o.count * 6; i++) { const b = spot2(p, o.size, r), a = o.size * 0.1 * (0.5 + r()), s = [a, a * 0.35 * o.tall, a * (0.6 + r() * 0.4)], [col, mat] = rockOf(pal, r); out.push(part('Pebble', s, V(b.x, b.y + s[1] * 0.2, b.z), frame(r() * 6.283, (r() - 0.5) * o.tilt * DEG, (r() - 0.5) * o.tilt * DEG), col, mat)); }
+    return out;
+  },
+};
+
 // GRASS: moss cushions (flat discs hugging the surface) + tufts of thin tilted blades along a stroke of surface points, denser in the middle.
 // pts / norms: the stroke (1 point = a round patch). o: { kind: 'moss' | 'grass' | 'both', width, density, blade, moss: [rgb], grass: [rgb] }.
 // cast(origin, dir) -> { p, n } or null: drops a spot onto the real surface. Parts: no collide, no query, no shadow.
@@ -208,6 +277,22 @@ export function mossStroke(pts, norms, o, r, cast) {
   return out;
 }
 
+// OPTIMIZE: parts nobody can see = every corner inside a solid block (a see-through block hides nothing). list: [{ id, p, X, Y, Z, s, solid }]
+// solid = an opaque Block. Two equal boxes: only the later one goes. Returns a Set of ids.
+// shortcut: checks every pair whose bounds overlap (fine to ~10k parts); a grid would be the upgrade for bigger maps
+export function hiddenParts(list) {
+  const E = 0.01, box = f => { const c = []; for (const a of [-1, 1]) for (const b of [-1, 1]) for (const d of [-1, 1]) c.push(f.p.clone().addScaledVector(f.X, a * f.s[0] / 2).addScaledVector(f.Y, b * f.s[1] / 2).addScaledVector(f.Z, d * f.s[2] / 2)); return c; };
+  const L = list.map((f, i) => { const c = box(f), lo = V(Infinity, Infinity, Infinity), hi = V(-Infinity, -Infinity, -Infinity); for (const q of c) { lo.min(q); hi.max(q); } return { ...f, i, c, lo, hi, vol: f.s[0] * f.s[1] * f.s[2] }; }), out = new Set();
+  const inside = (q, B) => { const v = q.clone().sub(B.p); return Math.abs(v.dot(B.X)) <= B.s[0] / 2 + E && Math.abs(v.dot(B.Y)) <= B.s[1] / 2 + E && Math.abs(v.dot(B.Z)) <= B.s[2] / 2 + E; };
+  const solids = L.filter(f => f.solid);
+  for (const A of L) for (const B of solids) {
+    if (B === A || out.has(B.id) || B.vol < A.vol || (B.vol === A.vol && B.i > A.i)) continue;
+    if (B.lo.x > A.lo.x + E || B.lo.y > A.lo.y + E || B.lo.z > A.lo.z + E || B.hi.x < A.hi.x - E || B.hi.y < A.hi.y - E || B.hi.z < A.hi.z - E) continue;
+    if (A.c.every(q => inside(q, B))) { out.add(A.id); break; }
+  }
+  return out;
+}
+
 // FIX Z-FIGHT: parts whose top faces sit at the same height and overlap get nudged apart by a hair (the "remove Z-fighting" plugin)
 export function zNudge(list) { // list: [{ id, top, box: [minx, minz, maxx, maxz] }] -> Map id -> dy
   const out = new Map(), byTop = [...list].sort((a, b) => a.top - b.top);
@@ -240,10 +325,15 @@ export function studioSelfTest() {
   ok(B2.k[0].k.some(p => p.p.Material === 'Rock' && p.p.CFrame.p[0] > 24 && p.p.CFrame.p[2] > 24), 'rock paint makes a rock block');
   const cp = capPlate({ p: V(0, 0, 0), X: V(0, 0, -1), Y: V(1, 0, 0), Z: V(0, 1, 0), s: [4, 6, 2] }, 0.5, 0.25, LOOKS.grass, r); // a part on its side: its Z points up
   ok(cp.axis === 2 && Math.abs(cp.part.p.CFrame.p[1] - 1.25) < 1e-6 && cp.part.p.Size[0] === 4.5, 'cap finds the upward face');
-  const cl = cliffStack(V(0, 0, 0), V(10, 0, 8), { height: 12, layers: 3, inset: 1, jitter: 6, cap: true, look: 'grass' }, r);
+  const cl = cliffStack(V(0, 0, 0), V(10, 0, 8), { height: 12, layers: 3, inset: 1, jitter: 6, vary: 0.2, cap: true }, r);
   ok(cl.length === 4 && cl[3].n === 'Cap' && cl[0].p.Size[0] > cl[2].p.Size[0] - 1.01, 'cliff = 3 slabs, smaller up, + cap');
+  ok(cliffStack(V(0, 0, 0), V(12, 0, 8), { layers: 2, split: 3, ledges: 2, rubble: 4, cap: false }, r).length === 12, 'cliff split + ledges + rubble');
+  for (const [k, g] of Object.entries(SPAM)) { const L = g(V(0, 0, 0), { ...SPAM_DEF, palette: 'MOSSY' }, r); ok(L.length > 0 && L.every(q => q.p.Size.every(v => v > 0)), k + ' makes parts'); }
   const flat = (p0, d) => ({ p: V(p0.x, 0, p0.z), n: V(0, 1, 0) }), ms = mossStroke([V(0, 0, 0), V(10, 0, 0)], [V(0, 1, 0), V(0, 1, 0)], { kind: 'both', width: 3, density: 1, blade: 0.8, moss: [70, 96, 50], grass: [106, 140, 66] }, r, flat);
   ok(ms.length > 20 && ms.every(q => Math.abs(q.p.CFrame.p[2]) <= 2.3 && q.p.CFrame.p[1] > -0.3 && q.p.CFrame.p[1] < 1.3 && q.p.CanQuery === false), 'grass strip on the floor, inside the width');
   ok(mossStroke([V(0, 0, 0)], [V(0, 1, 0)], { kind: 'moss', width: 2, density: 1, blade: 1, moss: [1, 2, 3], grass: [1, 2, 3] }, r, () => null).length === 0, 'nothing under = nothing made');
+  const I = (id, p, sz, solid = true) => ({ id, p: V(...p), X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1), s: sz, solid });
+  const hp = hiddenParts([I(1, [0, 0, 0], [10, 10, 10]), I(2, [1, 1, 1], [2, 2, 2]), I(3, [4.5, 0, 0], [2, 2, 2]), I(4, [0, 0, 0], [10, 10, 10]), I(5, [20, 0, 0], [4, 4, 4], false), I(6, [20, 0, 0], [1, 1, 1])]);
+  ok(hp.has(2) && !hp.has(3) && hp.size === 2 && (hp.has(1) !== hp.has(4)) && !hp.has(6), 'hidden: inside a solid goes, poking out or in glass stays, one of two twins goes');
   return 'studio selfTest ok';
 }

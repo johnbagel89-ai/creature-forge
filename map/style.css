@@ -76,3 +76,7 @@ input.pNum{width:52px;height:22px}
 /* DECOR: the editor fills the main view */
 .decorView.big{position:absolute;inset:0;width:100%;height:100%;z-index:6;border-radius:0;background:radial-gradient(circle at 50% 40%,#3a4250,#15181e)}
 .decorExit{position:absolute;top:10px;right:10px;z-index:7}
+.pPal{border:1px solid var(--faint);padding:4px;margin:4px 0;display:flex;flex-direction:column;gap:3px}
+.decorModes{position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:5px;z-index:7}
+.decorModes button{width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.decorModes button.on{background:var(--accent)}.decorModes .ic{width:18px;height:18px;margin:0}
