@@ -188,7 +188,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 .fxCard .ic{width:22px;height:22px}.fxCard span{font-size:10px}
 #vfxIn{display:flex;flex-direction:column;gap:6px}.fxEd{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--faint);padding-top:6px}
 .cpop{position:fixed;z-index:9999;width:250px;background:var(--panel);border:1px solid var(--faint);padding:8px;display:flex;flex-direction:column;gap:5px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
-.cpop .cpSw{height:34px;border:1px solid var(--faint)}.cpop .cpBar{height:8px;border-radius:4px;margin:0 2px -4px}.cpop .lbl{font-size:10px;opacity:.75;display:flex;justify-content:space-between}
+.cpop .cpSw{height:34px;border:1px solid var(--faint);flex:1}.cpop .cpSV{display:block;width:100%;height:130px;cursor:crosshair;border:1px solid var(--faint);touch-action:none}.cpop .cpTop{display:flex;gap:6px;align-items:stretch}.cpop .cpBar{height:8px;border-radius:4px;margin:0 2px -4px}.cpop .lbl{font-size:10px;opacity:.75;display:flex;justify-content:space-between}
 .cpop input[type=number]{width:56px}.cpop input.cpHex{width:90px;font-family:monospace}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -4580,7 +4580,7 @@ function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to bu
 const cpop = (() => {
   const box = document.createElement('div'); box.className = 'cpop hide'; document.body.appendChild(box);
   const K = { H: ['HUE', 360], S: ['SATURATION', 100], L: ['LIGHTNESS', 100] };
-  box.innerHTML = '<div class="cpSw"></div><div class="row"><span class="cap">HEX</span><input type="text" class="cpHex" maxlength="7" spellcheck="false"></div>' +
+  box.innerHTML = '<canvas class="cpSV" width="234" height="130" title="Click or drag: pick a colour (side = colour strength, up = brighter)"></canvas><div class="cpTop"><div class="cpSw"></div><button class="cpEye" title="Pick a colour from anywhere on the screen">EYEDROP</button></div><div class="row"><span class="cap">HEX</span><input type="text" class="cpHex" maxlength="7" spellcheck="false"></div>' +
     Object.entries(K).map(([k, [n, mx]]) => `<div class="lbl"><span>${n}</span></div><div class="cpBar cpB${k}"></div><div class="row slide"><input type="range" class="cp${k}" min="0" max="${mx}" step="1" aria-label="${n}"><input type="number" class="cpN${k}" min="0" max="${mx}" step="1" aria-label="${n}"></div>`).join('') +
     '<div class="row"><button class="cpOk pri">DONE</button><span class="note">Esc / click outside = done</span></div>';
   const q = c => box.querySelector('.' + c), hsl = { h: 0, s: 0, l: 50 }; let inp = null;
@@ -4590,8 +4590,19 @@ const cpop = (() => {
     q('cpBH').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(a => `hsl(${a},${s}%,${l}%)`).join(',') + ')';
     q('cpBS').style.background = `linear-gradient(90deg,hsl(${h},0%,${l}%),hsl(${h},100%,${l}%))`;
     q('cpBL').style.background = `linear-gradient(90deg,#000,hsl(${h},${s}%,50%),#fff)`;
-    for (const k of 'HSL') { const v = Math.round(hsl[k.toLowerCase()]); if (document.activeElement !== q('cp' + k)) q('cp' + k).value = v; if (document.activeElement !== q('cpN' + k)) q('cpN' + k).value = v; } };
+    for (const k of 'HSL') { const v = Math.round(hsl[k.toLowerCase()]); if (document.activeElement !== q('cp' + k)) q('cp' + k).value = v; if (document.activeElement !== q('cpN' + k)) q('cpN' + k).value = v; } drawSV(); };
   const push = () => { if (!inp) return; inp.value = hex(); inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  const sv = q('cpSV'), toHsv = () => { const s = hsl.s / 100, l = hsl.l / 100, v = l + s * Math.min(l, 1 - l); return [v ? 2 * (1 - l / v) : 0, v]; };
+  const drawSV = () => { const g = sv.getContext('2d'), w = sv.width, h = sv.height;
+    g.fillStyle = `hsl(${hsl.h},100%,50%)`; g.fillRect(0, 0, w, h);
+    let gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const [s2, v] = toHsv(), x = s2 * w, y = (1 - v) * h; g.lineWidth = 2; g.strokeStyle = v > 0.55 ? '#000' : '#fff'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke(); };
+  const pickSV = e => { const r = sv.getBoundingClientRect(), s2 = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)), l = v * (1 - s2 / 2);
+    hsl.l = l * 100; hsl.s = (l <= 0 || l >= 1) ? hsl.s : (v - l) / Math.min(l, 1 - l) * 100; paint(); push(); };
+  sv.onpointerdown = e => { sv.setPointerCapture(e.pointerId); pickSV(e); }; sv.onpointermove = e => { if (sv.hasPointerCapture(e.pointerId)) pickSV(e); };
+  const eye = q('cpEye'); if (!window.EyeDropper) eye.style.display = 'none';
+  eye.onclick = () => new EyeDropper().open().then(r => { q('cpHex').value = r.sRGBHex; q('cpHex').oninput(); }).catch(() => {});
   for (const k of 'HSL') for (const c of ['cp' + k, 'cpN' + k]) q(c).oninput = () => { const v = parseFloat(q(c).value); if (!isFinite(v)) return; hsl[k.toLowerCase()] = Math.max(0, Math.min(K[k][1], v)); paint(); push(); };
   q('cpHex').oninput = () => { const v = q('cpHex').value.trim(); if (!/^#?[0-9a-f]{6}$/i.test(v)) return; const c = new THREE.Color(v[0] === '#' ? v : '#' + v), o = {}; c.getHSL(o); hsl.h = o.h * 360; hsl.s = o.s * 100; hsl.l = o.l * 100; paint(true); push(); };
   const close = () => { if (!inp) return; const i = inp; inp = null; if (box.contains(document.activeElement)) document.activeElement.blur(); box.classList.add('hide'); S.picking = false; rebuild(); i.dispatchEvent(new Event('change', { bubbles: true })); };
