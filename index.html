@@ -386,6 +386,7 @@ const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (n
   joints: ['#f2e6c8', '!' + circ(3.5, 12.5, 2.5) + circ(12.5, 3.5, 2.5) + 'M3.6 10.4l6.8-6.8 2 2-6.8 6.8z'], repeat: ['#9fe0a8', '!M6 1h9v9h-1.6V2.6H6zM3.5 3.5h9v9h-1.6V5.1H3.5zM1 6h9v9H1z'],
   rings: ['#ffb3de', 'M8 1.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 3a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3zM8 8.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 10a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3z'],
   feather: ['#ffd9a0', 'M14 1C7 2 4 6.5 4 11.5L1.5 15h1.6L5 12.5C10 12.5 14 8 14 1z'], panes: ['#a8e8ff', 'M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z'],
+  bevel: ['#ffa86b', 'M1 15V7a6 6 0 0 1 6-6h8v14zM3 13h10V3H7a4 4 0 0 0-4 4z'],
   pencil: ['#ffcf6b', 'M11 1.5l3.5 3.5L5 14.5H1.5V11z'], scatter: ['#c3f07a', circ(3, 4, 1.6) + circ(9, 3, 1.3) + circ(13, 7, 1.8) + circ(5, 10, 1.4) + circ(10.5, 12.5, 1.6) + circ(2.5, 14, 1)],
   decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7), 'M1 6.6Q8 9.6 15 5.2M1.6 10.8Q8 13.6 14.4 9.2M3.4 3.1Q8 5.4 12.8 2.4M6.2 1.2Q2.8 8 6.4 14.8M10.4 1.4Q12.4 8 9.2 14.8'], // a globe: lines cut in the panel colour
   size: ['#8fe3b0', 'M1 1h6L4.8 3.2 8 6.4 6.4 8 3.2 4.8 1 7zM15 15H9l2.2-2.2L8 9.6 9.6 8l3.2 3.2L15 9z'], sym: ['#a7b8ff', 'M7.3 1h1.4v14H7.3zM6 3L1 13h5zM10 3v10h5z'],
@@ -402,7 +403,7 @@ const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS',
   ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['EDIT', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx']];
 function iconKey(title) { const t = title.replace(/^\/\/\s*/, '').trim(), m = ICON_FOR.find(([pre]) => t.startsWith(pre) && (t.length === pre.length || ' :+'.includes(t[pre.length]))); return m ? m[1] : null; }
 const partIcon = p => icon(p.kind === 'chain' ? 'chain' : p.kind === 'wing' ? 'wing' : p.kind === 'fin' ? 'fin' : p.kind === 'point' ? 'point' : p.role === 'body' ? 'cube' : ICONS[p.role] ? p.role : 'block', p.color, 'tic');
-const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['sym', 'sym', 'MIRROR'], ['vfx', 'vfx', 'VFX']];
+const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['bevel', 'bevel', 'BEVEL'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['link', 'chain', 'LINK'], ['sym', 'sym', 'MIRROR'], ['vfx', 'vfx', 'VFX']];
 let qbFor = ''; // what the quick bar shows now
 const qv = new V3(), qbox = new THREE.Box3();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2410,9 +2411,43 @@ Object.assign(GEN, {
   'e:bug': { name: 'COMPOUND', make: () => eyeParts({ w: 0.6, white: '#5a1a1a', scat: { n: 70, shape: 'bump', size: 0.06, len: 0.5, jit: 0.2, face: 'all', col: '#8a3030' } }) },
   'e:angry': { name: 'ANGRY', make: () => eyeParts({ pupil: [0.45, 0.45], hi: [[0.1, 0.1, 0.13]], brow: '#3a2f2a' }) },
 });
+// DECOR: simple foliage, crystals, rocks. Root sits on the surface, +Y = out of it
+const RP = o => Object.assign({ n: 1, along: false, to: 1, step: [0, 0, 0], rstep: [0, 0, 0], sc: 1, around: '' }, o);
+const dec = (o, par) => newPart(Object.assign({ bev: 0, cap: 0, seg: 1 }, par ? { parent: par.id, sym: false } : {}, o));
+const LEAFR = () => [ring(0, 0.2, 1), ring(0.45, 1, 1), ring(1, 0.04, 1)];
+function crystal(name, c, o, par) { return dec(Object.assign({ name, w: 0.34, len: 1.1, d: 0.34, color: c, mat: 'Ice', prof: { n: 6, star: 0 }, rings: [ring(0, 0.8, 0.8), ring(0.72, 1, 1), ring(1, 0.04, 0.04)] }, o), par); }
+function rock(name, o, par) { return dec(Object.assign({ name, w: 0.9, len: 0.55, d: 0.75, bev: 0.14, cap: 0.12, color: '#7d7f86',
+  rings: [ring(0), Object.assign(ring(0.55, 0.9, 0.92, 0.04, 0.02), { k: [[0.08, 0, 0.05], [-0.05, 0.06, -0.03], [0, -0.05, 0.06], [0.06, 0.04, 0]] }), ring(1, 0.5, 0.58, -0.05, 0.04)] }, o), par); }
+Object.assign(GEN, {
+  'd:grass': { name: 'GRASS', make: () => { const b = dec({ name: 'Grass', w: 0.35, len: 0.06, d: 0.35, color: '#4f8a3a', smooth: 2 });
+    return [b, dec({ name: 'Blade', w: 0.07, len: 0.7, d: 0.025, color: '#6fbf4a', rings: [ring(0), ring(1, 0.08, 0.5)], bend: 25, pos: [0.08, 0.03, 0], rot: [0, 0, -12], rep: RP({ n: 7, sc: 0.75, around: 'y' }) }, b)]; } },
+  'd:bush': { name: 'BUSH', make: () => { const b = dec({ name: 'Bush', w: 0.9, len: 1, d: 0.9, smooth: 2, color: '#3f7a35' });
+    return [b, ...[[0.38, 0.15, 0.1, 0.6], [-0.32, 0.12, 0.2, 0.55], [0.02, 0.4, -0.22, 0.55]].map(([x, y, z, k], i) => dec({ name: 'Bush' + (i + 2), w: 0.9 * k, len: k, d: 0.9 * k, smooth: 2, color: i % 2 ? '#4d8f3f' : '#386b2f', pos: [x, y, z] }, b))]; } },
+  'd:leaf': { name: 'LEAF', make: () => [dec({ name: 'Leaf', w: 0.5, len: 1, d: 0.03, smooth: 1, color: '#5fae4a', bend: 20, rings: LEAFR() })] },
+  'd:fern': { name: 'FERN', make: () => { const s = dec({ name: 'Fern', w: 0.05, len: 1.2, d: 0.05, color: '#4a7f36' });
+    const lf = (nm, z) => dec({ name: nm, w: 0.12, len: 0.38, d: 0.02, smooth: 1, color: '#62a84a', rings: LEAFR(), pos: [0, 0.2, 0], rot: [0, 0, z], rep: RP({ n: 6, step: [0, 0.16, 0], sc: 0.6 }) }, s);
+    return [s, lf('LeafL', 70), lf('LeafR', -70)]; } },
+  'd:flower': { name: 'FLOWER', make: () => { const s = dec({ name: 'Flower', w: 0.05, len: 0.8, d: 0.05, color: '#4a7f36' }), c = dec({ name: 'Middle', w: 0.18, len: 0.1, d: 0.18, smooth: 2, color: '#f2c94c', pos: [0, 0.8, 0] }, s);
+    return [s, c, dec({ name: 'Petal', w: 0.15, len: 0.26, d: 0.03, smooth: 1, color: '#f28fb8', rings: [ring(0, 0.4, 1), ring(0.5, 1, 1), ring(1, 0.2, 1)], pos: [0.06, 0.03, 0], rot: [0, 0, -80], rep: RP({ n: 6, around: 'y' }) }, c)]; } },
+  'd:mushroom': { name: 'MUSHROOM', make: () => { const s = dec({ name: 'Mushroom', w: 0.24, len: 0.5, d: 0.24, smooth: 1, prof: { n: 16, star: 0 }, color: '#efe6d2', rings: [ring(0, 1.1, 1.1), ring(1, 0.85, 0.85)] });
+    const cap = dec({ name: 'Cap', w: 0.8, len: 0.34, d: 0.8, smooth: 2, color: '#c0392b', pos: [0, 0.42, 0], rings: [ring(0), ring(0.5, 0.85, 0.85), ring(1, 0.15, 0.15)] }, s);
+    Object.assign(cap.scat, { n: 9, shape: 'bump', size: 0.12, len: 0.4, jit: 0.4, seed: 4, col: '#f2efe6' }); return [s, cap]; } },
+  'd:vine': { name: 'VINE', make: () => { const c = curlChain('Vine', { w: 0.08, d: 0.08, len: 2.2, color: '#4f8a3a' }, { n: 8, mode: 'smooth', end: 0.6, curl: 200, spiral: 0.4, curlDir: 90 });
+    return [c, dec({ name: 'VineLeaf', w: 0.22, len: 0.3, d: 0.02, smooth: 1, color: '#62a84a', rings: LEAFR(), pos: [0.06, 0, 0], rot: [0, 0, -70], at: 0.1, rep: RP({ n: 6, along: true, to: 0.9, sc: 0.8 }) }, c)]; } },
+  'd:moss': { name: 'MOSS', make: () => { const m = dec({ name: 'Moss', w: 1, len: 0.06, d: 1, smooth: 2, color: '#4c7a33' });
+    Object.assign(m.scat, { n: 60, shape: 'tuft', size: 0.12, len: 0.8, jit: 0.5, seed: 3, col: '#6aa444' }); return [m]; } },
+  'd:crystal': { name: 'CRYSTAL', make: () => [crystal('Crystal', '#7fe8ff')] },
+  'd:crystals': { name: 'CRYSTALS', make: () => { const a = crystal('Crystals', '#b48cff', { glow: true });
+    return [a, crystal('Crystal2', '#9a6cf0', { w: 0.26, d: 0.26, len: 0.75, glow: true, pos: [0.22, 0, 0.05], rot: [0, 0, -30] }, a), crystal('Crystal3', '#c9a8ff', { w: 0.22, d: 0.22, len: 0.6, glow: true, pos: [-0.2, 0, 0.12], rot: [22, 0, 28] }, a),
+      crystal('Crystal4', '#8f62e8', { w: 0.2, d: 0.2, len: 0.5, glow: true, pos: [0.02, 0, -0.22], rot: [-32, 0, 0] }, a)]; } },
+  'd:rock': { name: 'ROCK', make: () => [rock('Rock')] },
+  'd:pebbles': { name: 'PEBBLES', make: () => { const a = rock('Pebbles', { w: 0.4, len: 0.25, d: 0.34, bev: 0.08, cap: 0.06 });
+    return [a, rock('Pebble2', { w: 0.28, len: 0.18, d: 0.24, bev: 0.06, cap: 0.05, color: '#8c8e94', pos: [0.36, 0, 0.1], rot: [0, 40, 0] }, a), rock('Pebble3', { w: 0.22, len: 0.14, d: 0.2, bev: 0.05, cap: 0.04, color: '#6e7076', pos: [-0.3, 0, -0.16], rot: [0, -25, 0] }, a)]; } },
+});
 GEN['p:att'] = { name: 'ATTACH POINT', make: () => [newPart({ name: 'Point', kind: 'point', w: 0.3, len: 0.3, d: 0.3, color: '#ffd23f' })] };
 const LIB_BUILTIN = [['BASIC', ['block', 'p:att']], ['LEGS', ['walker', 'runner', 'pillar', 'spider']], ['ARMS', ['arm']], ['NECKS', ['neck']], ['TAILS', ['tail']], ['WINGS', Object.keys(WINGS).map(k => 'w:' + k)],
-  ['FINS', Object.keys(FINS).map(k => 'f:' + k)], ['MOUTHS', ['j:beast', 'j:croc', 'j:beak']], ['CURLS', ['g:tentacle', 'g:horn', 'g:curltail', 'g:shell', 'g:antenna']], ['EYES', ['e:round', 'e:cute', 'e:slit', 'e:goat', 'e:glow', 'e:bug', 'e:angry']]];
+  ['FINS', Object.keys(FINS).map(k => 'f:' + k)], ['MOUTHS', ['j:beast', 'j:croc', 'j:beak']], ['CURLS', ['g:tentacle', 'g:horn', 'g:curltail', 'g:shell', 'g:antenna']], ['EYES', ['e:round', 'e:cute', 'e:slit', 'e:goat', 'e:glow', 'e:bug', 'e:angry']],
+  ['DECOR', ['d:grass', 'd:bush', 'd:leaf', 'd:fern', 'd:flower', 'd:mushroom', 'd:vine', 'd:moss', 'd:crystal', 'd:crystals', 'd:rock', 'd:pebbles']]];
 const builtinLabel = k => k === 'block' ? 'BLOCK' : GEN[k] ? GEN[k].name : k.startsWith('w:') ? WINGS[k.slice(2)].label : LIMBS[k].label;
 function finFrame(m) { // the surface frame turned so +Z (a fin's root) runs front to back where it can
   const Y = new V3().setFromMatrixColumn(m, 1).normalize(); let Z = null;
@@ -3122,6 +3157,18 @@ const clearDropMarks = () => { $('tree').classList.remove('dRoot'); for (const n
 function dropZone(e, b) { const r = b.getBoundingClientRect(), f = (e.clientY - r.top) / r.height; return f < 0.25 ? 'up' : f > 0.75 ? 'dn' : 'in'; }
 function treeMovers(id) { const ps = (id === S.sel ? [S.sel, ...S.multi] : [id]).map(byId).filter(Boolean); return ps.filter(q => !ps.some(o => o !== q && subtree(o).includes(q))); } // a picked part inside another picked one moves with it
 function dropOk(id, tid, z) { const t = byId(tid), np = z === 'in' ? t : t.parent && byId(t.parent); return treeMovers(id).every(q => q.id !== tid && !(np && subtree(q).includes(np))); }
+const linkOf = p => { const c = p && p.parent && byId(p.parent); return c && c.kind === 'chain' && c.chain.endId === p.id ? c : null; }; // the link this part hangs on, if any
+function linkPart(q, np) { // inside edit(): a link from np to q, q keeps its place (the link's root slides over np to the closest spot)
+  const W = worldM(q).clone(), ch = newPart({ name: uniqueName(q.name + 'Link'), kind: 'chain', parent: np.id, at: 0, pos: [...q.pos], rot: [...q.rot], w: q.w || 0.4, d: q.d || 0.4, len: 1, bev: q.bev || 0, cap: q.cap || 0, seg: q.seg || 1, color: np.color });
+  ch.chain.endId = q.id; ch.chain.curve = 0.3; doc.parts.push(ch); q.parent = ch.id; setWorldOf(q, W); return ch;
+}
+function toggleLink() { // quick bar LINK / UNLINK
+  const p = byId(S.sel), c = linkOf(p); if (!p || !p.parent) return say('This part has no parent to link to');
+  if (c) return edit(() => { const up = c.parent && byId(c.parent);
+    for (const k of kids(c)) { const W = worldM(k).clone(); k.parent = up ? up.id : null; k.at = 0; setWorldOf(k, W); }
+    doc.parts.splice(doc.parts.indexOf(c), 1); }, 'Unlinked ' + p.name + ': link taken away');
+  const np = byId(p.parent); edit(() => { const W = worldM(p).clone(); p.at = 0; setWorldOf(p, W); linkPart(p, np); }, 'Linked ' + p.name + ' to ' + np.name + ': drag it away to stretch the link');
+}
 function treeDrop(id, tid, z) {
   const t = byId(tid), np = z === 'in' ? t : (t.parent && byId(t.parent)) || null, ms = treeMovers(id), link = z === 'in' && UI.dropLink;
   edit(() => {
@@ -3129,10 +3176,7 @@ function treeDrop(id, tid, z) {
       const W = worldM(q).clone(), old = q.parent && byId(q.parent);
       if (old && old.kind === 'chain' && old.chain.endId === q.id) old.chain.endId = null; // leaving a link's end
       q.parent = np ? np.id : null; q.at = 0; setWorldOf(q, W);
-      if (link && np) { // a link from the part it was dropped on to it (its root slides over that part to the closest spot)
-        const ch = newPart({ name: uniqueName(q.name + 'Link'), kind: 'chain', parent: np.id, at: 0, pos: [...q.pos], rot: [...q.rot], w: q.w || 0.4, d: q.d || 0.4, len: 1, bev: q.bev || 0, cap: q.cap || 0, seg: q.seg || 1, color: np.color });
-        ch.chain.endId = q.id; ch.chain.curve = 0.3; doc.parts.push(ch); q.parent = ch.id; setWorldOf(q, W);
-      }
+      if (link && np) linkPart(q, np); // a link from the part it was dropped on to it
       if (z !== 'in') { doc.parts.splice(doc.parts.indexOf(q), 1); doc.parts.splice(doc.parts.indexOf(t) + (z === 'dn' ? 1 : 0), 0, q); } // list order = place next to it
     }
     S.sel = ms[0].id; S.multi = ms.slice(1).map(q => q.id);
@@ -3502,7 +3546,7 @@ function renderProps() {
   if (p.prof && p.prof.pts) crossEditor(sh, p);
   if (p.kind === 'block') field(sh, 'BEND °', () => p.bend, v => p.bend = v, 5);
   const sa = adv(sh);
-  field(sa, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 });
+  const kb = sa.children.length; field(sa, 'EDGE BEV', () => p.bev, v => p.bev = Math.max(0, v), 0.02, { min: 0 }); if (sa.children[kb]) sa.children[kb].dataset.q = 'bevel';
   field(sa, 'END BEV', () => p.cap, v => p.cap = Math.max(0, v), 0.02, { min: 0 });
   field(sa, 'SEGMENTS', () => p.seg, v => p.seg = Math.max(1, Math.min(12, Math.round(v))), 1, { min: 1 });
   if (p.prof && p.prof.n) { field(sa, 'SIDES', () => p.prof.n, v => p.prof.n = Math.max(3, Math.min(32, Math.round(v))), 1, { range: [3, 24], min: 3 }); if (p.prof.star) field(sa, 'STAR DEPTH', () => p.prof.star, v => p.prof.star = Math.min(0.95, Math.max(0.05, v)), 0.05, { range: [0.05, 0.95] }); }
@@ -3726,12 +3770,14 @@ function changed(fromInput) { if (fromInput && liveFan) fanOut(liveFan); if (wal
 function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); renderQbar(); }
 // QUICK BAR: round icons over the selected part; a click opens that spot of the PART PANEL, scrolls to it and makes it flash
 function renderQbar() {
-  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => t === 'vfx' || $('props').querySelector(`[data-q="${t}"]`)) : [], n = multiParts().length;
-  const key = p ? [p.id, p.name, n, ...has.map(x => x[0])].join('|') : '';
+  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => t === 'vfx' || (t === 'link' ? p.parent && p.kind !== 'chain' : $('props').querySelector(`[data-q="${t}"]`))) : [], n = multiParts().length;
+  const key = p ? [p.id, p.name, n, !!linkOf(p), ...has.map(x => x[0])].join('|') : '';
   if (key === qbFor) return; qbFor = key; q.innerHTML = ''; q.classList.toggle('on', !!p); if (!p) return;
   q.insertAdjacentHTML('beforeend', `<span class="nm">${esc(p.name)}${n ? ' + ' + n + ' more' : ''}</span>`);
-  has.forEach(([t, ik, l], i) => { const b = document.createElement('button'); b.dataset.l = l; b.title = l + ': show it in the PART PANEL'; b.style.setProperty('--c', ICONS[ik][0]);
-    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => t === 'vfx' ? jumpVfx() : jumpTo(t); q.appendChild(b); });
+  has.forEach(([t, ik, l], i) => { const b = document.createElement('button'); if (t === 'link') l = linkOf(p) ? 'UNLINK' : 'LINK';
+    b.dataset.l = l; b.title = t === 'link' ? (l === 'LINK' ? 'LINK: put a link (bendy segment) between this part and its parent' : 'UNLINK: take the link away, the part stays where it is') : l + ': show it in the PART PANEL'; b.style.setProperty('--c', ICONS[ik][0]);
+    if (t === 'link' && l === 'UNLINK') b.style.opacity = 0.75;
+    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => t === 'vfx' ? jumpVfx() : t === 'link' ? toggleLink() : jumpTo(t); q.appendChild(b); });
 }
 function showPane(b) { const dk = b.closest('.dock'); b.classList.remove('gone'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
 function jumpTo(t) {
