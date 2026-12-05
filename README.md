@@ -82,7 +82,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - RESET row (part panel): TURN, SIZE (back to the size it was made with), POINT OUT (turns the part straight out of its parent's surface).
 - `?` (or KEYS in the top bar): every shortcut.
 - FADE TO (link panel): the link runs from its COLOR at the root to this colour at the end. NONE turns it off. Smooth links are cut into 8 colour bands (Roblox: one colour per mesh).
-- CROSS > DRAW (part panel): your own cross-section. Drag a corner, click an edge for a new corner, right-click removes one. Shapes: LEAF, DROP, HEART, D, BLADE.
+- CROSS > DRAW (part panel): your own cross-section. Drag a corner (click picks it), click an edge for a new corner, right-click removes one. POINT: + ADD (after the picked corner), DELETE, MAKE EVEN (mirror the right / front half over). MIRROR OFF / X / Z / BOTH (default X): a corner's twins across the dashed line(s) move, appear and go with it. Shapes: LEAF, DROP, HEART, D, BLADE.
 - SOFT (RINGS panel): OFF / SMALL / MED / BIG. Moving or sizing a ring with the gizmo pulls the nearby rings too (sculpt). LOOP CUT more rings first.
 - DECALS (part panel): + LOAD PICTURE or + DRAW (brush, eraser, see-through background), then click the part. SIZE, TURN, MOVE, DELETE per decal. Exports as `<Part>_Decal<n>` with the picture inside the GLB. Flat: keep it small on round parts. Not shown in PICTURE / TURNTABLE / COMPARE, and not carried by copy / paste or the library.
 - SHARE (FILE box): COPY CODE puts the whole creature in one line of text (copied). PASTE CODE loads one. COPY PART CODE (part panel, next to EDIT ALONE) shares one part + its children; pasting it adds it to the library folder SHARED.

@@ -4042,28 +4042,51 @@ const XS = { LEAF: [[1, 0], [0.5, 0.45], [0, 0.6], [-0.5, 0.45], [-1, 0], [-0.5,
   HEART: [[0, -0.9], [0.6, -0.3], [0.95, 0.3], [0.75, 0.85], [0.3, 0.9], [0, 0.55], [-0.3, 0.9], [-0.75, 0.85], [-0.95, 0.3], [-0.6, -0.3]], D: [[-0.6, -1], [0.2, -1], [0.8, -0.6], [1, 0], [0.8, 0.6], [0.2, 1], [-0.6, 1]],
   BLADE: [[1, 0], [0, 0.25], [-1, 0.12], [-1, -0.12], [0, -0.25]] };
 const ccw = pts => { let a = 0; pts.forEach(([x, z], i) => { const [x2, z2] = pts[(i + 1) % pts.length]; a += x * z2 - x2 * z; }); return a < 0 ? pts.reverse() : pts; }; // same turn as the built-in shapes
-function crossEditor(host, p) {
+function crossEditor(host, p) { // MIRROR (S.xmir: '', 'x', 'z', 'xz'): a point's mirror twins move / appear / go with it; S.xsel = the picked point
   const W = 180, M = 14, cv = document.createElement('canvas'); cv.width = cv.height = W; cv.style.cssText = 'display:block;margin:4px 0;background:var(--ink);border:1px solid var(--faint);touch-action:none;cursor:crosshair';
+  if (S.xmir === undefined) S.xmir = 'x';
   const px = ([x, z]) => [M + (x + 1) / 2 * (W - 2 * M), M + (z + 1) / 2 * (W - 2 * M)], un = (X, Y) => [Math.max(-1, Math.min(1, r3((X - M) / (W - 2 * M) * 2 - 1))), Math.max(-1, Math.min(1, r3((Y - M) / (W - 2 * M) * 2 - 1)))];
+  const flips = () => [S.xmir.includes('x') && [1, 0], S.xmir.includes('z') && [0, 1], S.xmir === 'xz' && [1, 1]].filter(Boolean);
+  const mir = ([x, z], [fx, fz]) => [fx ? -x : x, fz ? -z : z], near = (a, b) => Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05;
+  const twins = (P, i) => { const out = []; for (const f of flips()) { const m = mir(P[i], f); if (near(m, P[i])) continue; const j = P.findIndex((q, k) => k !== i && near(q, m)); if (j >= 0) out.push([j, f]); } return out; };
+  const onAxis = q => [S.xmir.includes('x') && Math.abs(q[0]) < 0.03, S.xmir.includes('z') && Math.abs(q[1]) < 0.03]; // points on a mirror line stay on it
+  const addPt = (P, v) => { let be = 0, bed = Infinity; P.forEach((q, i) => { const [a, b] = q, [c, d] = P[(i + 1) % P.length], L = (c - a) ** 2 + (d - b) ** 2 || 1, t = Math.max(0, Math.min(1, ((v[0] - a) * (c - a) + (v[1] - b) * (d - b)) / L)), dd = (a + t * (c - a) - v[0]) ** 2 + (b + t * (d - b) - v[1]) ** 2; if (dd < bed) { bed = dd; be = i; } });
+    P.splice(be + 1, 0, v); return be + 1; };
+  const addWithTwins = (P, v) => { const i = addPt(P, v); for (const f of flips()) { const m = mir(v, f); if (!P.some(q => near(q, m))) addPt(P, m); } return P.findIndex(q => q === v); };
+  const delWithTwins = (P, i) => { const go = [i, ...twins(P, i).map(([j]) => j)].sort((a, b) => b - a); if (P.length - go.length < 3) return false; for (const j of go) P.splice(j, 1); return true; };
   const draw = () => { const g = cv.getContext('2d'), P = p.prof.pts; g.clearRect(0, 0, W, W);
     g.strokeStyle = 'rgba(140,160,190,.25)'; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, W); g.moveTo(0, W / 2); g.lineTo(W, W / 2); g.stroke();
+    g.strokeStyle = 'rgba(255,179,71,.55)'; g.setLineDash([4, 4]); g.beginPath(); if (S.xmir.includes('x')) { g.moveTo(W / 2, 0); g.lineTo(W / 2, W); } if (S.xmir.includes('z')) { g.moveTo(0, W / 2); g.lineTo(W, W / 2); } g.stroke(); g.setLineDash([]); // mirror lines
     g.fillStyle = 'rgba(120,170,255,.25)'; g.strokeStyle = '#9cc4ff'; g.beginPath(); P.forEach((q, i) => { const [a, b] = px(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#fff'; for (const q of P) { const [a, b] = px(q); g.fillRect(a - 3, b - 3, 6, 6); } g.fillStyle = '#ffb347'; g.fillRect(W / 2 - 2, W / 2 - 2, 4, 4); };
+    const tw = S.xsel >= 0 && S.xsel < P.length ? twins(P, S.xsel).map(([j]) => j) : [];
+    P.forEach((q, i) => { const [a, b] = px(q), on = i === S.xsel; g.fillStyle = on ? '#ffb347' : tw.includes(i) ? '#ffd9a0' : '#fff'; const r = on ? 4 : 3; g.fillRect(a - r, b - r, r * 2, r * 2); });
+    g.fillStyle = '#ffb347'; g.fillRect(W / 2 - 2, W / 2 - 2, 4, 4); };
   const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * W / r.height]; };
-  let drag = -1;
+  let drag = null;
   cv.onpointerdown = e => { const [X, Y] = at(e), P = p.prof.pts; let bi = -1, bd = 81;
     P.forEach((q, i) => { const [a, b] = px(q), d = (a - X) ** 2 + (b - Y) ** 2; if (d < bd) { bd = d; bi = i; } });
-    if (e.button === 2) { if (bi >= 0 && P.length > 3) edit(() => { P.splice(bi, 1); }, 'Cross-section corner removed'); return; }
+    if (e.button === 2) { if (bi >= 0) { let ok = true; edit(() => { ok = delWithTwins(P, bi); S.xsel = -1; }, 'Cross-section corner removed'); if (!ok) say('A shape needs 3 corners'); } return; }
     beginLive();
-    if (bi < 0) { let be = 0, bed = Infinity; P.forEach((q, i) => { const [a, b] = px(q), [c, d] = px(P[(i + 1) % P.length]), L = (c - a) ** 2 + (d - b) ** 2 || 1, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Y - b) * (d - b)) / L)), dd = (a + t * (c - a) - X) ** 2 + (b + t * (d - b) - Y) ** 2; if (dd < bed) { bed = dd; be = i; } });
-      P.splice(be + 1, 0, un(X, Y)); bi = be + 1; }
-    drag = bi; cv.setPointerCapture(e.pointerId); rebuild(); draw(); };
-  cv.onpointermove = e => { if (drag < 0) return; p.prof.pts[drag] = un(...at(e)); rebuild(); draw(); };
-  cv.onpointerup = () => { if (drag < 0) return; drag = -1; ccw(p.prof.pts); endLive('Cross-section shaped'); changed(); };
+    if (bi < 0) bi = addWithTwins(P, un(X, Y)); // click an edge = new corner (and its mirror twins)
+    S.xsel = bi; drag = { i: bi, tw: twins(P, bi), ax: onAxis(P[bi]) }; cv.setPointerCapture(e.pointerId); rebuild(); draw(); };
+  cv.onpointermove = e => { if (!drag) return; const P = p.prof.pts, v = un(...at(e)); if (drag.ax[0]) v[0] = 0; if (drag.ax[1]) v[1] = 0;
+    P[drag.i] = v; for (const [j, f] of drag.tw) P[j] = mir(v, f); rebuild(); draw(); };
+  cv.onpointerup = () => { if (!drag) return; const P = p.prof.pts, keep = P[drag.i]; drag = null; ccw(P); S.xsel = P.indexOf(keep); endLive('Cross-section shaped'); changed(); };
   cv.oncontextmenu = e => e.preventDefault();
   host.appendChild(cv); draw();
-  const pr = prow(host, 'SHAPES'); for (const k of Object.keys(XS)) pbt(pr, k, () => edit(() => { p.prof.pts = XS[k].map(q => q.slice()); }, 'Cross-section: ' + k.toLowerCase()));
-  host.insertAdjacentHTML('beforeend', '<div class="note">DRAW: the shape seen from the end (X right, Z down = back). Drag a corner; click an edge = new corner; right-click = remove. Keep every corner visible from the orange middle dot (no deep hooks), or the end faces go wrong.</div>');
+  const mr = prow(host, 'MIRROR'); for (const [v, l] of [['', 'OFF'], ['x', 'X'], ['z', 'Z'], ['xz', 'BOTH']]) pbt(mr, l, () => { S.xmir = v; renderProps(); }, S.xmir === v ? 'on' : '');
+  const er = prow(host, 'POINT');
+  pbt(er, '+ ADD', () => { const P = p.prof.pts, i = S.xsel >= 0 && S.xsel < P.length ? S.xsel : 0, a = P[i], b = P[(i + 1) % P.length];
+    const v = [r3((a[0] + b[0]) / 2), r3((a[1] + b[1]) / 2)]; edit(() => { addWithTwins(P, v); ccw(P); S.xsel = P.indexOf(v); }, 'Cross-section corner added'); });
+  pbt(er, 'DELETE', () => { const P = p.prof.pts; if (!(S.xsel >= 0 && S.xsel < P.length)) return say('Click a corner first'); let ok = true; edit(() => { ok = delWithTwins(P, S.xsel); S.xsel = -1; }, 'Cross-section corner removed'); if (!ok) say('A shape needs 3 corners'); }, 'warn');
+  pbt(er, 'MAKE EVEN', () => { if (!S.xmir) return say('Pick a MIRROR first'); const P = p.prof.pts; // keep the right (X) / front (Z) half, mirror it over
+    const keepX = S.xmir.includes('x'), keepZ = S.xmir.includes('z'), half = P.filter(([x, z]) => (!keepX || x >= -1e-3) && (!keepZ || z <= 1e-3));
+    if (half.length < 2) return say('Draw the right / front half first');
+    const all = [...half]; for (const f of flips()) for (const q of half) { const m = mir(q, f); if (!all.some(o => near(o, m))) all.push(m); }
+    const sorted = all.sort((A, B) => Math.atan2(A[1], A[0]) - Math.atan2(B[1], B[0]));
+    edit(() => { p.prof.pts = ccw(sorted.map(q => q.map(r3))); S.xsel = -1; }, 'Cross-section made even'); });
+  const pr = prow(host, 'SHAPES'); for (const k of Object.keys(XS)) pbt(pr, k, () => edit(() => { p.prof.pts = XS[k].map(q => q.slice()); S.xsel = -1; }, 'Cross-section: ' + k.toLowerCase()));
+  host.insertAdjacentHTML('beforeend', '<div class="note">DRAW: the shape seen from the end (X right, Z down = back). Drag a corner (click = pick it, orange); click an edge = new corner; right-click = remove. + ADD puts a corner after the picked one, DELETE removes it. MIRROR: its twins across the dashed line(s) move, appear and go with it; corners on the line stay on it. MAKE EVEN mirrors the right / front half over. Keep every corner visible from the orange middle dot (no deep hooks), or the end faces go wrong.</div>');
 }
 // ---------------------------------------------------------------- DECALS: a picture on a part (face, scar, marking); exports as <Part>_Decal<n> with its texture
 
