@@ -96,6 +96,10 @@ button.pri{color:var(--light);border-color:var(--light);background:var(--pri)}
 #modes{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 #modes button{grid-column:span 2;min-height:40px;font-size:13px}
 #modes button.sm{grid-column:span 2;min-height:28px;font-size:11px}
+#modes button.advEdit{grid-column:span 6;min-height:36px;font-size:12.5px;letter-spacing:.12em;font-weight:700;color:#ffcf7a;border:1px solid #ffb347;background:linear-gradient(90deg,rgba(255,179,71,.28),rgba(255,179,71,.06) 75%);box-shadow:0 0 10px rgba(255,179,71,.18)}
+#modes button.advEdit:hover{background:linear-gradient(90deg,rgba(255,179,71,.45),rgba(255,179,71,.14) 75%);color:#ffe2ad}
+#modes button.advEdit.on{background:#ffb347;color:#1a1206;box-shadow:0 0 16px rgba(255,179,71,.6)}
+#editBox{border-color:#ffb347}#editBox > .t{color:#ffcf7a}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--light);outline-offset:1px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid2 button{min-height:32px}
@@ -116,7 +120,7 @@ input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:n
 #vbar button.on{background:var(--accent)}
 #hint{position:absolute;left:10px;bottom:10px;right:10px;font-size:11px;color:var(--light);text-shadow:0 1px 2px #000;pointer-events:none}
 #stats{position:absolute;right:10px;top:12px;font-size:11px;color:var(--tdim);pointer-events:none;text-align:right}
-#tree .node.dIn{outline:2px solid var(--acc);outline-offset:-2px;background:rgba(var(--accRGB),.18)}#tree .node.dUp{box-shadow:inset 0 2px 0 var(--acc)}#tree .node.dDn{box-shadow:inset 0 -2px 0 var(--acc)}#tree.dRoot{outline:2px dashed var(--acc);outline-offset:-2px}
+#tree .node.dIn{outline:2px solid var(--accent);outline-offset:-2px;background:rgba(var(--accRGB),.18)}#tree .node.dUp{box-shadow:inset 0 2px 0 var(--accent)}#tree .node.dDn{box-shadow:inset 0 -2px 0 var(--accent)}#tree.dRoot{outline:2px dashed var(--accent);outline-offset:-2px}
 #tree{max-height:32vh;overflow-y:auto;display:flex;flex-direction:column;gap:1px;background:var(--ink);padding:3px;border:1px solid var(--faint)}
 .node{display:flex;align-items:center;gap:6px;padding:3px 5px;cursor:pointer;color:var(--text);font-size:12px;border:0;background:none;min-height:26px;font-weight:500;text-align:left;width:100%}
 .node:hover{background:var(--hover)}
@@ -268,11 +272,11 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div id="cutRows"></div>
    <div class="note">Hover a block: the ring shows where it cuts. Click = new ring (shape it in EDIT). Snaps to 1/20, Shift = free.</div>
   </div>
-  <div class="box" id="editBox"><div class="t">// EDIT</div>
+  <div class="box" id="editBox"><div class="t">// ADVANCED EDIT</div>
    <div class="row" id="eMirRow"><span class="cap">MIRROR</span><button data-a="x" title="Left / right twins">X</button><button data-a="y" title="Base / tip twins (rings at the same distance from each end)">Y</button><button data-a="z" title="Front / back twins">Z</button></div>
    <div class="row" id="eSoftRow"><span class="cap">SOFT</span><button data-v="0">OFF</button><button data-v="0.15">SMALL</button><button data-v="0.3">MED</button><button data-v="0.6">BIG</button></div>
    <div class="row"><button id="bEAll">ALL</button><button id="bENone">NONE</button><button id="bEReset" class="warn">RESET PICKED</button></div>
-   <div class="note">Select parts, then EDIT: only they show points, the rest goes see-through. Click a point = pick (orange), Shift + click = more, drag empty space = box pick. Drag a point or use the gizmo (MOVE / TURN / SIZE). MIRROR: twin points across the middle (X, Z) or the other end (Y) move the mirrored way. SOFT: the same point on nearby rings follows. More rings: LOOP CUT.</div>
+   <div class="note">Select any parts, then ADVANCED EDIT: only they show points (a link and its end block edit together), the rest goes see-through. Click a point = pick (orange), Shift + click = more, drag empty space = box pick. Drag a point or use the gizmo (MOVE / TURN / SIZE). MIRROR: twin points across the middle (X, Z) or the other end (Y) move the mirrored way. SOFT: the same point on nearby rings follows. More rings: LOOP CUT.</div>
   </div>
   <div class="box" id="poseBox"><div class="t">// POSES + ANIMATION</div>
    <div class="row"><button id="bPoseMode">POSE MODE</button><span class="note" id="poseNote"></span></div>
@@ -400,7 +404,7 @@ function icon(k, col, cls = 'ic') { const d = ICONS[k]; if (!d) return ''; const
 const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['PART', 'cube'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['ADD', 'add'], ['PAINT', 'paint'],
   ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'],
   ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'], ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['REPEAT', 'repeat'],
-  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['EDIT', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx']];
+  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['ADVANCED EDIT', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx']];
 function iconKey(title) { const t = title.replace(/^\/\/\s*/, '').trim(), m = ICON_FOR.find(([pre]) => t.startsWith(pre) && (t.length === pre.length || ' :+'.includes(t[pre.length]))); return m ? m[1] : null; }
 const partIcon = p => icon(p.kind === 'chain' ? 'chain' : p.kind === 'wing' ? 'wing' : p.kind === 'fin' ? 'fin' : p.kind === 'point' ? 'point' : p.role === 'body' ? 'cube' : ICONS[p.role] ? p.role : 'block', p.color, 'tic');
 const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['bevel', 'bevel', 'BEVEL'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['link', 'chain', 'LINK'], ['sym', 'sym', 'MIRROR'], ['vfx', 'vfx', 'VFX']];
@@ -730,10 +734,15 @@ function blockStations(p) {
       hx: p.w / 2 * r.sx, hz: p.d / 2 * r.sz, r: (p.smooth > 1 ? Math.min(p.w, p.d) / 2 : p.bev) * Math.min(r.sx, r.sz), t: r.t, k: r.k };
   });
 }
+function chainK(c, cv, t) { // ADVANCED EDIT point offsets of a link at t: chain.k[station] (0 = base, joints, last = end), blended between stations
+  const K = c.chain.k; if (!K || !K.some(Boolean)) return null; // shortcut: adding / removing a joint shifts the stations; fine while joints stay put
+  const jt = cv.jt; for (let i = 0; i < jt.length - 1; i++) if (t <= jt[i + 1] || i === jt.length - 2) return lerpK(K[i], K[i + 1], Math.min(1, Math.max(0, (t - jt[i]) / Math.max(1e-6, jt[i + 1] - jt[i]))));
+  return null;
+}
 function chainPieces(c) { // [{ geo, alt }]
   const cv = chainCurve(c);
   const n = c.chain.n > 0 ? Math.floor(c.chain.n) : Math.max(1, Math.round(cv.total / Math.max(c.w, c.d, 0.2)));
-  const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.smooth > 1 ? Math.min(w, d) / 2 : c.bev * Math.min(w / c.w, d / c.d) }; };
+  const st = (t, pin = 1) => { const f = cv.frame(t), [w0, d0] = chainSize(c, t), k = cv.scale(t) * pin, w = w0 * k, d = d0 * k; return { c: f.c, X: f.X, Z: f.Z, T: f.T, hx: w / 2, hz: d / 2, r: c.smooth > 1 ? Math.min(w, d) / 2 : c.bev * Math.min(w / c.w, d / c.d), k: chainK(c, cv, t) }; };
   const fade = c.chain.grad ? t => '#' + new THREE.Color(c.color).lerp(new THREE.Color(c.chain.grad), t).getHexString() : null; // FADE TO: base colour -> grad colour
   if (c.chain.mode === 'smooth') {
     const list = []; const m = Math.max(4, Math.round(Math.max(n, 2) * 2 * LOD));
@@ -818,8 +827,8 @@ const FINS = {
   frill: { label: 'FRILL', f: { shape: 'fan', root: 0.3, h: 1.4, spread: 160, ribs: 9, scallop: 0.35 } },
   web: { label: 'WEBBING', f: { shape: 'fan', root: 0.2, h: 0.9, spread: 70, ribs: 4, scallop: 0.3 } },
 };
-function finPieces(p) {
-  const f = p.fin, n = Math.max(2, Math.min(40, f.ribs | 0)), H = Math.max(0.05, f.h), R = Math.max(0, f.root), th = Math.max(0.004, f.thick) / 2;
+function finEdges(p, withK) { // a fin's root and tip edge points (fin space); withK: plus the ADVANCED EDIT offsets fin.bk / fin.tk [[dx, dz, dy]]
+  const f = p.fin, n = Math.max(2, Math.min(40, f.ribs | 0)), H = Math.max(0.05, f.h), R = Math.max(0, f.root);
   const base = [], tip = [];
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1);
@@ -829,6 +838,12 @@ function finPieces(p) {
     base.push(new V3(0, 0, f.shape === 'tail' ? z * 0.25 : z));
     tip.push(new V3(0, H * hu, (f.shape === 'tail' ? z * 1.3 : z) + f.sweep * hu));
   }
+  if (withK) for (const [L, K] of [[base, f.bk], [tip, f.tk]]) if (K) L.forEach((v, i) => { const o = K[i]; if (o) v.add(new V3(o[0], o[2] || 0, o[1])); });
+  return { base, tip };
+}
+function finPieces(p) {
+  const f = p.fin, n = Math.max(2, Math.min(40, f.ribs | 0)), H = Math.max(0.05, f.h), R = Math.max(0, f.root), th = Math.max(0.004, f.thick) / 2;
+  const { base, tip } = finEdges(p, true);
   const pos = [], tri = (A, B, C) => { if (new V3().crossVectors(B.clone().sub(A), C.clone().sub(A)).lengthSq() < 1e-12) return;
     for (const s of [1, -1]) { const a = A.clone().setX(th * s), b = B.clone().setX(th * s), c = C.clone().setX(th * s); if (s > 0) pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); else pos.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z); } };
   for (let i = 0; i < n - 1; i++) {
@@ -1208,6 +1223,7 @@ function rebuildNow() {
   chainCache.clear(); worldCache.clear();
   relinkAll();
   solveAllIK();
+  const edSet = new Set(edIds());
   for (const m of partsGroup.children) m.geometry.dispose();
   partsGroup.clear(); meshList = [];
   let tris = 0; const piecesOf = new Map();
@@ -1221,7 +1237,7 @@ function rebuildNow() {
       tris += pc.geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
       inst.forEach((im, i) => {
         for (const side of mir ? [0, 1] : [0]) {
-          const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = (S.wedit && p.id !== S.wedit) || (S.mode === 'edit' && p.id !== S.sel && !S.multi.includes(p.id)); // EDIT AS SHAPES / EDIT: the rest is see-through
+          const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = (S.wedit && p.id !== S.wedit) || (S.mode === 'edit' && !edSet.has(p.id)); // EDIT AS SHAPES / ADVANCED EDIT: the rest is see-through
           const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? (S.wedit ? 0.16 : 0.3) : pc.op, p.smooth > 0, ghost ? '' : p.mat));
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; // raycasts before the next render need it
@@ -1463,8 +1479,9 @@ function scutM(p, c) { // gizmo frame of a side cut: middle of the block, on the
 let hoverMark = null; // { kind: 'ghost'|'loop'|'sloop', ... }
 const CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
 function ringM(p, r, flat) { const f = ringBasis(p, r, flat); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(f.c)); }
-// EDIT mode: the selected parts show their points (every ring's corners, every link joint), the rest goes see-through.
-// A ring point lives in ring.k[i] = [dx, dz, dy]: its offset in the ring's frame (X, Z across, Y along the length). S.eps = picked keys 'id|r|ring|point' / 'id|j|joint'.
+// ADVANCED EDIT: the selected parts (plus a link's end block / an end block's link) show their points, the rest goes see-through.
+// Point groups ("rings"): a block's rings, a link's cross-sections at its base / joints / end, a fin's root and tip edges.
+// A point's offset is k[i] = [dx, dz, dy] in its ring's frame (X, Z across, Y along). S.eps = picked keys 'id|r|ring|point' / 'id|j|joint'.
 function ctrlCount(p) { const pf = p.prof; return pf && pf.pts && pf.pts.length >= 3 ? pf.pts.length : pf && pf.n >= 3 ? (pf.star > 0 ? pf.n * 2 : pf.n) : 4; }
 function ctrlBase(p, r) { // a ring's points before their own offsets: [x, z] in the ring frame
   const hx = p.w / 2 * r.sx, hz = p.d / 2 * r.sz, pf = p.prof;
@@ -1472,64 +1489,78 @@ function ctrlBase(p, r) { // a ring's points before their own offsets: [x, z] in
   if (pf && pf.n >= 3) { const m = ctrlCount(p); return Array.from({ length: m }, (_, i) => { const a = Math.PI / 2 + i / m * Math.PI * 2, rr = pf.star > 0 && i % 2 ? 1 - pf.star : 1; return [Math.cos(a) * hx * rr, Math.sin(a) * hz * rr]; }); }
   return CORN.map(([sx, sz]) => [sx * hx, sz * hz]);
 }
-const edParts = () => S.mode !== 'edit' ? [] : [S.sel, ...S.multi].map(byId).filter(p => p && (p.kind === 'block' || p.kind === 'chain'));
-function edList() { // every point of the parts in EDIT: { key, p, w (world), ri, ci } or { key, p, w, ji }
+function edIds() { if (S.mode !== 'edit') return []; const ids = new Set([S.sel, ...S.multi].filter(Boolean));
+  for (const id of [...ids]) { const p = byId(id); if (!p) continue; if (p.kind === 'chain' && p.chain.endId) ids.add(p.chain.endId); const c = linkOf(p); if (c) ids.add(c.id); } // a tail / limb edits as one
+  return [...ids]; }
+const edParts = () => edIds().map(byId).filter(Boolean);
+function edRings(p) { // [{ t, M (world frame), B (base points, local), get(), set(k) }]
+  if (p.kind === 'block') return p.rings.map(r => ({ t: r.t, M: ringM(p, r), B: ctrlBase(p, r).map(([x, z]) => new V3(x, 0, z)), get: () => r.k, set: k => { if (k) r.k = k; else delete r.k; } }));
+  if (p.kind === 'chain') { const cv = chainCurve(p), m = worldM(p);
+    return cv.jt.map((t, st) => { const f = cv.frame(t), [w, d] = chainSize(p, t), sc = cv.scale(t);
+      return { t, M: m.clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(f.c)), B: ctrlBase({ prof: p.prof, w: w * sc, d: d * sc }, { sx: 1, sz: 1 }).map(([x, z]) => new V3(x, 0, z)),
+        get: () => (p.chain.k || [])[st], set: k => { const L = p.chain.k = p.chain.k || []; while (L.length < st) L.push(null); L[st] = k || null; } }; }); }
+  if (p.kind === 'fin') { const g = finEdges(p, false), m = worldM(p);
+    return [['bk', g.base, 0], ['tk', g.tip, 1]].map(([key, B, t]) => ({ t, M: m, B, get: () => p.fin[key], set: k => { if (k) p.fin[key] = k; else delete p.fin[key]; } })); }
+  return [];
+}
+function edList() { // every point of the parts in ADVANCED EDIT: { key, p, w (world), M, t, ri, ci } or { key, p, w, M, ji }
   const out = [];
   for (const p of edParts()) {
-    if (p.kind === 'block') p.rings.forEach((r, ri) => { const M = ringM(p, r); ctrlBase(p, r).forEach(([x, z], ci) => { const k = (r.k && r.k[ci]) || [0, 0, 0]; out.push({ key: p.id + '|r|' + ri + '|' + ci, p, ri, ci, w: new V3(x + k[0], k[2] || 0, z + k[1]).applyMatrix4(M) }); }); });
-    else { const m = worldM(p); p.chain.joints.forEach((j, ji) => out.push({ key: p.id + '|j|' + ji, p, ji, w: new V3(...j.p).applyMatrix4(m) })); }
+    edRings(p).forEach((g, ri) => { const K = g.get(); g.B.forEach((b, ci) => { const k = (K && K[ci]) || [0, 0, 0];
+      out.push({ key: p.id + '|r|' + ri + '|' + ci, p, ri, ci, t: g.t, M: g.M, w: new V3(b.x + k[0], b.y + (k[2] || 0), b.z + k[1]).applyMatrix4(g.M) }); }); });
+    if (p.kind === 'chain') { const m = worldM(p); p.chain.joints.forEach((j, ji) => out.push({ key: p.id + '|j|' + ji, p, ji, M: m, w: new V3(...j.p).applyMatrix4(m) })); }
   }
   return out;
 }
 function edHit(e) { let best = null, bd = 144; for (const q of edList()) { const [x, y] = toScreen(q.w), d = (x - e.clientX) ** 2 + (y - e.clientY) ** 2; if (d < bd) { bd = d; best = q; } } return best; } // nearest point within 12 px
 function edPicked() { // after the pick changed: one whole ring picked = its numbers show in RINGS
   const ks = [...S.eps].map(k => k.split('|')), rs = new Set(ks.map(a => a[2]));
-  S.ring = ks.length && rs.size === 1 && ks.every(a => a[0] === S.sel && a[1] === 'r') && ks.length === ctrlCount(byId(S.sel)) ? +ks[0][2] : -1; S.scut = null;
+  const sp = byId(S.sel); S.ring = sp && sp.kind === 'block' && ks.length && rs.size === 1 && ks.every(a => a[0] === S.sel && a[1] === 'r') && ks.length === ctrlCount(sp) ? +ks[0][2] : -1; S.scut = null;
   drawMarks(); syncProxy(); renderProps();
 }
-function edPickRing(p, i) { S.eps = new Set(ctrlBase(p, p.rings[i]).map((_, ci) => p.id + '|r|' + i + '|' + ci)); edPicked(); }
+function edPickRing(p, i) { S.eps = new Set(edRings(p)[i].B.map((_, ci) => p.id + '|r|' + i + '|' + ci)); edPicked(); }
 function edBox(d, e) { // box pick: every point inside, behind too
   const L = Math.min(d.x, e.clientX), R = Math.max(d.x, e.clientX), T = Math.min(d.y, e.clientY), B = Math.max(d.y, e.clientY);
   const got = edList().filter(q => { const [x, y] = toScreen(q.w); return x >= L && x <= R && y >= T && y <= B; });
   if (!d.add) S.eps = new Set(); for (const q of got) S.eps.add(q.key);
   edPicked(); say(got.length ? got.length + ' point' + (got.length > 1 ? 's' : '') + ' picked' : 'No points in the box');
 }
-function edMirrorRing(p, ri) { const t = 1 - p.rings[ri].t; let bi = -1, bd = 0.02; p.rings.forEach((r, i) => { const d = Math.abs(r.t - t); if (d < bd) { bd = d; bi = i; } }); return bi; }
-function edMirrorCi(p, ci, fx, fz) { const B = ctrlBase(p, { sx: 1, sz: 1 }), [x, z] = B[ci], tx = fx ? -x : x, tz = fz ? -z : z; let bi = -1, bd = 0.02 * Math.max(p.w, p.d, 0.1);
-  B.forEach(([a, b], i) => { const d = Math.hypot(a - tx, b - tz); if (d < bd) { bd = d; bi = i; } }); return bi; }
+function edMirrorRing(R, ri) { const t = 1 - R[ri].t; let bi = -1, bd = 0.02; R.forEach((g, i) => { const d = Math.abs(g.t - t); if (d < bd) { bd = d; bi = i; } }); return bi; }
+function edMirrorCi(B, ci, fx, fz) { const v = B[ci], tx = fx ? -v.x : v.x, tz = fz ? -v.z : v.z; let bi = -1, bd = 0.02 * Math.max(0.05, ...B.map(b => Math.max(Math.abs(b.x), Math.abs(b.y), Math.abs(b.z))));
+  B.forEach((b, i) => { const d = Math.hypot(b.x - tx, b.y - v.y, b.z - tz); if (d < bd) { bd = d; bi = i; } }); return bi; }
 let ed0 = null; // start of a point drag
 function edBegin() {
   const pts = edList().filter(q => S.eps.has(q.key));
-  ed0 = { pts, k: new Map(), j: new Map() };
-  for (const p of edParts()) if (p.kind === 'block') ed0.k.set(p.id, p.rings.map(r => r.k ? r.k.map(c => [...c]) : null)); else ed0.j.set(p.id, p.chain.joints.map(j => [...j.p]));
-  for (const q of pts) q.inv = q.ji === undefined ? ringM(q.p, q.p.rings[q.ri]).invert() : worldM(q.p).clone().invert();
+  ed0 = { pts, R: new Map(), k: new Map(), j: new Map() };
+  for (const p of edParts()) { const R = edRings(p); ed0.R.set(p.id, R); ed0.k.set(p.id, R.map(g => { const K = g.get(); return K ? K.map(c => c ? [...c] : [0, 0, 0]) : null; }));
+    if (p.kind === 'chain') ed0.j.set(p.id, p.chain.joints.map(j => [...j.p])); }
+  for (const q of pts) q.inv = q.M.clone().invert();
 }
-function edApply(D) { // D: world move of the picked points. MIRROR X / Z: twins across the part's middle; Y: twins at the other end of the length (rings at 1 - AT). SOFT: the same point on nearby rings follows.
+function edApply(D) { // D: world move of the picked points. MIRROR X / Z: twins across the middle; Y: twins at the other end (1 - t). SOFT: the same point on nearby rings follows.
   if (!ed0) return;
-  for (const p of edParts()) {
-    const K = ed0.k.get(p.id); if (K) p.rings.forEach((r, i) => { if (K[i]) r.k = K[i].map(c => [...c]); else delete r.k; });
-    const J = ed0.j.get(p.id); if (J) p.chain.joints.forEach((j, i) => { if (J[i]) j.p = [...J[i]]; });
-  }
+  for (const p of edParts()) { const R = ed0.R.get(p.id), K = ed0.k.get(p.id); if (R && K) R.forEach((g, i) => g.set(K[i] ? K[i].map(c => [...c]) : null));
+    const J = ed0.j.get(p.id); if (J) p.chain.joints.forEach((j, i) => { if (J[i]) j.p = [...J[i]]; }); }
   const moves = new Map(), mx = S.emir.includes('x'), my = S.emir.includes('y'), mz = S.emir.includes('z');
   for (const q of ed0.pts) {
     if (q.ji !== undefined) { const j = q.p.chain.joints[q.ji]; if (j) j.p = q.w.clone().applyMatrix4(D).applyMatrix4(q.inv).toArray().map(r3); continue; }
     const a = q.w.clone().applyMatrix4(q.inv), b = q.w.clone().applyMatrix4(D).applyMatrix4(q.inv);
     moves.set(q.p.id + '|' + q.ri + '|' + q.ci, { p: q.p, ri: q.ri, ci: q.ci, d: [b.x - a.x, b.z - a.z, b.y - a.y] });
   }
-  for (const m of [...moves.values()]) for (const fx of mx ? [0, 1] : [0]) for (const fy of my ? [0, 1] : [0]) for (const fz of mz ? [0, 1] : [0]) {
-    if (!fx && !fy && !fz) continue;
-    const ri = fy ? edMirrorRing(m.p, m.ri) : m.ri, ci = fx || fz ? edMirrorCi(m.p, m.ci, fx, fz) : m.ci; if (ri < 0 || ci < 0) continue;
-    const key = m.p.id + '|' + ri + '|' + ci; if (moves.has(key)) continue; // picked itself, or on the mirror line
-    moves.set(key, { p: m.p, ri, ci, d: [fx ? -m.d[0] : m.d[0], fz ? -m.d[1] : m.d[1], fy ? -m.d[2] : m.d[2]] });
-  }
+  for (const m of [...moves.values()]) { const R = ed0.R.get(m.p.id); if (!R) continue;
+    for (const fx of mx ? [0, 1] : [0]) for (const fy of my ? [0, 1] : [0]) for (const fz of mz ? [0, 1] : [0]) {
+      if (!fx && !fy && !fz) continue;
+      const ri = fy ? edMirrorRing(R, m.ri) : m.ri, ci = fx || fz ? edMirrorCi(R[m.ri].B, m.ci, fx, fz) : m.ci; if (ri < 0 || ci < 0 || !R[ri].B[ci]) continue;
+      const key = m.p.id + '|' + ri + '|' + ci; if (moves.has(key)) continue; // picked itself, or on the mirror line
+      moves.set(key, { p: m.p, ri, ci, d: [fx ? -m.d[0] : m.d[0], fz ? -m.d[1] : m.d[1], fy ? -m.d[2] : m.d[2]] });
+    } }
   if (S.soft > 0) { const add = new Map();
-    for (const m of moves.values()) { const t0 = m.p.rings[m.ri].t;
-      m.p.rings.forEach((r, i) => { const key = m.p.id + '|' + i + '|' + m.ci; if (moves.has(key)) return;
-        const dt = Math.abs(r.t - t0), w = dt < S.soft ? 0.5 * (1 + Math.cos(Math.PI * dt / S.soft)) : 0;
+    for (const m of moves.values()) { const R = ed0.R.get(m.p.id), t0 = R[m.ri].t;
+      R.forEach((g, i) => { const key = m.p.id + '|' + i + '|' + m.ci; if (moves.has(key) || !g.B[m.ci]) return;
+        const dt = Math.abs(g.t - t0), w = dt < S.soft ? 0.5 * (1 + Math.cos(Math.PI * dt / S.soft)) : 0;
         if (w > ((add.get(key) || {}).w || 0)) add.set(key, { p: m.p, ri: i, ci: m.ci, d: m.d.map(v => v * w), w }); }); }
     for (const [k, v] of add) moves.set(k, v); }
-  for (const m of moves.values()) { const r = m.p.rings[m.ri]; if (!r) continue; const k = r.k = r.k || [], n = ctrlCount(m.p); while (k.length < n) k.push([0, 0, 0]);
-    const c = k[m.ci]; k[m.ci] = [r3(c[0] + m.d[0]), r3(c[1] + m.d[1]), r3((c[2] || 0) + m.d[2])]; }
+  for (const m of moves.values()) { const g = ed0.R.get(m.p.id)[m.ri]; let k = g.get(); if (!k) { k = []; g.set(k); }
+    while (k.length < g.B.length) k.push([0, 0, 0]); const c = k[m.ci] || [0, 0, 0]; k[m.ci] = [r3(c[0] + m.d[0]), r3(c[1] + m.d[1]), r3((c[2] || 0) + m.d[2])]; }
   for (const p of edParts()) if (p.kind === 'chain') afterJointEdit(p);
 }
 function ptsDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (pt) edApply(new M4().makeTranslation(pt.x - d.w0.x, pt.y - d.w0.y, pt.z - d.w0.z)); }
@@ -1541,9 +1572,11 @@ function drawMarks() {
   if (S.mode === 'edit') { // the parts in EDIT: edge loops, cage lines ring to ring, a dot per point (picked = orange)
     for (const q of edParts()) { const m = worldM(q);
       if (q.kind === 'block') { q.rings.forEach((r, i) => ringLoop(q, m, r, q.id === S.sel && i === S.ring ? 0xff6a60 : 0x9fb0c2)); for (const c of q.scuts || []) sideLoop(q, m, c, scutSel(q) === c ? 0xff6a60 : 0x7d8c9c); }
-      else { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(chainPts(q).P.map(v => v.applyMatrix4(m))), lineMat(0x8ea3b8)); ln.renderOrder = 12; marks.add(ln); } }
-    const L = edList(), cage = new Map();
-    for (const q of L) if (q.ri !== undefined) { const k = q.p.id + '|' + q.ci; if (!cage.has(k)) cage.set(k, []); cage.get(k).push([q.p.rings[q.ri].t, q.w]); }
+      else if (q.kind === 'chain') { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(chainPts(q).P.map(v => v.applyMatrix4(m))), lineMat(0x8ea3b8)); ln.renderOrder = 12; marks.add(ln); } }
+    const L = edList(), cage = new Map(), loops = new Map();
+    for (const q of L) if (q.ri !== undefined) { const k = q.p.id + '|' + q.ci; if (!cage.has(k)) cage.set(k, []); cage.get(k).push([q.t, q.w]);
+      if (q.p.kind !== 'block') { const r = q.p.id + '|' + q.ri; if (!loops.has(r)) loops.set(r, { fin: q.p.kind === 'fin', pts: [] }); loops.get(r).pts.push(q.w); } }
+    for (const o of loops.values()) { const ln = new (o.fin ? THREE.Line : THREE.LineLoop)(new THREE.BufferGeometry().setFromPoints(o.pts), lineMat(0x9fb0c2)); ln.renderOrder = 10; marks.add(ln); }
     for (const c of cage.values()) { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.sort((a, b) => a[0] - b[0]).map(x => x[1])), lineMat(0x6f8091)); ln.renderOrder = 10; marks.add(ln); }
     const mOn = new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false, transparent: true }), mOff = new THREE.MeshBasicMaterial({ color: 0xf4f7fa, depthTest: false, transparent: true });
     for (const q of L) { const on = S.eps.has(q.key), dot = new THREE.Mesh(dotGeo, on ? mOn : mOff), w = q.w;
@@ -1592,7 +1625,7 @@ function gizmoTarget() { // { m: world matrix of the gizmo, kind }
   if (S.mode === 'joints') { const j = p.kind === 'chain' && p.chain.joints[S.joint]; return j ? { kind: 'joint', m: worldM(p).clone().multiply(new M4().makeTranslation(...j.p)) } : null; }
   if (S.mode === 'edit') { // on the picked points' middle, turned like the first one's ring (LOCAL)
     const L = edList().filter(q => S.eps.has(q.key));
-    if (L.length) { const c = L.reduce((a, q) => a.add(q.w), new V3()).divideScalar(L.length), q = L[0]; return { kind: 'pts', m: new M4().extractRotation(q.ji === undefined ? ringM(q.p, q.p.rings[q.ri]) : worldM(q.p)).setPosition(c) }; }
+    if (L.length) { const c = L.reduce((a, q) => a.add(q.w), new V3()).divideScalar(L.length), q = L[0]; return { kind: 'pts', m: new M4().extractRotation(q.M).setPosition(c) }; }
     const sc = scutSel(p); return sc ? { kind: 'scut', m: scutM(p, sc) } : null;
   }
   return { kind: 'part', m: worldM(p).clone() };
@@ -2037,10 +2070,10 @@ renderer.domElement.addEventListener('pointerup', e => {
     const c = cutPlan(h); if (!c) return say('LOOP CUT works on blocks (chains: set SECTIONS)');
     S.sel = c.p.id;
     if (c.ax !== 'y') { const si = scutNear(c);
-      if (si >= 0) { S.multi = []; setMode('edit'); S.ring = -1; S.scut = { id: c.p.id, i: si }; changedSel(); return say('Side cut picked (EDIT): edit it with the gizmo or the RINGS box'); }
+      if (si >= 0) { S.multi = []; setMode('edit'); S.ring = -1; S.scut = { id: c.p.id, i: si }; changedSel(); return say('Side cut picked (ADVANCED EDIT): edit it with the gizmo or the RINGS box'); }
       return edit(() => { const L = c.p.scuts = c.p.scuts || []; for (const u of c.us) if (!L.some(q => q.ax === c.ax && Math.abs(q.u - u) < 1e-3)) L.push({ ax: c.ax, u, sd: 1, od: 0, sl: 1, ol: 0 }); }, `Loop cut across ${c.ax.toUpperCase()}: ${c.us.length} on ${c.p.name}`); }
     const ri = ringNear(c);
-    if (ri >= 0) { S.multi = []; setMode('edit'); edPickRing(c.p, ri); changedSel(); return say('Ring picked (EDIT): its points are picked, move them or set its numbers in RINGS'); } // clicked an existing cut
+    if (ri >= 0) { S.multi = []; setMode('edit'); edPickRing(c.p, ri); changedSel(); return say('Ring picked (ADVANCED EDIT): its points are picked, move them or set its numbers in RINGS'); } // clicked an existing cut
     return edit(() => { for (const t of c.ts) if (!c.p.rings.some(r => Math.abs(r.t - t) < 1e-3)) c.p.rings.push(ringAt(c.p, t)); c.p.rings.sort((a, b) => a.t - b.t); }, `Loop cut: ${c.ts.length} ring(s) on ${c.p.name}`);
   }
   if (e.shiftKey && h && S.sel && h.p.id !== S.sel && S.mode === 'select') return toggleMulti(h.p.id);
@@ -3059,17 +3092,18 @@ function chipRow(host, caption, values, get, set, fmt, range) {
   leftRefresh.push(() => { const cur = get(); for (const [v, b] of bs) b.classList.toggle('on', Math.abs(v - cur) < 1e-9); if (document.activeElement !== inp) inp.value = cur; if (document.activeElement !== sl) sl.value = cur; });
 }
 const leftRefresh = [];
-const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['edit', 'EDIT']];
+const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['edit', '✦ ADVANCED EDIT']];
 const HELP = {
   select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, middle drag = move, left drag on empty space = box select (Shift = add; WIREFRAME shading selects through), Z = shading, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
   add: 'ADD: hover a part, click = new block grows out of that spot. A part selected first becomes its parent. LINK ON: drag the new block away and a link joins them.',
   paint: 'PAINT: click a part = paint it with the brush colour. Shift + click = take that part\'s colour.',
   cut: 'LOOP CUT: hover a block, click = new cut. The loop crosses the edge the mouse is nearest: near a side edge = ring along the length, near an end edge = cut across X or Z. Click an existing cut = edit it in RINGS.',
-  edit: 'EDIT: the selected parts show their points (ring corners, link joints), the rest goes see-through. Click a point = pick it, Shift + click = more, drag on empty space = box pick. Drag a point, or use the gizmo MOVE / TURN / SIZE on the picked points. MIRROR X / Y / Z: twin points move the mirrored way. SOFT: nearby rings follow.',
+  edit: 'ADVANCED EDIT: the selected parts show their points (block rings, link cross-sections and joints, fin edges), the rest goes see-through. Click a point = pick it, Shift + click = more, drag on empty space = box pick. Drag a point, or use the gizmo MOVE / TURN / SIZE on the picked points. MIRROR X / Y / Z: twin points move the mirrored way. SOFT: nearby rings follow.',
 };
-for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'edit' || k === 'paint') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
-for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
+for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'paint') b.className = 'sm'; if (k === 'edit') { b.className = 'advEdit'; b.title = 'ADVANCED EDIT: shape any part by its points (like Blender edit mode)'; } b.onclick = () => setMode(k); $('modes').appendChild(b); }
+for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; gizmoMode(); refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
+function gizmoMode() { if (['add', 'paint', 'cut'].includes(S.mode)) setMode('select'); } // a transform tool: back to SELECT (ADVANCED EDIT / JOINTS keep their own gizmo)
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k === 'world' ? 'GLOBAL' : 'LOCAL'; b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); say('Gizmo space: ' + b.textContent + (k === 'world' && S.gizmo === 'scale' ? ' (MOVE / ROTATE; SIZE stays local)' : '')); }; $('spaceRow').appendChild(b); }
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
 for (const v of [0, 5, 15, 45, 90]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.r = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); } // ROTATE gizmo: the SNAP row snaps the turn
@@ -3086,8 +3120,8 @@ for (const b of $('eMirRow').querySelectorAll('button')) b.onclick = () => { con
 for (const b of $('eSoftRow').querySelectorAll('button')) b.onclick = () => { S.soft = +b.dataset.v; refreshLeft(); };
 $('bEAll').onclick = () => { S.eps = new Set(edList().map(q => q.key)); edPicked(); };
 $('bENone').onclick = () => { S.eps = new Set(); edPicked(); };
-$('bEReset').onclick = () => { const L = edList().filter(q => S.eps.has(q.key) && q.ri !== undefined); if (!L.length) return say('Pick ring points first');
-  edit(() => { for (const q of L) { const r = q.p.rings[q.ri]; if (r.k && r.k[q.ci]) r.k[q.ci] = [0, 0, 0]; } }, 'Picked points back in place'); };
+$('bEReset').onclick = () => { const L = edList().filter(q => S.eps.has(q.key) && q.ri !== undefined); if (!L.length) return say('Pick ring points first (joints have no rest spot)');
+  edit(() => { for (const q of L) { const K = edRings(q.p)[q.ri].get(); if (K && K[q.ci]) K[q.ci] = [0, 0, 0]; } }, 'Picked points back in place'); };
 chipRow($('cutRows'), 'CUTS', [1, 2, 3, 4], () => S.cuts, v => S.cuts = Math.max(1, Math.min(32, Math.round(v))));
 for (const k of ['front', 'side', 'top']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.r = k; b.onclick = () => { S.refView = k; refreshLeft(); }; $('refViewRow').appendChild(b); }
 const refGet = key => () => refs[S.refView] ? refs[S.refView][key] : 0;
@@ -3134,7 +3168,8 @@ function modePane(m) { // the mode's own panel goes right under TOOLS (unless it
   showPane(b); b.scrollIntoView({ block: 'nearest' });
   b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
 }
-function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } const was = S.mode; S.mode = m; if (m !== was) S.lastAdd = S.addTo = null; hoverMark = null; const sp = byId(S.sel); if (m === 'edit' || was === 'edit') { S.ring = -1; S.scut = null; S.eps = new Set(); ed0 = null; rebuild(); } if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); if (m !== was) modePane(m); }
+function setMode(m) { if (m !== 'select' && S.wedit) { S.wedit = null; S.wel = null; rebuild(); } const was = S.mode; S.mode = m; if (m !== was) S.lastAdd = S.addTo = null; hoverMark = null; const sp = byId(S.sel); if (m === 'edit' || was === 'edit') { S.ring = -1; S.scut = null; S.eps = new Set(); ed0 = null; rebuild(); }
+  if (m === 'edit' && m !== was) { const ps = edParts(); say(!ps.length ? 'ADVANCED EDIT: select a part first' : ps.some(p => p.kind === 'wing') ? 'ADVANCED EDIT: wings shape their feathers / panes in EDIT AS SHAPES (WING panel)' : 'ADVANCED EDIT: click points, drag them or use the gizmo'); } if (m === 'joints') S.joint = sp && sp.kind === 'chain' && sp.chain.joints.length ? Math.max(0, Math.min(S.joint, sp.chain.joints.length - 1)) : -1; refreshLeft(); drawMarks(); syncProxy(); renderProps(); if (m !== was) modePane(m); }
 function renderVbar() {
   $('vbar').innerHTML = '';
   for (const v of ['persp', 'front', 'side', 'back', 'top']) { const b = document.createElement('button'); b.textContent = v === 'persp' ? '3D' : v.toUpperCase(); b.classList.toggle('on', v === curView); b.onclick = () => setView(v); $('vbar').appendChild(b); }
@@ -4076,7 +4111,7 @@ window.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); paste(); }
   else if ((e.ctrlKey || e.metaKey) && k === 'x') { e.preventDefault(); cutSel(); }
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && FLY.includes(k)) held.add(k);
-  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; refreshLeft(); syncProxy(); }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; gizmoMode(); refreshLeft(); syncProxy(); }
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
   else if (k === 'escape') { if (S.placeDecal) { S.placeDecal = null; say('Decal cancelled'); } else if (S.wedit) exitShapes(); else setMode('select'); }
   else if (k === 'f') frameAll();
