@@ -116,6 +116,7 @@ input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:n
 #vbar button.on{background:var(--accent)}
 #hint{position:absolute;left:10px;bottom:10px;right:10px;font-size:11px;color:var(--light);text-shadow:0 1px 2px #000;pointer-events:none}
 #stats{position:absolute;right:10px;top:12px;font-size:11px;color:var(--tdim);pointer-events:none;text-align:right}
+#tree .node.dIn{outline:2px solid var(--acc);outline-offset:-2px;background:rgba(var(--accRGB),.18)}#tree .node.dUp{box-shadow:inset 0 2px 0 var(--acc)}#tree .node.dDn{box-shadow:inset 0 -2px 0 var(--acc)}#tree.dRoot{outline:2px dashed var(--acc);outline-offset:-2px}
 #tree{max-height:32vh;overflow-y:auto;display:flex;flex-direction:column;gap:1px;background:var(--ink);padding:3px;border:1px solid var(--faint)}
 .node{display:flex;align-items:center;gap:6px;padding:3px 5px;cursor:pointer;color:var(--text);font-size:12px;border:0;background:none;min-height:26px;font-weight:500;text-align:left;width:100%}
 .node:hover{background:var(--hover)}
@@ -314,6 +315,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <input type="text" id="treeQ" class="q" placeholder="SEARCH PARTS">
    <div id="tree"></div>
    <div class="row"><button id="bRoot">+ ROOT BLOCK</button><button id="bDup">DUPLICATE</button><button id="bDel" class="warn">DELETE</button></div>
+   <div class="row"><button id="bDropLink" title="Drag a part onto another in this list: a link joins them">LINK ON DROP</button><span class="note">drag parts in the list: onto a part = its child, above / below = next to it, empty space = on its own</span></div>
   </div>
   <div class="box" id="propsBox"><div class="t">// PART PANEL</div><div id="props"></div></div>
  </aside></div>
@@ -3057,8 +3059,36 @@ function renderVbar() {
 }
 
 // ---------------------------------------------------------------- UI: parts tree + properties
+// PARTS list drag + drop: onto a part = its child (LINK ON DROP: a link joins them), top / bottom edge = next to it, empty space = a root part
+let treeDrag = null;
+const clearDropMarks = () => { $('tree').classList.remove('dRoot'); for (const n of $('tree').querySelectorAll('.dIn,.dUp,.dDn')) n.classList.remove('dIn', 'dUp', 'dDn'); };
+function dropZone(e, b) { const r = b.getBoundingClientRect(), f = (e.clientY - r.top) / r.height; return f < 0.25 ? 'up' : f > 0.75 ? 'dn' : 'in'; }
+function treeMovers(id) { const ps = (id === S.sel ? [S.sel, ...S.multi] : [id]).map(byId).filter(Boolean); return ps.filter(q => !ps.some(o => o !== q && subtree(o).includes(q))); } // a picked part inside another picked one moves with it
+function dropOk(id, tid, z) { const t = byId(tid), np = z === 'in' ? t : t.parent && byId(t.parent); return treeMovers(id).every(q => q.id !== tid && !(np && subtree(q).includes(np))); }
+function treeDrop(id, tid, z) {
+  const t = byId(tid), np = z === 'in' ? t : (t.parent && byId(t.parent)) || null, ms = treeMovers(id), link = z === 'in' && UI.dropLink;
+  edit(() => {
+    for (const q of ms) {
+      const W = worldM(q).clone(), old = q.parent && byId(q.parent);
+      if (old && old.kind === 'chain' && old.chain.endId === q.id) old.chain.endId = null; // leaving a link's end
+      q.parent = np ? np.id : null; q.at = 0; setWorldOf(q, W);
+      if (link && np) { // a link from the part it was dropped on to it (its root slides over that part to the closest spot)
+        const ch = newPart({ name: uniqueName(q.name + 'Link'), kind: 'chain', parent: np.id, at: 0, pos: [...q.pos], rot: [...q.rot], w: q.w || 0.4, d: q.d || 0.4, len: 1, bev: q.bev || 0, cap: q.cap || 0, seg: q.seg || 1, color: np.color });
+        ch.chain.endId = q.id; ch.chain.curve = 0.3; doc.parts.push(ch); q.parent = ch.id; setWorldOf(q, W);
+      }
+      if (z !== 'in') { doc.parts.splice(doc.parts.indexOf(q), 1); doc.parts.splice(doc.parts.indexOf(t) + (z === 'dn' ? 1 : 0), 0, q); } // list order = place next to it
+    }
+    S.sel = ms[0].id; S.multi = ms.slice(1).map(q => q.id);
+  }, ms.length > 1 ? `Moved ${ms.length} parts` : z === 'in' ? `${ms[0].name} is now a child of ${t.name}${link ? ' (linked)' : ''}` : `Moved ${ms[0].name} next to ${t.name}`);
+}
+$('tree').addEventListener('dragover', e => { if (!treeDrag) return; e.preventDefault(); clearDropMarks(); $('tree').classList.add('dRoot'); });
+$('tree').addEventListener('dragleave', e => { if (e.target === $('tree')) clearDropMarks(); });
+$('tree').addEventListener('drop', e => { if (!treeDrag) return; e.preventDefault(); const ms = treeMovers(treeDrag); treeDrag = null; clearDropMarks();
+  if (ms.every(q => !q.parent)) return;
+  edit(() => { for (const q of ms) { const W = worldM(q).clone(), old = q.parent && byId(q.parent); if (old && old.kind === 'chain' && old.chain.endId === q.id) old.chain.endId = null; q.parent = null; q.at = 0; setWorldOf(q, W); } }, ms.length > 1 ? `${ms.length} parts on their own` : ms[0].name + ' is on its own (no parent)'); });
+$('bDropLink').onclick = () => { UI.dropLink = !UI.dropLink; saveUI(); $('bDropLink').classList.toggle('on', !!UI.dropLink); say('LINK ON DROP ' + (UI.dropLink ? 'ON: dropping a part on another adds a link between them' : 'OFF')); };
 function renderTree() {
-  const t = $('tree'); t.innerHTML = '';
+  const t = $('tree'); t.innerHTML = ''; $('bDropLink').classList.toggle('on', !!UI.dropLink);
   const q = ($('treeQ').value || '').trim().toLowerCase(), hit = p => !q || p.name.toLowerCase().includes(q) || kids(p).some(hit);
   const walk = (p, depth) => {
     if (!hit(p)) return;
@@ -3070,6 +3100,11 @@ function renderTree() {
       if (f) { const on = !p[f]; return edit(() => { p[f] = on; }, (f === 'hide' ? (on ? 'Hidden: ' : 'Shown: ') : (on ? 'Locked: ' : 'Unlocked: ')) + p.name); }
       if (e.shiftKey && S.sel && p.id !== S.sel) return toggleMulti(p.id);
       S.multi = []; S.sel = p.id; S.ring = S.mode === 'rings' ? 0 : -1; S.joint = -1; changedSel(); };
+    b.draggable = true; b.dataset.id = p.id;
+    b.ondragstart = e => { treeDrag = p.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.name); };
+    b.ondragend = () => { treeDrag = null; clearDropMarks(); };
+    b.ondragover = e => { if (!treeDrag) return; const z = dropZone(e, b); if (!dropOk(treeDrag, p.id, z)) return; e.preventDefault(); e.stopPropagation(); clearDropMarks(); b.classList.add(z === 'in' ? 'dIn' : z === 'up' ? 'dUp' : 'dDn'); };
+    b.ondrop = e => { if (!treeDrag) return; e.preventDefault(); e.stopPropagation(); const z = dropZone(e, b), id = treeDrag; treeDrag = null; clearDropMarks(); if (dropOk(id, p.id, z)) treeDrop(id, p.id, z); };
     t.appendChild(b);
     for (const c of kids(p)) walk(c, depth + 1);
   };
