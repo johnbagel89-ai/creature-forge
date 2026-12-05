@@ -203,19 +203,25 @@ export class View {
   // A point with a +/- side on an axis drags that face (the part stretches); a middle (0) on an axis slides the part along it.
   enterEdit() {
     if (!this.doc.partsUnder(this.app.selected()).some(n => !n.props.Locked)) return false;
-    this.edit = { ids: new Set(), picked: new Set() }; this.editSync(true); this.placeGizmo(); return true;
+    this.edit = { ids: new Set(), picked: new Set(), focus: new Set() }; this.editSync(true); this.placeGizmo(); return true;
   }
   exitEdit() { if (!this.edit) return; this.edit = null; if (this.ptsObj) { this.scene.remove(this.ptsObj); this.ptsObj = null; } this.resyncAll(); this.placeGizmo(); }
   editSync(force) { // the edited parts follow the selection
     const ids = new Set(this.doc.partsUnder(this.app.selected()).filter(n => !n.props.Locked).map(n => n.id));
     if (!ids.size) { this.app.editOff?.(); return; }
     const same = !force && ids.size === this.edit.ids.size && [...ids].every(i => this.edit.ids.has(i));
-    if (!same) { this.edit.ids = ids; this.edit.picked = new Set([...this.edit.picked].filter(k => ids.has(k.split(':')[0]))); this.resyncAll(); }
+    if (!same) {
+      this.edit.ids = ids; this.edit.picked = new Set([...this.edit.picked].filter(k => ids.has(k.split(':')[0])));
+      // up to 4 parts: all their points; more (a tree, a model): click a part to show its points, or a crowd of points hides the one you want
+      this.edit.focus = ids.size <= 4 ? new Set(ids) : new Set([...this.edit.focus].filter(i => ids.has(i)));
+      if (ids.size > 4 && !this.edit.focus.size) this.app.status?.(`ADVANCED EDIT: ${ids.size} parts. Click a part to show its points (Shift = more parts)`);
+      this.resyncAll();
+    }
     this.drawPoints();
   }
   editPts(live) { // [{ id, i, s, w }] in world space; live: { id: { size, m } } while dragging
     const out = [], v = new THREE.Vector3(), M = new THREE.Matrix4();
-    for (const id of this.edit.ids) {
+    for (const id of this.edit.focus) {
       const n = this.doc.get(id); if (!n) continue;
       const L = live?.[id], size = L?.size || n.props.Size, m = L?.m || cfToMatrix(n.props.CFrame, M);
       SIGNS.forEach((s, i) => out.push({ id, i, s, w: v.set(s[0] * size[0] / 2, s[1] * size[1] / 2, s[2] * size[2] / 2).clone().applyMatrix4(m) }));
@@ -238,6 +244,10 @@ export class View {
     let best = null, bd = 12;
     for (const q of this.editPts()) { const s = this.toScreen(q.w); if (!s) continue; const d = Math.hypot(s[0] - cx, s[1] - cy); if (d < bd) { bd = d; best = q.id + ':' + q.i; } }
     const P = this.edit.picked;
+    if (!best && this.edit.ids.size > 4) { // no point there: a click on a part shows that part's points
+      const h = this.pick(cx, cy), id = h?.node?.id;
+      if (id && this.edit.ids.has(id)) { const F = this.edit.focus; if (add) F.has(id) ? F.delete(id) : F.add(id); else { F.clear(); F.add(id); } for (const k of [...P]) if (!F.has(k.split(':')[0])) P.delete(k); this.drawPoints(); this.placeGizmo(); return; }
+    }
     if (best) { if (add) P.has(best) ? P.delete(best) : P.add(best); else { P.clear(); P.add(best); } } else if (!add) P.clear();
     this.drawPoints(); this.placeGizmo();
   }

@@ -97,33 +97,98 @@ function builder(o, r, at, yaw, leaves) {
 }
 const ang3 = (r, a) => V((r() - 0.5) * a, (r() - 0.5) * a * 0.4, (r() - 0.5) * a);
 
-function tree(o, B) {
-  const { r } = B, segs = Math.max(1, Math.round(o.segs)), sl = o.h / segs, pts = [V()];
-  let p = V(), dir = V((r() - 0.5) * 2 * o.lean, 1, (r() - 0.5) * 2 * o.lean).normalize();
+// ---- trees are SKELETONS (UltiBuild TreeDesign): bones { id, parent (0 = ground), at (0..1 along the parent, 1 = its end), dir, len, w, o0 (start, parent 0) }
+// + leaves { bone, s } (a crown at the bone's end, s x LEAF SIZE). The numbers in ADVANCED grow one; dragging a joint (a weight point) bends it by FABRIK.
+const R3 = v => Math.round(v * 1000) / 1000;
+export function skeleton(o, r) {
+  if (o.bones) return { bones: structuredClone(o.bones), leaves: structuredClone(o.leaves || []) };
+  const bones = [], leaves = [], segs = Math.max(1, Math.round(o.segs)), sl = o.h / segs, trunk = [];
+  let id = 0, parent = 0, dir = V((r() - 0.5) * 2 * o.lean, 1, (r() - 0.5) * 2 * o.lean).normalize();
   for (let s = 0; s < segs; s++) {
-    const q = p.clone().addScaledVector(dir, sl), w = o.tw * (1 - 0.45 * s / segs);
-    B.bar(p, q, w, o.c1, o.m1, w, 'Trunk'); p = q; pts.push(p.clone());
+    bones.push({ id: ++id, parent, at: 1, dir: dir.toArray().map(R3), len: R2(sl), w: R2(o.tw * (1 - 0.45 * s / segs)), trunk: 1 }); trunk.push(id); parent = id;
     dir.add(ang3(r, o.bend * 1.6)); dir.y = Math.max(dir.y, 0.45); dir.normalize();
   }
-  const ends = [[p.clone(), 1]];
-  if (o.roots) for (let i = 0; i < 4; i++) { const a = i * 1.571 + r() * 0.6, out = V(Math.cos(a), 0, Math.sin(a)); B.bar(out.clone().multiplyScalar(o.tw * 0.35).setY(o.tw * 0.9), out.clone().multiplyScalar(o.tw * 1.5).setY(-0.2), o.tw * 0.45, o.c1, o.m1, o.tw * 0.45, 'Root'); }
+  if (o.roots) for (let i = 0; i < 4; i++) { const a = i * 1.571 + r() * 0.6; bones.push({ id: ++id, parent: 0, o0: [0, R2(o.tw * 0.9), 0], at: 1, dir: V(Math.cos(a), -0.6, Math.sin(a)).normalize().toArray().map(R3), len: R2(o.tw * 1.7), w: R2(o.tw * 0.45), root: 1 }); }
+  leaves.push({ bone: trunk.at(-1), s: 1 });
   if (o.crown !== 'cone' && o.crown !== 'palm') for (let b = 0; b < o.br; b++) {
-    const t = 0.45 + 0.45 * (b + r() * 0.8) / Math.max(1, o.br), f = t * segs, s = Math.min(segs - 1, Math.floor(f)), A = pts[s].clone().lerp(pts[s + 1], f - s);
-    const a = b * 2.4 + r() * 0.8, el = (o.ba + (r() - 0.5) * 14) * Math.PI / 180, L = o.bl * o.h * (1.1 - 0.5 * t);
-    const d1 = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), mid = A.clone().addScaledVector(d1, L * 0.55);
-    const d2 = d1.clone().add(V(0, 0.35, 0)).add(ang3(r, o.bend)).normalize(), end = mid.clone().addScaledVector(d2, L * 0.45), w = o.tw * 0.5 * (1 - 0.3 * t);
-    B.bar(A, mid, w, o.c1, o.m1, w, 'Branch'); B.bar(mid, end, w * 0.7, o.c1, o.m1, w * 0.7, 'Branch'); ends.push([end, 0.8]);
+    const t = 0.45 + 0.45 * (b + r() * 0.8) / Math.max(1, o.br), f = t * segs, s = Math.min(segs - 1, Math.floor(f));
+    const a = b * 2.4 + r() * 0.8, el = (o.ba + (r() - 0.5) * 14) * Math.PI / 180, L = o.bl * o.h * (1.1 - 0.5 * t), w = o.tw * 0.5 * (1 - 0.3 * t);
+    const d1 = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), d2 = d1.clone().add(V(0, 0.35, 0)).add(ang3(r, o.bend)).normalize();
+    bones.push({ id: ++id, parent: trunk[s], at: R2(f - s), dir: d1.toArray().map(R3), len: R2(L * 0.55), w: R2(w) });
+    bones.push({ id: ++id, parent: id - 1, at: 1, dir: d2.toArray().map(R3), len: R2(L * 0.45), w: R2(w * 0.7) });
+    leaves.push({ bone: id, s: 0.8 });
   }
-  const ls = o.ls, ld = Math.max(1, Math.round(o.ld)), sn = () => (o.snow && r() < 0.5 ? B.jit(o.c3) : B.leaf());
-  if (o.crown === 'slabs') for (const [e, f] of ends) { let y = e.y - ls * 0.15 * f; for (let l = 0; l < ld + 1; l++) { const w = ls * f * (1 - l * 0.22), t = ls * 0.32 * f; B.box(V(e.x + (r() - 0.5) * 0.8, y + t / 2, e.z + (r() - 0.5) * 0.8), w, t, w, B.leaf(), o.m2, 'Leaves'); y += t * 0.85; } }
-  else if (o.crown === 'cubes' || o.crown === 'ball') for (const [e, f] of ends) for (let l = 0; l < ld + 2; l++) {
-    const s = ls * f * (o.crown === 'ball' ? 0.85 : 0.5 + r() * 0.35), off = l ? V((r() - 0.5) * ls * 0.8, (r() - 0.3) * ls * 0.5, (r() - 0.5) * ls * 0.8).multiplyScalar(f) : V(0, ls * 0.2, 0);
-    if (o.crown === 'ball' && !B.smooth) B.box(e.clone().add(off), s, s * 0.85, s, B.leaf(), o.m2, 'Leaves', r() * 6.28, (r() - 0.5) * 0.3); else B.box(e.clone().add(off), s, s, s, B.leaf(), o.m2, 'Leaves', r() * 6.28, (r() - 0.5) * 0.25);
+  return { bones, leaves };
+}
+export function joints(sk) { // id -> { a: start, b: end }
+  const out = new Map(), by = new Map(sk.bones.map(b => [b.id, b]));
+  const place = b => {
+    if (out.has(b.id)) return out.get(b.id);
+    let a; const p = b.parent && by.get(b.parent);
+    if (p) { const j = place(p); a = j.a.clone().lerp(j.b, b.at ?? 1); } else a = V(...(b.o0 || [0, 0, 0]));
+    const j = { a, b: a.clone().addScaledVector(V(...b.dir).normalize(), b.len) }; out.set(b.id, j); return j;
+  };
+  sk.bones.forEach(place); return out;
+}
+// bend the chain so bone id ends at target: from id down to the first bone that hangs mid-way off its parent (a branch bends, the trunk stays)
+export function reach(sk, id, target) {
+  const by = new Map(sk.bones.map(b => [b.id, b])), chain = []; let b = by.get(id);
+  while (b) { chain.unshift(b); if (!b.parent || (b.at ?? 1) < 0.999) break; b = by.get(b.parent); }
+  if (!chain.length) return;
+  const J = joints(sk), p = [J.get(chain[0].id).a.clone(), ...chain.map(c => J.get(c.id).b.clone())], L = chain.map(c => c.len), root = p[0].clone(), total = L.reduce((a, v) => a + v, 0);
+  if (target.distanceTo(root) >= total) { const d = target.clone().sub(root).normalize(); for (let i = 0; i < L.length; i++) p[i + 1] = p[i].clone().addScaledVector(d, L[i]); }
+  else for (let it = 0; it < 120; it++) {
+    p[p.length - 1] = target.clone(); for (let i = p.length - 2; i >= 0; i--) p[i] = p[i + 1].clone().add(p[i].clone().sub(p[i + 1]).normalize().multiplyScalar(L[i]));
+    p[0] = root.clone(); for (let i = 1; i < p.length; i++) p[i] = p[i - 1].clone().add(p[i].clone().sub(p[i - 1]).normalize().multiplyScalar(L[i - 1]));
+    if (p.at(-1).distanceTo(target) < 1e-3) break;
   }
-  else if (o.crown === 'cone') { const n = ld * 2 + 2, y0 = o.h * 0.28, top = p.y + ls * 0.3; for (let l = 0; l < n; l++) { const t = l / (n - 1), w = ls * 1.7 * (1 - t * 0.85), th = ls * 0.36, at = pts[0].clone().lerp(p, (y0 + (top - y0) * t) / Math.max(1e-3, p.y)); B.box(at.setY(y0 + (top - y0) * t), w, th, w, sn(), o.m2, 'Leaves', l % 2 ? Math.PI / 4 : r() * 0.3); } }
-  else if (o.crown === 'palm') { const n = 4 + ld * 2; B.box(p.clone().add(V(0, 0.4, 0)), o.tw * 1.4, o.tw, o.tw * 1.4, B.leaf(), o.m2, 'Leaves'); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + r() * 0.3, out = V(Math.cos(a), 0, Math.sin(a)), A = p.clone().add(V(0, 0.4, 0)), m1 = A.clone().addScaledVector(out, ls * 0.55).add(V(0, ls * 0.12, 0)), e = m1.clone().addScaledVector(out, ls * 0.6).add(V(0, -ls * 0.35, 0)), col = B.leaf(); B.bar(A, m1, ls * 0.32, col, o.m2, 0.25, 'Frond', 0); B.bar(m1, e, ls * 0.26, col, o.m2, 0.25, 'Frond', 0); } }
-  else if (o.crown === 'droop') for (const [e, f] of ends) { const s = ls * f; B.box(e.clone().add(V(0, s * 0.15, 0)), s * 1.1, s * 0.5, s * 1.1, B.leaf(), o.m2, 'Leaves'); for (let i = 0; i < 3 + ld * 2; i++) { const a = r() * 6.28, q = e.clone().add(V(Math.cos(a) * s * 0.5, -s * 0.35, Math.sin(a) * s * 0.5)); B.bar(q.clone().add(V(0, s * 0.35, 0)), q.clone().add(V(0, -s * (0.5 + r() * 0.6), 0)), 0.45, B.leaf(), o.m2, 0.45, 'Vine'); } }
-  if (o.crown !== 'none' && o.c3 && o.crown !== 'cone' && (o.blossom || 0) > 0) for (let i = 0; i < o.blossom; i++) { const [e] = ends[Math.floor(r() * ends.length)]; B.box(e.clone().add(V((r() - 0.5) * ls, (r() - 0.2) * ls * 0.6, (r() - 0.5) * ls)), 0.8, 0.8, 0.8, B.jit(o.c3), 'SmoothPlastic', 'Blossom'); }
+  chain.forEach((c, i) => { const d = p[i + 1].clone().sub(p[i]); if (d.lengthSq() > 1e-10) c.dir = d.normalize().toArray().map(R3); });
+}
+const nextId = sk => Math.max(0, ...sk.bones.map(b => b.id)) + 1;
+export const SKEL = { // hand edits on bone id (the DECOR tool's SKELETON row)
+  branch(sk, id, side = V(1, 0, 0)) { const b = sk.bones.find(x => x.id === id), up = V(...b.dir).normalize(), out = side.clone().addScaledVector(up, -side.dot(up)); if (out.lengthSq() < 1e-6) out.set(1, 0, 0); const nb = { id: nextId(sk), parent: id, at: 1, dir: up.add(out.normalize()).normalize().toArray().map(R3), len: R2(Math.max(1, b.len * 0.7)), w: R2(Math.max(0.2, b.w * 0.6)) }; sk.bones.push(nb); sk.leaves.push({ bone: nb.id, s: 0.7 }); return nb.id; },
+  split(sk, id) {
+    const b = sk.bones.find(x => x.id === id), nb = { id: nextId(sk), parent: id, at: 1, dir: b.dir.slice(), len: R2(b.len / 2), w: R2(b.w * 0.9), trunk: b.trunk };
+    for (const o of sk.bones) if (o.parent === id) { const at = o.at ?? 1; if (at > 0.5) { o.parent = nb.id; o.at = R2((at - 0.5) * 2); } else o.at = R2(at * 2); }
+    for (const l of sk.leaves) if (l.bone === id) l.bone = nb.id;
+    b.len = R2(b.len / 2); sk.bones.push(nb); return nb.id;
+  },
+  mirror(sk, id) {
+    const copy = (b, parent) => { const nb = { ...b, id: nextId(sk), parent, dir: [-b.dir[0], b.dir[1], b.dir[2]] }; const kids = sk.bones.filter(o => o.parent === b.id); sk.bones.push(nb); for (const l of sk.leaves.filter(l => l.bone === b.id)) sk.leaves.push({ ...l, bone: nb.id }); for (const k of kids) copy(k, nb.id); return nb.id; };
+    const b = sk.bones.find(x => x.id === id); return copy(b, b.parent);
+  },
+  remove(sk, id) { const gone = new Set([id]); for (let ch = true; ch;) { ch = false; for (const b of sk.bones) if (!gone.has(b.id) && gone.has(b.parent)) { gone.add(b.id); ch = true; } } sk.bones = sk.bones.filter(b => !gone.has(b.id)); sk.leaves = sk.leaves.filter(l => !gone.has(l.bone)); },
+  leaves(sk, id) { const i = sk.leaves.findIndex(l => l.bone === id); if (i >= 0) sk.leaves.splice(i, 1); else sk.leaves.push({ bone: id, s: 0.8 }); },
+  scale(sk, id, key, k) { const b = sk.bones.find(x => x.id === id); if (key === 's') { const l = sk.leaves.find(l => l.bone === id); if (l) l.s = R2(Math.max(0.2, l.s * k)); } else b[key] = R2(Math.max(0.1, b[key] * k)); },
+};
+
+function tree(o, B) {
+  const { r } = B, sk = skeleton(o, r), v = o.vary || 0; B.sk = sk;
+  const d = { bones: sk.bones.map(b => { // a varied copy: a small random bend, length and width per bone
+    if (!v) return b; const dir = V(...b.dir), ax = V(r() - 0.5, (r() - 0.5) * 0.4, r() - 0.5);
+    if (ax.lengthSq() > 1e-4) dir.applyAxisAngle(ax.normalize(), (r() - 0.5) * 0.5 * v);
+    return { ...b, dir: dir.toArray(), len: b.len * (1 + (r() - 0.5) * 0.6 * v), w: b.w * (1 + (r() - 0.5) * 0.4 * v) };
+  }), leaves: sk.leaves };
+  const J = joints(d), by = new Map(d.bones.map(b => [b.id, b]));
+  for (const b of d.bones) { const j = J.get(b.id); B.bar(j.a, j.b, b.w, o.c1, o.m1, b.w, b.root ? 'Root' : b.trunk ? 'Trunk' : 'Branch'); }
+  const ls = o.ls, ld = Math.max(1, Math.round(o.ld)), sn = () => (o.snow && r() < 0.5 ? B.jit(o.c3) : B.leaf()), ends = [];
+  for (const l of d.leaves) {
+    const j = J.get(l.bone); if (!j) continue; const e = j.b.clone(), f = l.s ?? 1; ends.push(e);
+    if (o.crown === 'slabs') { let y = e.y - ls * 0.15 * f; for (let k = 0; k < ld + 1; k++) { const w = ls * f * (1 - k * 0.22), t = ls * 0.32 * f; B.box(V(e.x + (r() - 0.5) * 0.8, y + t / 2, e.z + (r() - 0.5) * 0.8), w, t, w, B.leaf(), o.m2, 'Leaves'); y += t * 0.85; } }
+    else if (o.crown === 'cubes' || o.crown === 'ball') for (let k = 0; k < ld + 2; k++) {
+      const s = ls * f * (o.crown === 'ball' ? 0.85 : 0.5 + r() * 0.35), off = k ? V((r() - 0.5) * ls * 0.8, (r() - 0.3) * ls * 0.5, (r() - 0.5) * ls * 0.8).multiplyScalar(f) : V(0, ls * 0.2 * f, 0);
+      B.box(e.clone().add(off), s, o.crown === 'ball' && !B.smooth ? s * 0.85 : s, s, B.leaf(), o.m2, 'Leaves', r() * 6.28, (r() - 0.5) * 0.28);
+    }
+    else if (o.crown === 'cone') { // tiers down the chain to the ground, widest at the bottom
+      const pts = []; for (let b = by.get(l.bone); b; b = by.get(b.parent)) { const jj = J.get(b.id); pts.unshift(jj.b); if (!b.parent) pts.unshift(jj.a); }
+      const top = e.y + ls * 0.3 * f, y0 = Math.max(pts[0].y, 0) + (top - pts[0].y) * 0.28, n = ld * 2 + 2;
+      const at = y => { for (let i = 1; i < pts.length; i++) if (pts[i].y >= y || i === pts.length - 1) { const A = pts[i - 1], Bp = pts[i], t = clamp((y - A.y) / Math.max(1e-3, Bp.y - A.y), 0, 1); return A.clone().lerp(Bp, t).setY(y); } return e.clone().setY(y); };
+      for (let k = 0; k < n; k++) { const t = k / (n - 1), w = ls * 1.7 * f * (1 - t * 0.85); B.box(at(y0 + (top - y0) * t), w, ls * 0.36 * f, w, sn(), o.m2, 'Leaves', k % 2 ? Math.PI / 4 : r() * 0.3); }
+    }
+    else if (o.crown === 'palm') { const n = 4 + ld * 2; B.box(e.clone().add(V(0, 0.4, 0)), o.tw * 1.4, o.tw, o.tw * 1.4, B.leaf(), o.m2, 'Leaves'); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + r() * 0.3, out = V(Math.cos(a), 0, Math.sin(a)), A = e.clone().add(V(0, 0.4, 0)), m1 = A.clone().addScaledVector(out, ls * 0.55 * f).add(V(0, ls * 0.12 * f, 0)), q = m1.clone().addScaledVector(out, ls * 0.6 * f).add(V(0, -ls * 0.35 * f, 0)), col = B.leaf(); B.bar(A, m1, ls * 0.32 * f, col, o.m2, 0.25, 'Frond', 0); B.bar(m1, q, ls * 0.26 * f, col, o.m2, 0.25, 'Frond', 0); } }
+    else if (o.crown === 'droop') { const s = ls * f; B.box(e.clone().add(V(0, s * 0.15, 0)), s * 1.1, s * 0.5, s * 1.1, B.leaf(), o.m2, 'Leaves'); for (let i = 0; i < 3 + ld * 2; i++) { const a = r() * 6.28, q = e.clone().add(V(Math.cos(a) * s * 0.5, -s * 0.35, Math.sin(a) * s * 0.5)); B.bar(q.clone().add(V(0, s * 0.35, 0)), q.clone().add(V(0, -s * (0.5 + r() * 0.6), 0)), 0.45, B.leaf(), o.m2, 0.45, 'Vine'); } }
+  }
+  if (o.crown !== 'none' && ends.length) for (let i = 0; i < (o.blossom || 0); i++) { const e = ends[Math.floor(r() * ends.length)]; B.box(e.clone().add(V((r() - 0.5) * ls, (r() - 0.2) * ls * 0.6, (r() - 0.5) * ls)), 0.8, 0.8, 0.8, B.jit(o.c3), 'SmoothPlastic', 'Blossom'); }
 }
 function bush(o, B) {
   const { r } = B, n = Math.max(1, Math.round(o.n)), tops = [];
@@ -173,7 +238,9 @@ const MAKERS = { tree, bush, plant, rock, log, mushroom };
 // a Model at `at` (a Vector3 on the ground); r = random source (same seed = same shape)
 export function makeDecor(o, at, yaw = 0, r = rng(o.seed || 1), leaves, name) {
   const B = builder(o, r, at, yaw, leaves); MAKERS[o.kind](o, B);
-  return { c: 'Model', n: (name || o.kind).toLowerCase().replace(/(^|[^a-z0-9])([a-z0-9])/g, (_, x, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '') || 'Decor', a: { RoUltiDecor: name || o.kind }, k: B.parts };
+  const m = { c: 'Model', n: (name || o.kind).toLowerCase().replace(/(^|[^a-z0-9])([a-z0-9])/g, (_, x, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '') || 'Decor', a: { RoUltiDecor: name || o.kind }, k: B.parts };
+  if (B.sk) Object.defineProperty(m, 'sk', { value: B.sk }); // the tree's skeleton (not saved with the model)
+  return m;
 }
 
 // ---- saved makers (this browser): { name: recipe }
@@ -225,11 +292,29 @@ export class DecorPreview {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1.6, 0.1, 500);
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a4030, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(5, 9, 4); this.scene.add(sun);
     this.root = new THREE.Group(); this.scene.add(this.root); this.yaw = 0.6; this.spin = true;
-    this.cv.onpointerdown = e => { this.spin = false; const x0 = e.clientX, y0 = this.yaw; this.cv.setPointerCapture(e.pointerId); this.cv.onpointermove = m => { this.yaw = y0 + (m.clientX - x0) * 0.01; }; };
-    this.cv.onpointerup = () => { this.cv.onpointermove = null; };
+    this.handles = new THREE.Group(); this.scene.add(this.handles); this.ray = new THREE.Raycaster();
+    // a tree's joints are weight points: drag one to bend its branch (onDrag(id, point)), click one to pick it (onPick(id))
+    this.cv.onpointerdown = e => {
+      this.spin = false; this.cv.setPointerCapture(e.pointerId); const x0 = e.clientX, y0 = this.yaw, h = this.hit(e);
+      if (h) {
+        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.cam.getWorldDirection(V()), h.point); let moved = false;
+        this.cv.onpointermove = m => { const p = V(); if (this.rayAt(m).ray.intersectPlane(plane, p)) { moved = true; this.onDrag?.(h.object.userData.bone, p); } };
+        this.cv.onpointerup = () => { this.cv.onpointermove = null; if (moved) this.onDrop?.(); else this.onPick?.(h.object.userData.bone); };
+        return;
+      }
+      this.cv.onpointermove = m => { this.yaw = y0 + (m.clientX - x0) * 0.01; };
+      this.cv.onpointerup = () => { this.cv.onpointermove = null; };
+    };
     this.cv.ondblclick = () => { this.spin = true; };
   }
-  show(model) {
+  rayAt(e) { const r = this.cv.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), this.cam); return this.ray; }
+  hit(e) { return this.handles.children.length ? this.rayAt(e).intersectObjects(this.handles.children, false)[0] : null; }
+  joints(sk, sel) { // a dot on the end of every bone (orange = picked); drawn over the tree
+    this.handles.clear(); if (!sk) return;
+    const J = joints(sk), s = Math.max(0.35, (this.dist || 20) * 0.018);
+    for (const b of sk.bones) { const m = new THREE.Mesh(this.dot ||= new THREE.SphereGeometry(1, 12, 8), b.id === sel ? (this.selMat ||= new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false })) : (this.dotMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }))); m.scale.setScalar(s * (b.id === sel ? 1.35 : 1)); m.position.copy(J.get(b.id).b); m.renderOrder = 50; m.userData.bone = b.id; this.handles.add(m); }
+  }
+  show(model, sk, sel) {
     for (const m of [...this.root.children]) { m.material.dispose(); this.root.remove(m); }
     const box = new THREE.Box3();
     for (const p of model.k) {
@@ -237,7 +322,9 @@ export class DecorPreview {
       if (P.Material === 'Neon') mat.emissive = mat.color.clone().multiplyScalar(0.8); if (P.Material === 'Glass') { mat.transparent = true; mat.opacity = 0.6; }
       const m = new THREE.Mesh(geometry(P.Shape, P.Size, 8), mat); m.matrixAutoUpdate = false; cfToMatrix(P.CFrame, m.matrix); this.root.add(m); m.updateMatrixWorld(); box.expandByObject(m);
     }
-    const c = box.getCenter(V()), s = Math.max(4, box.getSize(V()).length()); this.focus = c; this.dist = s * 1.25;
+    const c = box.getCenter(V()), s = Math.max(4, box.getSize(V()).length());
+    if (!this.keepView) { this.focus = c; this.dist = s * 1.25; } // while bending, the camera holds still
+    this.joints(sk, sel);
   }
   frame() {
     if (!this.cv.isConnected) return false;
@@ -257,5 +344,10 @@ export function decorSelfTest() {
   }
   const a = makeDecor(STARTERS.OAK, V(), 0, rng(9)), b = makeDecor(STARTERS.OAK, V(), 0, rng(9)); ok(JSON.stringify(a) === JSON.stringify(b), 'same seed, same tree');
   const t = makeDecor(STARTERS.PINE, V(0, 0, 0), 0, rng(2)), ys = t.k.map(p => p.p.CFrame.p[1]); ok(Math.min(...ys) > -1 && Math.max(...ys) > 12, 'pine stands on its spot');
+  const o = { ...STARTERS.OAK }, sk = skeleton(o, rng(3)), J = joints(sk), top = sk.leaves[0].bone, tgt = J.get(top).b.clone().add(V(3, -1, 0));
+  reach(sk, top, tgt); ok(joints(sk).get(top).b.distanceTo(tgt) < 0.05 && joints(sk).get(sk.bones[0].id).a.length() < 1e-6, 'a dragged joint bends the trunk, root stays');
+  const n = sk.bones.length, nb = SKEL.branch(sk, top); SKEL.mirror(sk, nb); SKEL.split(sk, sk.bones[0].id); ok(sk.bones.length === n + 3, 'branch + mirror + split');
+  SKEL.remove(sk, nb); ok(!sk.bones.some(b => b.id === nb) && !sk.leaves.some(l => l.bone === nb), 'remove takes the leaves too');
+  const hand = makeDecor({ ...o, ...sk, vary: 0 }, V(), 0, rng(1)); ok(hand.k.length > 0 && hand.sk.bones.length === sk.bones.length, 'a hand skeleton builds');
   return 'decor selfTest ok';
 }

@@ -154,7 +154,9 @@ class App {
     if (this.tools.name) this.setTool('move');
     if (!this.view.enterEdit()) return this.status('ADVANCED EDIT: select parts first');
     K.showPane($('editBox')); $('bEdit').classList.add('on');
-    this.status('ADVANCED EDIT: click points (Shift = more, drag = box), move them with the gizmo. Tab = done');
+    const n = this.view.edit.ids.size;
+    this.status(n > 4 ? `ADVANCED EDIT: ${n} parts. Click a part to show its points (Shift = more parts), then click points and move them with the gizmo. Tab = done`
+      : 'ADVANCED EDIT: click points (Shift = more, drag = box), move them with the gizmo. Tab = done');
   }
   editOff() { if (!this.view.edit) return; this.view.exitEdit(); $('editBox').classList.add('hide'); $('bEdit').classList.remove('on'); this.status('ADVANCED EDIT off'); }
   setShade(v) { this.view.setShade(v); this.renderVbar(); this.status({ render: 'Rendered: real colours + materials', solid: 'Solid: shape only', wire: 'Wireframe: see the build lines', sil: 'Silhouette: only the outline counts' }[v]); }

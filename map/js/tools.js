@@ -10,7 +10,7 @@ import * as M from './build.js';
 import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
 import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt } from './terrain.js';
 import { GEN, PRESETS, BASES, MASKS, EDGES, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
-import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow } from './decor.js';
+import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -664,30 +664,57 @@ const TOOLS = {
 
   decor: {
     title: 'DECOR', clicks: true, terrain: true,
-    help: 'DECOR: make a tree, bush, plant, rock, log or mushroom, then click the terrain (or a part) to place it. VARIETY > 0 = every copy a little different.',
+    help: 'DECOR: make a tree, bush, plant, rock, log or mushroom, then click the terrain (or a part) to place it. Trees: drag the white joints in the preview to bend them.',
     s: { name: 'OAK', o: structuredClone(STARTERS.OAK), n: 0 },
+    // the preview: the maker at the origin (no variety), with the tree's joints as weight points
+    draw(T, s) {
+      const pv = T.st.pv; if (!pv) return;
+      const m = makeDecor({ ...s.o, vary: 0 }, V(), 0, rng(s.o.seed), null, s.name); T.st.sk = m.sk;
+      pv.show(m, s.o.kind === 'tree' ? m.sk : null, T.st.bone);
+    },
+    preview(T, s) { this.draw(T, s); },
+    edit(T, s, fn) { const sk = structuredClone(T.st.sk); fn(sk); s.o.bones = sk.bones; s.o.leaves = sk.leaves; T.st.pv.keepView = true; T.render(); },
     ui(T, s) {
       const o = s.o, lib = library();
-      if (!T.st.pv) { T.st.pv = new DecorPreview(); const loop = () => { if (T.st.pv?.frame()) requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
-      T.opts.append(T.st.pv.cv); T.st.pv.show(makeDecor(o, V(), 0, rng(o.seed), null, s.name));
+      if (!T.st.pv) {
+        const pv = T.st.pv = new DecorPreview(); const loop = () => { if (T.st.pv?.frame()) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+        pv.onPick = id => { T.st.bone = T.st.bone === id ? null : id; T.render(); };
+        pv.onDrag = (id, p) => { const sk = T.st.sk; reach(sk, id, p); s.o.bones = structuredClone(sk.bones); s.o.leaves = structuredClone(sk.leaves); T.st.bone = id; pv.keepView = true; this.draw(T, s); };
+        pv.onDrop = () => T.render();
+      }
+      T.opts.append(T.st.pv.cv); this.draw(T, s);
       T.row('MAKER', ...Object.entries(KINDS).map(([k, l]) => btn(l, () => { const first = Object.keys(STARTERS).find(n => STARTERS[n].kind === k); this.load(T, s, first, STARTERS[first]); }, o.kind === k ? 'sm on' : 'sm')));
       const mine = Object.keys(lib).filter(n => lib[n].kind === o.kind);
       T.row('START FROM', ...Object.keys(STARTERS).filter(n => STARTERS[n].kind === o.kind).map(n => btn(n, () => this.load(T, s, n, STARTERS[n]), s.name === n ? 'sm on' : 'sm')), ...mine.map(n => btn('★ ' + n, () => this.load(T, s, n, lib[n]), s.name === n ? 'sm on' : 'sm', 'Saved in this browser')));
-      for (const [key, label, vals, names] of ROWS[o.kind]) T.chips(label, o, key, vals, names, typeof vals[0] === 'number' && vals.length > 2);
+      for (const [key, label, vals, names] of ROWS[o.kind]) if (typeof vals[0] !== 'number') T.chips(label, o, key, vals, names);
+      T.chips('STYLE', o, 'style', ['blocky', 'smooth'], ['BLOCKY', 'SMOOTH']);
+      T.slider('VARIETY', o, 'vary', 0, 1, 0.05);
       T.row('COLOURS', ...COLOR_KEYS[o.kind].map(([k, l]) => Object.assign(T.color(o[k] || [128, 128, 128], v => { o[k] = v; T.render(); }), { title: l })));
+      if (o.kind === 'tree') {
+        const b = T.st.bone && T.st.sk?.bones.find(x => x.id === T.st.bone), side = () => V(Math.cos(T.st.pv.yaw), 0, -Math.sin(T.st.pv.yaw)).multiplyScalar(Math.random() < 0.5 ? 1 : -1);
+        if (b) {
+          T.row('BRANCH ' + b.id, btn('+ BRANCH', () => this.edit(T, s, sk => { T.st.bone = SKEL.branch(sk, b.id, side()); }), 'sm', 'A new branch off the end of this one'), btn('SPLIT', () => this.edit(T, s, sk => { T.st.bone = SKEL.split(sk, b.id); }), 'sm', 'A new joint in the middle: bend it there'),
+            btn('MIRROR', () => this.edit(T, s, sk => SKEL.mirror(sk, b.id)), 'sm', 'A copy on the other side (X)'), btn(T.st.sk.leaves.some(l => l.bone === b.id) ? '− LEAVES' : '+ LEAVES', () => this.edit(T, s, sk => SKEL.leaves(sk, b.id)), 'sm'),
+            btn('DELETE', () => this.edit(T, s, sk => { SKEL.remove(sk, b.id); T.st.bone = null; }), 'sm'));
+          T.row('SIZE', btn('THICKER', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 'w', 1.2)), 'sm'), btn('THINNER', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 'w', 1 / 1.2)), 'sm'),
+            btn('LONGER', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 'len', 1.2)), 'sm'), btn('SHORTER', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 'len', 1 / 1.2)), 'sm'),
+            ...(T.st.sk.leaves.some(l => l.bone === b.id) ? [btn('LEAVES +', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 's', 1.2)), 'sm'), btn('LEAVES −', () => this.edit(T, s, sk => SKEL.scale(sk, b.id, 's', 1 / 1.2)), 'sm')] : []));
+        }
+        if (o.bones) T.buttons(['BACK TO NUMBERS', () => { delete o.bones; delete o.leaves; T.st.bone = null; T.render(); }]);
+        T.note(b ? 'Drag a joint to bend its branch; the trunk bends from the ground up. Click empty space to turn the view.' : 'SKELETON: drag a white joint (weight point) to lean or bend that branch. Click a joint to pick it: add branches, split, mirror, leaves.' + (o.bones ? ' Hand-made skeleton: the numbers in ADVANCED wait until BACK TO NUMBERS.' : ''));
+      }
       T.fold('ADVANCED OPTIONS', () => {
-        T.chips('STYLE', o, 'style', ['blocky', 'smooth'], ['BLOCKY', 'SMOOTH'], false);
-        T.chips('VARIETY', o, 'vary', [0, 0.2, 0.4, 0.7], ['SAME', 'LOW', 'MID', 'HIGH']);
+        for (const [key, label, vals] of ROWS[o.kind]) if (typeof vals[0] === 'number') vals.length > 2 ? T.slider(label, o, key, Math.min(...vals) * (vals[0] ? 0.5 : 1), Math.max(...vals) * 1.5, Number.isInteger(vals[1]) && Number.isInteger(vals.at(-1)) ? 1 : 0.05) : T.chips(label, o, key, vals, ['OFF', 'ON']);
         T.row('SEED', T.numInput(o, 'seed', 1, 1), btn('NEW SHAPE', () => { o.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); }, 'sm'));
-        if (o.kind === 'tree') { T.chips('BLOSSOM', o, 'blossom', [0, 6, 14], ['OFF', 'SOME', 'LOTS']); T.chips('SNOW', o, 'snow', [0, 1], ['OFF', 'ON']); }
+        if (o.kind === 'tree') { T.slider('BLOSSOM', o, 'blossom', 0, 20, 1); T.chips('SNOW', o, 'snow', [0, 1], ['OFF', 'ON']); }
         for (const [k, l] of [['m1', 'MATERIAL'], ['m2', 'LEAF MATERIAL']]) if (o[k]) { const m = document.createElement('select'); for (const x of MATERIALS) m.add(new Option(x, x, false, x === o[k])); m.onchange = () => { o[k] = m.value; T.render(); }; T.row(l, m); }
-        T.note('SMOOTH swaps blocks for Cylinders and Balls. VARIETY: SAME = every copy is this one; higher = new shape, size and shade each time.');
+        T.note('SMOOTH swaps blocks for Cylinders and Balls. VARIETY 0 = every copy is this one; higher = new shape, size and shade each time.');
       });
       T.buttons(['SAVE TO LIBRARY', () => { const n = prompt('Name for this maker', s.name.replace(/^★ /, '')); if (!n) return; saveRecipe(n.toUpperCase(), o); s.name = n.toUpperCase(); T.render(); T.app.status(`Saved ${s.name}: it is in START FROM and in SCATTER > KIND`); }, 'sm pri'],
         ...(lib[s.name] ? [['DELETE SAVED', () => { if (confirm('Delete ' + s.name + '?')) { dropRecipe(s.name); T.render(); } }]] : []));
       T.note('Click the terrain or a part to place. Models go in the Decor folder; SCATTER plants them too.');
     },
-    load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.render(); },
+    load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.st.bone = null; if (T.st.pv) T.st.pv.keepView = false; T.render(); },
     spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
     hover(T, s, e) {
       const p = this.spot(T, e); if (!p) return T.view.ghost([]);
@@ -780,8 +807,18 @@ export class Tools {
     i.onchange = () => { const v = +i.value; if (i.value !== '' && Number.isFinite(v) && v >= min) { s[key] = v; this.render(); this.refresh(); } else i.value = s[key]; };
     return i;
   }
+  slider(label, s, key, min, max, step) { // drag = live (refresh), let go = rebuild the panel
+    const v = +s[key] || 0; min = Math.min(min, v); max = Math.max(max, v);
+    const r = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: v }), n = this.numInput(s, key, Math.min(0, min), step);
+    r.oninput = () => { s[key] = +r.value; n.value = r.value; this.refresh(); }; r.onchange = () => this.render();
+    const row = this.row(label, r, n); row.classList.add('slide'); return row;
+  }
   num(label, s, key, min = 0, step = 0.5) { this.row(label, this.numInput(s, key, min, step)); }
   chips(label, s, key, values, names, custom) {
+    if (custom && values.every(v => typeof v === 'number')) { // a number you can pick freely: a slider + box (Creature Forge style)
+      const lo = Math.min(...values), hi = Math.max(...values), raw = (hi - lo) / 100 || 0.01, p = 10 ** Math.floor(Math.log10(raw)), nice = [1, 2, 5, 10].map(k => k * p).find(x => x >= raw);
+      return this.slider(label, s, key, lo, hi, values.every(Number.isInteger) && hi - lo >= 4 ? Math.max(1, nice) : nice);
+    }
     const els = values.map((v, i) => { const b = btn(names ? names[i] : String(v), () => { s[key] = v; this.render(); this.refresh(); }); if (s[key] === v) b.classList.add('on'); return b; });
     if (custom) els.push(this.numInput(s, key, 0, 0.1));
     this.row(label, ...els);
