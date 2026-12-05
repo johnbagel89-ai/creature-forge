@@ -3092,7 +3092,7 @@ function chipRow(host, caption, values, get, set, fmt, range) {
   leftRefresh.push(() => { const cur = get(); for (const [v, b] of bs) b.classList.toggle('on', Math.abs(v - cur) < 1e-9); if (document.activeElement !== inp) inp.value = cur; if (document.activeElement !== sl) sl.value = cur; });
 }
 const leftRefresh = [];
-const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['edit', '✦ ADVANCED EDIT']];
+const MODES = [['select', 'SELECT'], ['add', 'ADD'], ['joints', 'JOINTS'], ['paint', 'PAINT'], ['cut', 'LOOP CUT'], ['edit', '✦ ADVANCED EDIT  TAB']];
 const HELP = {
   select: 'Click = select. Drag a part = slide it over its parent. Drag an end block = swing its link. Drag a joint dot = bend the link, scroll on it = thicken. Alt + drag a part = copy it. Double-click = focus. Right drag = turn, middle drag = move, left drag on empty space = box select (Shift = add; WIREFRAME shading selects through), Z = shading, WASD + Q / E fly (Shift = fast). Gizmo G / R / T: SIZE moves the end you grab (Ctrl = both ends), ROTATE follows the mouse round the ring (Shift = no snap). L = auto link on / off. Ctrl+C / V / X / D, Del, Ctrl+Z, F frames.',
   joints: 'JOINTS: select a link (chain). Drag its dots, or pick one and use the gizmo: MOVE bends, SIZE thickens. Scroll on a dot = thicker / thinner (root = link width, end = end size).',
@@ -3101,7 +3101,7 @@ const HELP = {
   cut: 'LOOP CUT: hover a block, click = new cut. The loop crosses the edge the mouse is nearest: near a side edge = ring along the length, near an end edge = cut across X or Z. Click an existing cut = edit it in RINGS.',
   edit: 'ADVANCED EDIT: the selected parts show their points (block rings, link cross-sections and joints, fin edges), the rest goes see-through. Click a point = pick it, Shift + click = more, drag on empty space = box pick. Drag a point, or use the gizmo MOVE / TURN / SIZE on the picked points. MIRROR X / Y / Z: twin points move the mirrored way. SOFT: nearby rings follow.',
 };
-for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'paint') b.className = 'sm'; if (k === 'edit') { b.className = 'advEdit'; b.title = 'ADVANCED EDIT: shape any part by its points (like Blender edit mode)'; } b.onclick = () => setMode(k); $('modes').appendChild(b); }
+for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'paint') b.className = 'sm'; if (k === 'edit') { b.className = 'advEdit'; b.title = 'ADVANCED EDIT (Tab): shape any part by its points (like Blender edit mode)'; } b.onclick = () => setMode(k); $('modes').appendChild(b); }
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; gizmoMode(); refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
 function gizmoMode() { if (['add', 'paint', 'cut'].includes(S.mode)) setMode('select'); } // a transform tool: back to SELECT (ADVANCED EDIT / JOINTS keep their own gizmo)
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k === 'world' ? 'GLOBAL' : 'LOCAL'; b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); say('Gizmo space: ' + b.textContent + (k === 'world' && S.gizmo === 'scale' ? ' (MOVE / ROTATE; SIZE stays local)' : '')); }; $('spaceRow').appendChild(b); }
@@ -4112,6 +4112,7 @@ window.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && k === 'x') { e.preventDefault(); cutSel(); }
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && FLY.includes(k)) held.add(k);
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; gizmoMode(); refreshLeft(); syncProxy(); }
+  else if (k === 'tab' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setMode(S.mode === 'edit' ? 'select' : 'edit'); } // ADVANCED EDIT on / off, like Blender
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
   else if (k === 'escape') { if (S.placeDecal) { S.placeDecal = null; say('Decal cancelled'); } else if (S.wedit) exitShapes(); else setMode('select'); }
   else if (k === 'f') frameAll();
@@ -4144,7 +4145,7 @@ renderer.domElement.addEventListener('dblclick', e => {
 function openOv(title, fill) { $('ovTitle').textContent = '// ' + title; const b = $('ovBody'); b.innerHTML = ''; fill(b); $('ovBox').classList.remove('hide'); }
 $('ovClose').onclick = () => $('ovBox').classList.add('hide');
 $('ovBox').addEventListener('pointerdown', e => { if (e.target === $('ovBox')) $('ovBox').classList.add('hide'); });
-const KEYS = [['G / R / T', 'gizmo MOVE / ROTATE / SIZE'], ['Ctrl+Z / Ctrl+Y', 'undo / redo (HISTORY box: jump to any step)'], ['Ctrl+C / V / X', 'copy / paste / cut'], ['Ctrl+D', 'duplicate'], ['Del', 'delete (all selected)'],
+const KEYS = [['Tab', 'ADVANCED EDIT on / off'], ['G / R / T', 'gizmo MOVE / ROTATE / SIZE'], ['Ctrl+Z / Ctrl+Y', 'undo / redo (HISTORY box: jump to any step)'], ['Ctrl+C / V / X', 'copy / paste / cut'], ['Ctrl+D', 'duplicate'], ['Del', 'delete (all selected)'],
   ['F', 'frame the creature'], ['L', 'AUTO LINK on / off'], ['Esc', 'back to SELECT'], ['?', 'this sheet'], ['W A S D, Q / E', 'fly the camera (Shift = faster)'], ['Right drag', 'turn the camera'], ['Middle drag', 'move the camera'], ['Left drag on empty space', 'box select (Shift = add; in WIREFRAME it selects through)'], ['Z (hold)', 'shading: RENDERED / SOLID / WIREFRAME / SILHOUETTE'], ['Wheel', 'zoom'],
   ['Click', 'select a part'], ['Shift + click', 'add to / remove from the selection'], ['Double-click', 'focus the camera on a part'], ['Drag a part', 'slide it over its parent (end block: swing its link)'], ['Alt + drag', 'copy a part (end block: its whole limb)'],
   ['Ctrl (SIZE)', 'grow both ends (Y: from the middle)'], ['Shift (ROTATE)', 'no snap'], ['Scroll on a dot', 'thicker / thinner joint, link width, end size'], ['Shift + click (PAINT)', 'take a part\'s colour']];
