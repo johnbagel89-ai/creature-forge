@@ -55,7 +55,7 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 - MOUTHS (ADD library): BEAST JAW, CROC JAW, BEAK. Select the lower jaw: OPEN ° opens the mouth. Any part can hinge (HINGE ° in advanced).
 - CURLS (ADD library): TENTACLE, RAM HORN, CURLY TAIL, SHELL, ANTENNA. Any chain: CURL ° (360 = one turn), SPIRAL (tighter at the tip), CURL DIR.
 - SURFACE (part panel): FLAT, SOFT (smooth shading), BLOB (fully rounded). CROSS: BOX, TRI, HEX, ROUND, STAR (+ SIDES, STAR DEPTH).
-- Ring corners: in RINGS mode a BOX ring shows 4 green dots; drag one to pull that corner (peaks, ridges). RESET CORNERS clears them.
+- Ring corners: in RINGS mode a BOX ring shows 4 green dots; drag one to pull that corner (peaks, ridges). Shift + click dots picks several (white): dragging one moves them all. MIRROR (RINGS panel: OFF / X / Z / BOTH, default BOTH) moves the corners across the ring middle the mirrored way. RESET CORNERS clears them.
 - REPEAT > AROUND X / Y / Z: COUNT copies spread evenly around the parent's axis (starfish arms, tentacle rings, spider legs).
 - SCATTER (part panel): COUNT spikes, crystals, scales, bumps or tufts over the surface. SIZE, LENGTH, JITTER, SEED, FROM (ALL / TOP / SIDES / FRONT / BACK / BOTTOM), colour. Exports as `<Part>_Scatter`.
 - FUR / HAIR: SCATTER shapes HAIR, CLUMP and CARD (cheap 3-sided strands), LEAN combs them down and back. FUR presets: MANE, BEARD, SHAGGY, TUFTY. Watch the triangle count.

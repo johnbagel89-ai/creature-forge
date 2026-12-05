@@ -414,7 +414,7 @@ function newPart(o = {}) {
 let doc = { name: 'Creature', sym: true, parts: [] };
 let refs = { front: null, side: null, top: null }; // { src, size, ox, oy, op }
 const S = { sel: null, mode: 'select', gizmo: 'translate', space: 'local', snap: 0.1, rsnap: 15, ring: -1, joint: -1, gsnap: false, esnap: false, xray: false, grid: true, dummy: true, refView: 'side',
-  addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1, sil: false, paint: '#c27a45' };
+  addGap: 1, addWidth: 0.5, addLen: 1.5, cuts: 1, limb: 'block', limbSize: 1, sil: false, paint: '#c27a45', cmir: 'xz', csel: null };
 const byId = id => doc.parts.find(p => p.id === id);
 const kids = p => doc.parts.filter(c => c.parent === p.id);
 const flagUp = (p, k) => { for (let q = p, i = 0; q && i < 64; q = q.parent && byId(q.parent), i++) if (q[k]) return true; return false; }; // HIDE / LOCK pass down to children
@@ -1441,10 +1441,13 @@ function scutM(p, c) { // gizmo frame of a side cut: middle of the block, on the
 let hoverMark = null; // { kind: 'ghost'|'loop'|'sloop', ... }
 const cornerDots = [], CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
 function ringM(p, r) { const f = bendFrame(p, r.t * p.len), c = f.c.clone().addScaledVector(f.X, r.ox).addScaledVector(f.Z, r.oz); return worldM(p).clone().multiply(new M4().makeBasis(f.X, f.T, f.Z).setPosition(c)); }
-function cornerDrag(d) {
+function cornerDrag(d) { // every picked corner moves; MIRROR X / Z: the corners across the ring's middle lines move the mirrored way
   const pt = ray.ray.intersectPlane(d.plane, new V3()), p = d.p, r = p.rings[d.ri]; if (!pt || !r) return;
-  const L = pt.applyMatrix4(d.inv), [sx, sz] = CORN[d.i];
-  r.k = r.k || [[0, 0], [0, 0], [0, 0], [0, 0]]; r.k[d.i] = [r3(L.x - sx * p.w / 2 * r.sx), r3(L.z - sz * p.d / 2 * r.sz)];
+  const L = pt.applyMatrix4(d.inv), dx = L.x - d.L0.x, dz = L.z - d.L0.z, [sx0, sz0] = CORN[d.i], mx = S.cmir.includes('x'), mz = S.cmir.includes('z');
+  const hit = new Set(d.sel);
+  for (const j of d.sel) { const [sx, sz] = CORN[j]; for (const [fx, fz] of [[mx, false], [false, mz], [mx, mz]]) if (fx || fz) hit.add(CORN.findIndex(([a, b]) => a === (fx ? -sx : sx) && b === (fz ? -sz : sz))); }
+  r.k = d.k0.map(c => c.slice());
+  for (const j of hit) { const [sx, sz] = CORN[j]; r.k[j] = [r3(d.k0[j][0] + (mx && sx !== sx0 ? -dx : dx)), r3(d.k0[j][1] + (mz && sz !== sz0 ? -dz : dz))]; }
 }
 function drawMarks() {
   for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo && !o.userData.keep) o.geometry.dispose(); // keep: cached library ghosts
@@ -1477,9 +1480,10 @@ function drawMarks() {
   const cr = p && p.kind === 'block' && S.mode === 'rings' && !(p.prof && p.prof.n) && p.rings[S.ring];
   if (cr) { const M = ringM(p, cr); CORN.forEach(([sx, sz], i) => { // drag a corner = shape this ring
     const k = cr.k ? cr.k[i] : [0, 0], w = new V3(sx * p.w / 2 * cr.sx + k[0], 0, sz * p.d / 2 * cr.sz + k[1]).applyMatrix4(M);
-    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x62ffb0, depthTest: false, transparent: true }));
+    const on = S.csel && S.csel.key === p.id + ':' + S.ring && S.csel.list.includes(i); // picked corners: white and bigger
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: on ? 0xffffff : 0x62ffb0, depthTest: false, transparent: true }));
     const size = cam === persp ? persp.position.distanceTo(w) * 0.012 : (ortho.top - ortho.bottom) / ortho.zoom * 0.01;
-    dot.position.copy(w); dot.scale.setScalar(size * 0.8); dot.renderOrder = 13; dot.updateMatrixWorld(); dot.userData = { corner: i }; marks.add(dot); cornerDots.push(dot);
+    dot.position.copy(w); dot.scale.setScalar(size * (on ? 1.1 : 0.8)); dot.renderOrder = 13; dot.updateMatrixWorld(); dot.userData = { corner: i }; marks.add(dot); cornerDots.push(dot);
   }); }
   const pp = p && p.parent && byId(p.parent);
   const jc = p && (p.kind === 'chain' ? p : (pp && pp.kind === 'chain' && pp.chain.endId === p.id ? pp : null));
@@ -1849,7 +1853,11 @@ renderer.domElement.addEventListener('pointerdown', e => {
   if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints' && S.mode !== 'rings') || S.wedit) return;
   setRay(e);
   const hcn = S.mode === 'rings' && ray.intersectObjects(cornerDots, false)[0];
-  if (hcn) { const cp = byId(S.sel); cdrag = { kind: 'corner', p: cp, ri: S.ring, i: hcn.object.userData.corner, inv: ringM(cp, cp.rings[S.ring]).invert(), plane: camPlane(hcn.object.position.clone()) }; }
+  if (hcn) { const cp = byId(S.sel), i = hcn.object.userData.corner, key = cp.id + ':' + S.ring, inv = ringM(cp, cp.rings[S.ring]).invert(); // Shift + click = pick more corners (or drop one)
+    let L = S.csel && S.csel.key === key ? S.csel.list : [];
+    if (e.shiftKey) L = L.includes(i) ? L.filter(x => x !== i) : [...L, i]; else if (!L.includes(i)) L = [i];
+    S.csel = { key, list: L }; drawMarks(); if (!L.includes(i)) return;
+    cdrag = { kind: 'corner', p: cp, ri: S.ring, i, sel: L, k0: JSON.parse(JSON.stringify(cp.rings[S.ring].k || [[0, 0], [0, 0], [0, 0], [0, 0]])), L0: hcn.object.position.clone().applyMatrix4(inv), inv, plane: camPlane(hcn.object.position.clone()) }; }
   else if (S.mode === 'rings') return;
   const hd = !cdrag && ray.intersectObjects(dots, false)[0];
   if (hd) cdrag = { kind: 'joint', c: byId(hd.object.userData.pid), j: hd.object.userData.j, plane: camPlane(hd.object.position.clone()) };
@@ -3507,6 +3515,8 @@ function renderProps() {
       mk('POINT', () => edit(() => { r.sx = 0; r.sz = 0; }, 'Ring merged to a point'));
       mk('RESET', () => edit(() => { Object.assign(r, { sx: 1, sz: 1, ox: 0, oz: 0 }); delete r.k; }, 'Ring reset'));
       if (r.k) mk('RESET CORNERS', () => edit(() => { delete r.k; }, 'Ring corners back'));
+      const cm = prow(rg, 'MIRROR'); for (const [v, l] of [['', 'OFF'], ['x', 'X'], ['z', 'Z'], ['xz', 'BOTH']]) pbt(cm, l, () => { S.cmir = v; renderProps(); }, S.cmir === v ? 'on' : '');
+      rg.insertAdjacentHTML('beforeend', '<div class="note">CORNERS: drag a green dot to shape the ring. Shift + click dots = pick several (white), drag one = all move. MIRROR: the corners across the middle (X = left / right, Z = front / back, BOTH = all 4) move the mirrored way.</div>');
       mk('DELETE', () => { if (p.rings.length <= 2) return say('Keep at least 2 rings'); edit(() => { p.rings.splice(S.ring, 1); S.ring = -1; }, 'Ring deleted'); }, 'warn');
       rg.appendChild(rr);
     }
