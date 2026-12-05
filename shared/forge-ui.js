@@ -3,7 +3,7 @@
 // themes, colour popup, keys sheet, quick bar, choice rows with a custom number box. Needs forge-ui.css. No three.js.
 // Page needs: #menubar > #menus + #status, #app > .dock#dockL / #center(.dock#dockT, #view, .dock#dockB) / .dock#dockR, #floats, #dropMark.
 const $ = id => document.getElementById(id);
-export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------------------------------------------------------- colour maths (sRGB hex strings, like Creature Forge)
 export const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -17,7 +17,7 @@ export function rgbToHsl([r, g, b]) { // -> { h 0-360, s 0-100, l 0-100 }
 export function hslToHex(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return rgbToHex([f(0), f(8), f(4)].map(v => v * 255)); }
 
 // ---------------------------------------------------------------- saved UI state (one slot per forge; the test site keeps its own)
-let LS = 'roulti', say = () => {}, SHUT = new Set(), CONTEXT = new Set(), onTheme = () => {};
+let LS = 'roulti', say = () => {}, SHUT = new Set(), CONTEXT = new Set(), onTheme = () => {}, onColour = () => {};
 export const UI = {};
 export function saveUI() { try { localStorage.setItem(LS + 'UI', JSON.stringify(UI)); } catch (e) {} }
 
@@ -51,6 +51,20 @@ export const ICONS = { // key: [colour, path, cut lines?]; a path starting with 
   shield: ['#9fe0a8', 'M8 1l6 2.5V8c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V3.5z'], turn: ['#93b89c', 'M8 3a5 5 0 1 1-4.8 3.6l1.9.6A3 3 0 1 0 8 5v2L4.5 4 8 1z'],
   move: ['#8aa9c6', 'M8 0l3 3H9v4h4V5l3 3-3 3V9H9v4h2l-3 3-3-3h2V9H3v2L0 8l3-3v2h4V3H5z'], send: ['#7fe0d0', 'M1 7l14-6-6 14-2-6z'],
   keys: ['#c0c8d8', 'M1 3h14v10H1zM3 5v2h2V5zM6 5v2h2V5zM9 5v2h2V5zM12 5v2h1V5zM4 9v2h8V9z'],
+  // creature pieces
+  creature: ['#f0a868', circ(3, 7, 1.6) + circ(6, 3.6, 1.6) + circ(10, 3.6, 1.6) + circ(13, 7, 1.6) + 'M4 11.5a4 3.5 0 1 0 8 0a4 3.5 0 1 0-8 0z'],
+  poses: ['#7fe0d0', 'M4 2l10 6-10 6z'], compare: ['#c0c8d8', 'M1 3h6v10H1zM9 3h6v10H9z'],
+  ref: ['#9fd38a', 'M1 2h14v12H1zM3 12h10L9.5 6.5 7 10 5.5 8.5z' + circ(11.5, 5, 1.2)],
+  creator: ['#ffd75e', 'M8 1l2 5h5l-4 3.2 1.6 5.3L8 11.3l-4.6 3.2L5 9.2 1 6h5z'], chain: ['#b0c4de', circ(3, 8, 2.4) + circ(8, 8, 2.4) + circ(13, 8, 2.4)],
+  wing: ['#a0d8ff', 'M1 14C3 6 9 2 15 2c-1.5 2-2.5 3.5-2.5 5 .8 0 1.6-.2 2-.6-.8 2-2.2 3.2-3.8 3.6.8.2 1.6.1 2.1-.2C10.5 12.5 6.5 14 1 14z'],
+  fin: ['#6ec6c0', 'M2 14C4 9 7 4 14 2c-1.5 4-1.5 8 0 12z'], point: ['#ff7a7a', 'M8 1a4.5 4.5 0 0 1 4.5 4.5C12.5 9 8 15 8 15S3.5 9 3.5 5.5A4.5 4.5 0 0 1 8 1z' + circ(8, 5.5, 1.7)],
+  shape: ['#ffcf6b', 'M4.5 1l4 7h-8z' + circ(12, 4.5, 3) + 'M1 10h6v5H1zM12 9l3.2 3-3.2 3-3.2-3z'],
+  joints: ['#f2e6c8', '!' + circ(3.5, 12.5, 2.5) + circ(12.5, 3.5, 2.5) + 'M3.6 10.4l6.8-6.8 2 2-6.8 6.8z'],
+  rings: ['#ffb3de', 'M8 1.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 3a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3zM8 8.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 10a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3z'],
+  feather: ['#ffd9a0', 'M14 1C7 2 4 6.5 4 11.5L1.5 15h1.6L5 12.5C10 12.5 14 8 14 1z'], decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'],
+  mutate: ['#ff8fe0', 'M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z' + circ(13, 13, 1.6)],
+  head: ['', circ(8, 8, 6.8) + circ(5.6, 7, 1.3) + circ(10.4, 7, 1.3)], eye: ['', 'M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5S3 11.5 1 8z' + circ(8, 8, 2.3)],
+  leg: ['', 'M5 1h4.5v9H14v5H5z'], arm: ['', 'M2 1h4v8h4.5V6H14v9H2z'], tail: ['', 'M3 15C3 8 7 3 14 2c-4 3-6 7-6 13z'], neck: ['', 'M5.5 1h5v14h-5z'], block: ['', 'M2 2h12v12H2z'], // no colour: the part's own
 };
 export function icon(k, col, cls = 'ic') {
   const d = ICONS[k]; if (!d) return '';
@@ -58,6 +72,10 @@ export function icon(k, col, cls = 'ic') {
   return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/>${d[2] ? `<path class="cut" d="${d[2]}" fill="none" stroke-width="1.1" stroke-linecap="round"/>` : ''}</svg>`;
 }
 export const ICON_FOR = [['COLOR + MATERIAL', 'colors'], ['COLOR', 'colors'], ['MATERIAL', 'mat'], ['GLOBAL MATERIALS', 'mat'], ['SWATCHES', 'patterns'], ['MORE', 'scatter'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['INSERT', 'add'], ['ADD', 'add'], ['PAINT', 'paint'], ['BUILD', 'wall'],
+  ['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], // Creature Forge; before PART: first match wins
+  ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'], ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'],
+  ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['SCATTER', 'scatter'],
+  ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx'],
   ['EXPLORER', 'tree'], ['PROPERTIES', 'cube'], ['DATA', 'file'], ['APPEARANCE', 'paint'], ['TRANSFORM', 'size'], ['PART', 'cube'], ['COLLISION', 'shield'],
   ['ATTRIBUTES', 'attr'], ['TAGS', 'tag'], ['ADVANCED EDIT', 'pencil'], ['WALL', 'wall'], ['TILE', 'tile'], ['WINDOWS', 'windows'], ['CUT', 'cut'], ['JOIN', 'join'],
   ['MEASURE', 'measure'], ['ROOF', 'roof'], ['BEVEL', 'bevel'], ['REPEAT', 'repeat'], ['MIRROR', 'sym'], ['SIZES', 'size'], ['THEME', 'colors'], ['KEYS', 'keys']];
@@ -141,6 +159,7 @@ export function layoutNow() {
 }
 let LAYOUT0 = null;
 export function applyLayout(L) {
+  if (!L.v) L = { docks: { L: [{ size: parseFloat(L.lw) || 286, panes: L.left || [] }], R: [{ size: parseFloat(L.rw) || 316, panes: L.right || [] }] }, float: L.float, hid: L.hid, noL: L.noL, noR: L.noR }; // saved by Creature Forge's one-column version
   const a = $('app'), by = new Map(panes().map(b => [b.dataset.pane, b])), hold = document.createDocumentFragment();
   for (const b of by.values()) { const hid = b.classList.contains('hide'); b.classList.remove('gone', 'dragging'); b.style.cssText = ''; hold.appendChild(b); b.classList.toggle('hide', hid); }
   for (const d of 'LRTB') {
@@ -158,7 +177,8 @@ function placeFloat(b, x, y, w, h) {
   b.style.left = Math.max(0, Math.min(innerWidth - 80, x)) + 'px'; b.style.top = Math.max(30, Math.min(innerHeight - 30, y)) + 'px';
 }
 export function saveLayout() { UI.layout = layoutNow(); saveUI(); }
-let pdrag = null, paneMoved = 0;
+export let pdrag = null; // a panel title held / dragged (read it live: K.pdrag)
+let paneMoved = 0;
 function dropSpot(x, y, b) { // { c, before }: into a column / row; { d, at }: a new column / row; null: float
   const a = $('app'), E = 26, inR = r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   for (const d of 'LRTB') {
@@ -365,11 +385,12 @@ function colourPopup() {
   for (const k of 'HSL') for (const c of ['cp' + k, 'cpN' + k]) q(c).oninput = () => { const v = parseFloat(q(c).value); if (!isFinite(v)) return; hsl[k.toLowerCase()] = Math.max(0, Math.min(K[k][1], v)); paint(); push(); };
   q('cpHex').oninput = () => { let v = q('cpHex').value.trim(); if (!/^#?[0-9a-f]{6}$/i.test(v)) return; if (v[0] !== '#') v = '#' + v; Object.assign(hsl, rgbToHsl(hexToRgb(v))); paint(true); push(); };
   for (const i of box.querySelectorAll('input')) i.addEventListener('keydown', e => { if (e.key !== 'Escape' && e.key !== 'Enter') e.stopPropagation(); });
-  const close = () => { if (!inp) return; const i = inp; inp = null; if (box.contains(document.activeElement)) document.activeElement.blur(); box.classList.add('hide'); i.dispatchEvent(new Event('change', { bubbles: true })); };
+  const close = () => { if (!inp) return; const i = inp; inp = null; if (box.contains(document.activeElement)) document.activeElement.blur(); box.classList.add('hide'); onColour(false); i.dispatchEvent(new Event('change', { bubbles: true })); };
   const open = i => {
     if (inp) close(); inp = i; Object.assign(hsl, rgbToHsl(hexToRgb(i.value || '#808080')));
     box.classList.remove('hide'); paint(); const r = i.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
     box.style.left = Math.max(4, Math.min(innerWidth - bw - 4, r.left)) + 'px'; box.style.top = (r.bottom + 4 + bh < innerHeight ? r.bottom + 4 : Math.max(4, r.top - bh - 4)) + 'px';
+    onColour(true);
   };
   q('cpOk').onclick = close;
   document.addEventListener('click', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'color' && !t.disabled) { e.preventDefault(); open(t); } }, true);
@@ -415,7 +436,7 @@ export function quickBar(el) {
 
 // ---------------------------------------------------------------- SETUP: call once the page's boxes are in place (and the 3D view, for onTheme)
 export function setup(o) {
-  LS = o.key; say = o.say || say; SHUT = new Set(o.shut || []); CONTEXT = new Set(o.context || []); onTheme = o.onTheme || onTheme;
+  LS = o.key; say = o.say || say; SHUT = new Set(o.shut || []); CONTEXT = new Set(o.context || []); onTheme = o.onTheme || onTheme; onColour = o.onColour || onColour; // onColour(open): the colour popup opened / closed
   try { Object.assign(UI, JSON.parse(localStorage.getItem(LS + 'UI')) || {}); } catch (e) {}
   UI.closed ||= {}; UI.adv ||= {};
   for (const b of document.querySelectorAll('.dock .side > .box, #props > .box')) initBox(b);

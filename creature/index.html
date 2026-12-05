@@ -6,64 +6,13 @@
 <title>Creature Forge · RoUlti</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/forge-ui.css">
 <style>
 /* VOICE: a working tool, terse labels, UltiBuild's BLOCKBUSTED "HOLDOUT" terminal look.
    IDEA: a creature workbench: blocks that know they are limbs, necks, tails and horns.
    PICTURE: the live 3D model itself, filling the middle, on the navy of the Ice Rescue render sheets.
    COLOUR and TYPE: near-black panels, grey / desaturated blue accent, no orange; Roboto Mono, light Inter title.
    LAYOUT: tools left, viewport centre, parts + properties right; stacks under 1000px. */
-:root{color-scheme:dark;--bg:#0a0c0f;--panel:#11151a;--hover:#1e262f;--ink:#07080a;--accent:#8ea3b8;--light:#c9d4df;--dim:#606e7d;--faint:#2c343e;--text:#d6dce3;--tdim:#848e99;--red:#c4625c;--view:#0a1030;--accRGB:142,163,184;--pri:#1b2430}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Roboto Mono",ui-monospace,monospace;overflow:hidden}
-#app{display:flex;height:calc(100vh - 30px);position:relative}
-.dock{display:flex;flex:0 1 auto;min-width:0;min-height:0} /* docks give way before the view gets too small */
-#dockL,#dockR{flex-direction:row;height:100%}#dockT,#dockB{flex-direction:column}
-#center{flex:1 1 360px;min-width:360px;display:flex;flex-direction:column}
-#center>#view{flex:1 1 55%;min-height:180px}
-.side.col{flex:0 1 auto;min-width:220px;width:290px;height:100%;box-sizing:border-box}
-.side.rowd{flex:0 3 auto;min-height:90px;height:230px;flex-direction:row;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;align-items:stretch}
-.side.rowd>.box{flex:1 1 300px;min-width:240px;overflow:hidden auto;clip-path:none} /* panels in a row share its width */
-.side.col>.box[data-pane]:only-child{flex:1 0 auto}
-.dsplit{flex:none;background:var(--bg)}.dsplit:hover{background:rgba(var(--accRGB),.35)}
-#dockL>.dsplit,#dockR>.dsplit{width:6px;cursor:col-resize}#dockT>.dsplit,#dockB>.dsplit{height:6px;cursor:row-resize}
-#app.noL #dockL,#app.noR #dockR,#app.noT #dockT,#app.noB #dockB{display:none}
-#menubar{height:30px;display:flex;align-items:stretch;gap:2px;background:var(--panel);border-bottom:1px solid rgba(var(--accRGB),.45);padding:0 8px;position:relative;z-index:40;user-select:none}
-#menubar .brand{font:300 15px/30px Inter,system-ui,sans-serif;color:var(--light);margin-right:10px;white-space:nowrap;text-decoration:none}
-#menubar .brand i{font-style:normal;color:var(--tdim)}#menubar .brand:hover i{color:var(--accent)}
-#menubar .top{background:none;border:0;min-height:0;height:30px;color:var(--text);padding:0 10px;font-weight:500}
-#menubar .top:hover,#menubar .top.open{background:var(--hover);color:var(--light)}
-#menubar #status{margin-left:auto;align-self:center;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:0}
-.menu{position:absolute;z-index:45;min-width:230px;background:var(--panel);border:1px solid rgba(var(--accRGB),.6);box-shadow:0 10px 30px rgba(0,0,0,.55);padding:4px 0;display:flex;flex-direction:column}
-.mi{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 8px;font-size:12px;color:var(--text);cursor:pointer;position:relative;white-space:nowrap}
-.mi:hover{background:var(--hover);color:var(--light)}
-.mi .ck{width:12px;color:var(--light)}.mi .k{margin-left:auto;color:var(--tdim);font-size:11px;padding-left:16px}
-.mi.dis{color:var(--dim);cursor:default}.mi.dis:hover{background:none}
-.mi.sub>.menu{display:none;left:100%;top:-5px}.mi.sub:hover>.menu{display:flex}
-.msep{height:1px;background:var(--faint);margin:4px 0}
-.box[data-pane]>.t{cursor:grab}
-.box.gone{display:none!important}
-#floats>.box{position:fixed;width:290px;max-height:calc(100vh - 40px);overflow:hidden auto;box-sizing:border-box;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.55);resize:both;clip-path:none}
-#floats>.box.dragging{opacity:.85;z-index:35;resize:none}
-#selBox{position:absolute;border:1px dashed var(--light);background:rgba(var(--accRGB),.12);pointer-events:none;display:none;z-index:3}
-#pie{position:fixed;z-index:50;width:0;height:0;pointer-events:none}
-#pie>button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;min-width:118px;background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.5)}
-#pie>button.hi{background:var(--accent);color:var(--ink)}#pie>button.cur{border-color:var(--light);color:var(--light)}
-#pie .ring{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;border:4px solid var(--faint);box-sizing:border-box}
-#pie .pt{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--light);display:none}
-#pie .cap{position:absolute;left:-40px;top:-36px;width:80px;text-align:center;font-size:11px;color:var(--tdim)}
-#dropMark{position:fixed;background:var(--light);z-index:36;pointer-events:none;display:none;box-shadow:0 0 8px var(--light)}
-#propsBox{background:none;outline:none;padding:0;clip-path:none}#propsBox::after{content:none}
-#floats>#propsBox{background:var(--bg);padding:6px}
-.side{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
-h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
-.sub{font-size:11px;color:var(--dim);border-bottom:1px solid rgba(var(--accRGB),.4);padding-bottom:8px}
-.box{background:var(--panel);outline:1px solid rgba(var(--accRGB),.45);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);position:relative}
-.box::after{content:"";position:absolute;right:0;top:0;width:14px;height:1px;background:var(--faint);transform-origin:right top;transform:rotate(45deg) translateX(1px)}
-.box>.t{font-size:12px;font-weight:700;color:var(--light);cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:8px}
-.box>.t::after{content:"\25BE";color:var(--dim)}.box.closed>.t::after{content:"\25B8"}
-.box>.t:hover{color:var(--text)}
-.box.closed{padding-bottom:8px}.box.closed>:not(.t){display:none!important}
 #modal .box>.t,#tips>.t{cursor:default}#modal .box>.t::after,#tips>.t::after{content:none}
 #patEd{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:8}
 #peBox{width:min(1140px,97vw);max-height:96vh;overflow:auto}
@@ -74,53 +23,7 @@ h1{font:300 25px/1.05 Inter,system-ui,sans-serif;color:var(--light);margin:0}
 #peBody select{width:100%}
 @media(max-width:1000px){#peBody{grid-template-columns:1fr}}
 .lrow{display:flex;gap:4px;align-items:center}.lrow .node{flex:1}
-#view.sil #hint{color:#1d2633;text-shadow:none}#view.sil #stats{color:#4b5664}
-#themeBox{position:absolute;right:10px;top:72px;width:290px;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.5)}#themeBox .t{cursor:default}#themeBox .t::after{content:none}
 #tips{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,90%);z-index:5;font-size:13px;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.5)}
-details.adv{border-top:1px dashed var(--faint);padding-top:2px}
-details.adv>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--tdim);list-style:none;padding:4px 0;user-select:none}
-details.adv>summary::-webkit-details-marker{display:none}
-details.adv>summary::before{content:"\25B8  "}details.adv[open]>summary::before{content:"\25BE  "}
-details.adv>summary:hover{color:var(--light)}
-.advIn{display:flex;flex-direction:column;gap:6px;padding-top:4px}
-.lbl{font-size:11px;color:var(--tdim)}
-.row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.cap{font-size:11px;color:var(--tdim);width:66px;flex:none}
-.row.slide{flex-wrap:nowrap}
-.row.slide input[type=range]{flex:1;width:auto;min-width:40px}.row.slide input[type=number]{flex:none} /* the slider gives way, the number stays readable */
-button{font:700 12px "Roboto Mono",monospace;color:var(--accent);background:var(--panel);border:1px solid rgba(var(--accRGB),.65);min-height:28px;padding:0 9px;cursor:pointer;white-space:nowrap}
-button:hover{background:var(--hover)}
-button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
-button.on:hover{background:var(--light)}
-button.warn{color:var(--red);border-color:rgba(196,98,92,.7)}
-button.pri{color:var(--light);border-color:var(--light);background:var(--pri)}
-#modes{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
-#modes button{grid-column:span 2;min-height:40px;font-size:13px}
-#modes button.sm{grid-column:span 2;min-height:28px;font-size:11px}
-#modes button.advEdit{grid-column:span 6;min-height:36px;font-size:12.5px;letter-spacing:.12em;font-weight:700;color:#ffcf7a;border:1px solid #ffb347;background:linear-gradient(90deg,rgba(255,179,71,.28),rgba(255,179,71,.06) 75%);box-shadow:0 0 10px rgba(255,179,71,.18)}
-#modes button.advEdit:hover{background:linear-gradient(90deg,rgba(255,179,71,.45),rgba(255,179,71,.14) 75%);color:#ffe2ad}
-#modes button.advEdit.on{background:#ffb347;color:#1a1206;box-shadow:0 0 16px rgba(255,179,71,.6)}
-#editBox{border-color:#ffb347}#editBox > .t{color:#ffcf7a}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--light);outline-offset:1px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.grid2 button{min-height:32px}
-input,select{font:700 12px "Roboto Mono",monospace;color:var(--light);background:var(--ink);border:1px solid var(--faint);height:28px;padding:0 6px}
-input[type=number]{width:62px;-moz-appearance:textfield;appearance:textfield}
-input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0} /* no arrows: the number fits (type it or use the slider) */
-input[type=text]{width:100%}
-input[type=color]{width:40px;padding:1px;height:28px}
-input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:none;border:0}
-.note{font-size:11px;color:var(--tdim)}
-.status{font-size:11px;color:var(--tdim);min-height:16px}
-#view{position:relative;background:var(--view);overflow:hidden;container-type:size}
-@container (max-height:420px){#hint{display:none}} /* small view: the help text would cover the creature */
-@container (max-width:620px){#vbar button{padding:0 5px;min-height:22px;font-size:10px}#stats{display:none}}
-#view canvas{display:block;width:100%;height:100%}
-#vbar{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px;z-index:2}
-#vbar button{background:color-mix(in srgb,var(--panel) 85%,transparent)}
-#vbar button.on{background:var(--accent)}
-#hint{position:absolute;left:10px;bottom:10px;right:10px;font-size:11px;color:var(--light);text-shadow:0 1px 2px #000;pointer-events:none}
-#stats{position:absolute;right:10px;top:12px;font-size:11px;color:var(--tdim);pointer-events:none;text-align:right}
 #tree .node.dIn{outline:2px solid var(--accent);outline-offset:-2px;background:rgba(var(--accRGB),.18)}#tree .node.dUp{box-shadow:inset 0 2px 0 var(--accent)}#tree .node.dDn{box-shadow:inset 0 -2px 0 var(--accent)}#tree.dRoot{outline:2px dashed var(--accent);outline-offset:-2px}
 #tree{max-height:32vh;overflow-y:auto;display:flex;flex-direction:column;gap:1px;background:var(--ink);padding:3px;border:1px solid var(--faint)}
 .node{display:flex;align-items:center;gap:6px;padding:3px 5px;cursor:pointer;color:var(--text);font-size:12px;border:0;background:none;min-height:26px;font-weight:500;text-align:left;width:100%}
@@ -129,23 +32,14 @@ input[type=range]{width:100%;height:20px;accent-color:var(--accent);background:n
 .sw{width:11px;height:11px;flex:none;outline:1px solid rgba(0,0,0,.5)}
 .kind{margin-left:auto;font-size:10px;color:var(--dim)}
 .node.on .kind{color:var(--ink)}
-.chips{display:flex;flex-wrap:wrap;gap:3px}
-.chip{width:22px;height:22px;min-height:22px;padding:0;border:1px solid var(--faint)}
 table.rings{border-collapse:collapse;width:100%;font-size:11px}
 table.rings td{padding:1px}
 table.rings input{width:100%;height:24px;font-size:11px;padding:0 3px}
 table.rings tr.on td:first-child button{background:var(--red);color:var(--ink)}
 table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
-.hide{display:none!important}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
 #modal .box{width:min(560px,92vw)}
 #modal textarea{width:100%;height:240px;background:var(--ink);color:var(--light);border:1px solid var(--faint);font:11px "Roboto Mono",monospace}
-@media(max-width:1000px){
- body{overflow:auto}
- #app{flex-direction:column;height:auto}#center{order:-1}#center>#view{flex:none;height:62vh;order:-1}.side.rowd{flex-direction:column;overflow:visible}.side.rowd>.box{flex:none;overflow:visible}
- .dock{flex-direction:column!important;height:auto!important}.side.col,.side.rowd{width:auto!important;height:auto!important}.dsplit{display:none}
- .side{overflow:visible}
-}
 #libGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
 .tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 2px;min-height:0;white-space:normal;font-size:10px;line-height:1.1}
 .tile img{width:100%;max-width:84px;aspect-ratio:1;display:block;background:var(--ink)}
@@ -156,46 +50,24 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #stats b{color:var(--red);font-weight:700}
 #mutBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
 #mutBox>.box{width:min(760px,94vw);box-sizing:border-box;max-height:92vh;overflow:auto}
-.q{width:100%;box-sizing:border-box;margin:0 0 5px}
 .node .ico{opacity:.22;font-size:11px;padding:0 1px;flex:none}.node .ico.on{opacity:1}.node .ico:hover{opacity:.8}.node.hid>span:nth-child(2){opacity:.45;text-decoration:line-through}
 .node.multi{outline:1px dashed var(--faint)}
 #histList{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}#histList button{text-align:left;width:100%}#histList button.fut{opacity:.45}
-#ovBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
-#ovBox>.box{width:min(560px,94vw);box-sizing:border-box;max-height:88vh;overflow:auto}
-.keys{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;font-size:12px}.keys b{color:var(--light)}
 #drawBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
 #drawCv{display:block;width:256px;height:256px;margin:4px 0;background:repeating-conic-gradient(#3a3f4b 0 25%,#2a2e38 0 50%) 0 0/16px 16px;touch-action:none;cursor:crosshair}
 #mutGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
 #mutGrid button{padding:0;min-height:0}#mutGrid img{width:100%;aspect-ratio:1;display:block;background:var(--ink)}
 .propRow{display:grid;grid-template-columns:52px 1fr 40px;gap:6px;align-items:center;font-size:11px;color:var(--tdim)}
 #palRow input[type=color]{width:30px;height:26px;padding:1px}
-/* ICONS + QUICK BAR */
-.ic{width:14px;height:14px;flex:none;display:block}
-.box>.t.hasIc{justify-content:flex-start;align-items:center}.box>.t.hasIc::after{margin-left:auto}
-.box>.t .ic{transition:transform .15s}.box>.t:hover .ic{transform:rotate(-10deg) scale(1.2)}
-.mi .ic{width:13px;height:13px;margin:0 -4px 0 -2px}.mi .ic path:not(.cut){fill:#fff} /* WINDOW menu: white icons */
-.ic .cut{stroke:var(--panel)}
-.node .tic{width:13px;height:13px;flex:none}
-#qbar{position:absolute;z-index:4;display:none;gap:5px;align-items:center;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap}
-#qbar.on{display:flex}
-#qbar .nm{font-size:11px;color:var(--light);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 8px;border-radius:10px;animation:qpop .3s backwards}
-#qbar button{pointer-events:auto;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:2px solid var(--c);box-shadow:0 3px 10px rgba(0,0,0,.45);animation:qpop .4s cubic-bezier(.3,1.7,.5,1) backwards;transition:transform .12s;position:relative}
-#qbar button:hover{transform:translateY(-3px) scale(1.18)}
-#qbar button .ic{width:16px;height:16px}
-#qbar button::after{content:attr(data-l);position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;font-size:10px;color:var(--light);background:var(--ink);padding:1px 6px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s}
-#qbar button:hover::after{opacity:1}
-@keyframes qpop{from{transform:scale(.2) translateY(10px);opacity:0}to{transform:none;opacity:1}}
-.flash{animation:qflash 1.2s ease-out}
-@keyframes qflash{0%,35%{box-shadow:0 0 0 2px var(--light),0 0 20px rgba(var(--accRGB),.9);background-color:rgba(var(--accRGB),.22)}100%{box-shadow:none}}
 .fxGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .fxCard{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 5px;min-height:0;transition:transform .12s,border-color .12s}
 .fxCard:hover{transform:translateY(-2px) scale(1.05);border-color:var(--c)}.fxCard:active{transform:scale(.94)}
 .fxCard .ic{width:22px;height:22px}.fxCard span{font-size:10px}
 #vfxIn{display:flex;flex-direction:column;gap:6px}.fxEd{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--faint);padding-top:6px}
-.cpop{position:fixed;z-index:9999;width:250px;background:var(--panel);border:1px solid var(--faint);padding:8px;display:flex;flex-direction:column;gap:5px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
-.cpop .cpSw{height:34px;border:1px solid var(--faint);flex:1}.cpop .cpSV{display:block;width:100%;height:130px;cursor:crosshair;border:1px solid var(--faint);touch-action:none}.cpop .cpTop{display:flex;gap:6px;align-items:stretch}.cpop .cpBar{height:8px;border-radius:4px;margin:0 2px -4px}.cpop .lbl{font-size:10px;opacity:.75;display:flex;justify-content:space-between}
-.cpop input[type=number]{width:56px}.cpop input.cpHex{width:90px;font-family:monospace}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* differs from the kit: same look as before */
+#themeBox{top:72px}
+#vbar{right:auto}
+.fxCard .ic{margin:0}
 </style>
 </head>
 <body>
@@ -232,10 +104,10 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div id="modes"></div>
    <div class="row"><span class="cap">GIZMO</span><span id="gizmoRow" class="row"></span></div>
    <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row" title="LOCAL: the gizmo follows the part's own turn. GLOBAL: it lines up with the world (X right, Y up, Z back). SIZE is always local."></span></div>
-   <div class="row"><span class="cap">SNAP</span><span id="snapRow" class="row"></span></div>
+   <div id="snapRows"></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
     <div class="row"><span class="cap">SNAP TO</span><span id="snapToRow" class="row"></span></div>
-    <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
+    <div id="rsnapRows"></div>
    </div></details>
   </div>
   <div class="box" id="creBox"><div class="t">// CREATURE</div>
@@ -335,16 +207,12 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
  </aside></div>
 </div>
 <div id="floats"></div><div id="dropMark"></div>
-<div id="pie" class="hide"><div class="cap">SHADING</div><div class="ring"></div><div class="pt"></div>
- <button data-v="render" style="left:0;top:-78px">RENDERED</button><button data-v="wire" style="left:-130px;top:0">WIREFRAME</button>
- <button data-v="solid" style="left:130px;top:0">SOLID</button><button data-v="sil" style="left:0;top:78px">SILHOUETTE</button></div>
 <div id="modal" class="hide"><div class="box"><div class="t" id="mTitle">// JSON</div><textarea id="mText" spellcheck="false"></textarea>
  <div class="row"><button id="mCopy">COPY</button><button id="mLoad">LOAD THIS</button><button id="mClose">CLOSE</button></div></div></div>
 <div id="mutBox" class="hide"><div class="box"><div class="t">// MUTATE</div>
  <div class="row"><span class="cap">AMOUNT</span><span id="mutAmt" class="row"></span></div>
  <div class="row"><span class="cap">CHANGE</span><span id="mutWhat" class="row"></span><button id="mutAgain" class="pri">AGAIN</button><button id="mutClose">CLOSE</button></div>
  <div id="mutGrid"></div><div class="note">Click one to use it (Ctrl+Z goes back). AGAIN = 6 new ones.</div></div></div>
-<div id="ovBox" class="hide"><div class="box"><div class="t" id="ovTitle"></div><div id="ovBody"></div><div class="row"><button id="ovClose">CLOSE</button></div></div></div>
 <div id="drawBox" class="hide"><div class="box"><div class="t">// DRAW A DECAL</div>
  <canvas id="drawCv" width="256" height="256"></canvas>
  <div class="row"><span class="cap">BRUSH</span><input type="color" id="drawCol" value="#1b1d24"><button id="drawS">THIN</button><button id="drawM" class="on">MEDIUM</button><button id="drawL">THICK</button><button id="drawE">ERASER</button><button id="drawClear" class="warn">CLEAR</button></div>
@@ -363,55 +231,24 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script type="module">
+// the shared RoUlti kit is an ES module: put it on window, then start the page script below
+import * as K from '../shared/forge-ui.js';
+window.FUI = K; window.bootForge?.();
+</script>
 <script>
-{
+window.bootForge = () => {
+const K = window.FUI, { UI, saveUI, ICONS, icon, iconKey, circ, esc, initBox, toggleBox, adv, showPane, choiceRow, saveLayout, windowItems, SEP, menuBar, toggleTheme, quickBar } = K;
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3, M4 = THREE.Matrix4, Q = THREE.Quaternion;
 const D2R = Math.PI / 180;
 const say = t => { $('status').textContent = '> ' + t; };
 if (!window.THREE || !THREE.OrbitControls) { say('3D library did not load (offline?)'); }
 const uid = () => Math.random().toString(36).slice(2, 10);
-// ICONS: tiny solid vector icons (16 x 16, one colour each) for panels, part panel sections, the WINDOW menu, the parts list and the quick bar
-const circ = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
-const ICONS = { // key: [colour, path]; a path starting with ! fills overlaps (nonzero), the rest cut holes (evenodd)
-  file: ['#e8c26a', 'M3 1h6v5h5v9H3zM10 1l4 4h-4z'], tools: ['#8fd0ff', 'M3 1l10 8-4 .6 2.6 5-2 1-2.6-5L3 13z'],
-  history: ['#b9a5ff', circ(8, 8, 7) + 'M7.2 4h1.6v3.8l3 1.9-.8 1.3-3.8-2.4z'], add: ['#7ee08a', 'M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5z'],
-  paint: ['#ff8fb0', 'M8 1s5 5.5 5 9a5 5 0 0 1-10 0c0-3.5 5-9 5-9z'], cut: ['#ffb070', 'M1 6h5v4H1zM10 6h5v4h-5zM7 1h2v14H7z'],
-  creature: ['#f0a868', circ(3, 7, 1.6) + circ(6, 3.6, 1.6) + circ(10, 3.6, 1.6) + circ(13, 7, 1.6) + 'M4 11.5a4 3.5 0 1 0 8 0a4 3.5 0 1 0-8 0z'],
-  poses: ['#7fe0d0', 'M4 2l10 6-10 6z'], compare: ['#c0c8d8', 'M1 3h6v10H1zM9 3h6v10H9z'],
-  colors: ['#ff9f6b', circ(8, 8, 7) + circ(4.6, 6.2, 1.7) + circ(7.8, 3.9, 1.7) + circ(11.4, 5.6, 1.7) + circ(11.6, 9.6, 1.6) + circ(6.5, 11.2, 2.2)],
-  patterns: ['#d7a8ff', 'M1 1h4.7v4.7H1zM10.3 1H15v4.7h-4.7zM5.7 5.7h4.6v4.6H5.7zM1 10.3h4.7V15H1zM10.3 10.3H15V15h-4.7z'],
-  ref: ['#9fd38a', 'M1 2h14v12H1zM3 12h10L9.5 6.5 7 10 5.5 8.5z' + circ(11.5, 5, 1.2)],
-  parts: ['#8fb8ff', 'M1 2h4v3H1zM7 3h8v1.4H7zM4 7h4v3H4zM10 8h5v1.4h-5zM4 12h4v3H4zM10 13h5v1.4h-5z'],
-  cube: ['#6fd0ff', 'M8 1l6.5 3.5v7L8 15l-6.5-3.5v-7zM2.2 5.3l-.4.8 5.8 3.1v5.5h.8V9.2l5.8-3.1-.4-.8L8 8.4z'],
-  creator: ['#ffd75e', 'M8 1l2 5h5l-4 3.2 1.6 5.3L8 11.3l-4.6 3.2L5 9.2 1 6h5z'], chain: ['#b0c4de', circ(3, 8, 2.4) + circ(8, 8, 2.4) + circ(13, 8, 2.4)],
-  wing: ['#a0d8ff', 'M1 14C3 6 9 2 15 2c-1.5 2-2.5 3.5-2.5 5 .8 0 1.6-.2 2-.6-.8 2-2.2 3.2-3.8 3.6.8.2 1.6.1 2.1-.2C10.5 12.5 6.5 14 1 14z'],
-  fin: ['#6ec6c0', 'M2 14C4 9 7 4 14 2c-1.5 4-1.5 8 0 12z'], point: ['#ff7a7a', 'M8 1a4.5 4.5 0 0 1 4.5 4.5C12.5 9 8 15 8 15S3.5 9 3.5 5.5A4.5 4.5 0 0 1 8 1z' + circ(8, 5.5, 1.7)],
-  shape: ['#ffcf6b', 'M4.5 1l4 7h-8z' + circ(12, 4.5, 3) + 'M1 10h6v5H1zM12 9l3.2 3-3.2 3-3.2-3z'],
-  joints: ['#f2e6c8', '!' + circ(3.5, 12.5, 2.5) + circ(12.5, 3.5, 2.5) + 'M3.6 10.4l6.8-6.8 2 2-6.8 6.8z'], repeat: ['#9fe0a8', '!M6 1h9v9h-1.6V2.6H6zM3.5 3.5h9v9h-1.6V5.1H3.5zM1 6h9v9H1z'],
-  rings: ['#ffb3de', 'M8 1.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 3a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3zM8 8.5a7 3 0 1 1 0 6 7 3 0 1 1 0-6zM8 10a5 1.5 0 1 0 0 3 5 1.5 0 1 0 0-3z'],
-  feather: ['#ffd9a0', 'M14 1C7 2 4 6.5 4 11.5L1.5 15h1.6L5 12.5C10 12.5 14 8 14 1z'], panes: ['#a8e8ff', 'M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z'],
-  bevel: ['#ffa86b', 'M1 15V7a6 6 0 0 1 6-6h8v14zM3 13h10V3H7a4 4 0 0 0-4 4z'],
-  pencil: ['#ffcf6b', 'M11 1.5l3.5 3.5L5 14.5H1.5V11z'], scatter: ['#c3f07a', circ(3, 4, 1.6) + circ(9, 3, 1.3) + circ(13, 7, 1.8) + circ(5, 10, 1.4) + circ(10.5, 12.5, 1.6) + circ(2.5, 14, 1)],
-  decal: ['#ff9ad5', 'M2 2h12v6.5H8.5V14H2zM10 10h4l-4 4z'], mat: ['#d8e4f0', circ(8, 8, 7), 'M1 6.6Q8 9.6 15 5.2M1.6 10.8Q8 13.6 14.4 9.2M3.4 3.1Q8 5.4 12.8 2.4M6.2 1.2Q2.8 8 6.4 14.8M10.4 1.4Q12.4 8 9.2 14.8'], // a globe: lines cut in the panel colour
-  size: ['#8fe3b0', 'M1 1h6L4.8 3.2 8 6.4 6.4 8 3.2 4.8 1 7zM15 15H9l2.2-2.2L8 9.6 9.6 8l3.2 3.2L15 9z'], sym: ['#a7b8ff', 'M7.3 1h1.4v14H7.3zM6 3L1 13h5zM10 3v10h5z'],
-  vfx: ['#c9a0ff', '!M2 14.5l7.5-7.5 1.5 1.5L3.5 16zM11.5 0l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6L8 3.5l2.6-.9zM4.5 3l.5 1.5 1.5.5-1.5.5L4.5 7 4 5.5 2.5 5 4 4.5zM14 8.5l.4 1.1 1.1.4-1.1.4-.4 1.1-.4-1.1-1.1-.4 1.1-.4z'],
-  mutate: ['#ff8fe0', 'M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z' + circ(13, 13, 1.6)],
-  head: ['', circ(8, 8, 6.8) + circ(5.6, 7, 1.3) + circ(10.4, 7, 1.3)], eye: ['', 'M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5S3 11.5 1 8z' + circ(8, 8, 2.3)],
-  leg: ['', 'M5 1h4.5v9H14v5H5z'], arm: ['', 'M2 1h4v8h4.5V6H14v9H2z'], tail: ['', 'M3 15C3 8 7 3 14 2c-4 3-6 7-6 13z'], neck: ['', 'M5.5 1h5v14h-5z'], block: ['', 'M2 2h12v12H2z'],
-};
-function icon(k, col, cls = 'ic') { const d = ICONS[k]; if (!d) return ''; const nz = d[1][0] === '!', st = col ? ' stroke="rgba(255,255,255,.5)" stroke-width="1.2" paint-order="stroke"' : '';
-  return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/>${d[2] ? `<path class="cut" d="${d[2]}" fill="none" stroke-width="1.1" stroke-linecap="round"/>` : ''}</svg>`; }
-const ICON_FOR = [['PART PANEL', 'cube'], ['PART CREATOR', 'creator'], ['PARTS', 'parts'], ['PART', 'cube'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['ADD', 'add'], ['PAINT', 'paint'],
-  ['LOOP CUT', 'cut'], ['CREATURE', 'creature'], ['POSES', 'poses'], ['COMPARE', 'compare'], ['COLORS', 'colors'], ['PATTERNS', 'patterns'], ['PATTERN EDITOR', 'patterns'], ['REFERENCE', 'ref'], ['BLOCK', 'cube'],
-  ['CHAIN SEGMENTS', 'chain'], ['CHAIN', 'chain'], ['WING SHAPE', 'wing'], ['WING', 'wing'], ['FIN SHAPE', 'fin'], ['FIN', 'fin'], ['ATTACH POINT', 'point'], ['SHAPE', 'shape'], ['JOINTS', 'joints'], ['REPEAT', 'repeat'],
-  ['RINGS', 'rings'], ['FEATHER', 'feather'], ['SKIN', 'wing'], ['PANES', 'panes'], ['EDIT AS SHAPES', 'pencil'], ['ADVANCED EDIT', 'pencil'], ['SCATTER', 'scatter'], ['DECALS', 'decal'], ['DRAW A DECAL', 'decal'], ['MUTATE', 'mutate'], ['VFX', 'vfx']];
-function iconKey(title) { const t = title.replace(/^\/\/\s*/, '').trim(), m = ICON_FOR.find(([pre]) => t.startsWith(pre) && (t.length === pre.length || ' :+'.includes(t[pre.length]))); return m ? m[1] : null; }
 const partIcon = p => icon(p.kind === 'chain' ? 'chain' : p.kind === 'wing' ? 'wing' : p.kind === 'fin' ? 'fin' : p.kind === 'point' ? 'point' : p.role === 'body' ? 'cube' : ICONS[p.role] ? p.role : 'block', p.color, 'tic');
 const QB = [['color', 'colors', 'COLOUR'], ['mat', 'mat', 'MATERIAL'], ['shape', 'shape', 'SHAPE'], ['bevel', 'bevel', 'BEVEL'], ['size', 'size', 'SIZE'], ['rings', 'rings', 'RINGS'], ['link', 'chain', 'LINK'], ['sym', 'sym', 'MIRROR'], ['vfx', 'vfx', 'VFX']];
-let qbFor = ''; // what the quick bar shows now
+const qb = quickBar($('qbar')); // round icons over the selected part
 const qv = new V3(), qbox = new THREE.Box3();
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r3 = x => Math.round(x * 1000) / 1000;
 
 // ---------------------------------------------------------------- document
@@ -3133,10 +2970,12 @@ for (const [k, label] of MODES) { const b = document.createElement('button'); b.
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; gizmoMode(); refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
 function gizmoMode() { if (['add', 'paint', 'cut'].includes(S.mode)) setMode('select'); } // a transform tool: back to SELECT (ADVANCED EDIT / JOINTS keep their own gizmo)
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k === 'world' ? 'GLOBAL' : 'LOCAL'; b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); say('Gizmo space: ' + b.textContent + (k === 'world' && S.gizmo === 'scale' ? ' (MOVE / ROTATE; SIZE stays local)' : '')); }; $('spaceRow').appendChild(b); }
-for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
-for (const v of [0, 5, 15, 45, 90]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.r = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); } // ROTATE gizmo: the SNAP row snaps the turn
+const snapSet = k => v => { S[k] = v; refreshLeft(); syncProxy(); }, ROT = [0, 5, 15, 45, 90].map(v => [v, v ? v + '°' : 'OFF']);
+const snapMv = choiceRow('SNAP', [0, 0.05, 0.1, 0.25, 0.5].map(v => [v, v ? String(v) : 'OFF']), () => S.snap, snapSet('snap'), { custom: true, step: 0.01, unit: 'stud step' });
+const snapRt = choiceRow('SNAP °', ROT, () => S.rsnap, snapSet('rsnap'), { custom: true, step: 1, unit: 'angle (degrees)' }); // ROTATE gizmo: the SNAP row snaps the turn
+const rsnapR = choiceRow('ROT SNAP', ROT, () => S.rsnap, snapSet('rsnap'), { custom: true, step: 1, unit: 'angle (degrees)' });
+$('snapRows').append(snapMv, snapRt); $('rsnapRows').append(rsnapR);
 for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
-for (const v of [0, 5, 15, 45, 90]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
 { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="cap">LINK</span>';
   const bs = [[1, 'ON'], [0, 'OFF']].map(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { S.addGap = v; refreshLeft(); }; r.appendChild(b); return [v, b]; });
   r.insertAdjacentHTML('beforeend', '<span class="note">ON: the new block is linked, pull it away and the link shows</span>'); $('addAdv').appendChild(r);
@@ -3162,9 +3001,8 @@ function refreshLeft() {
   for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === S.mode);
   for (const b of $('gizmoRow').children) b.classList.toggle('on', b.dataset.g === S.gizmo);
   for (const b of $('spaceRow').children) b.classList.toggle('on', b.dataset.s === S.space);
-  const rot = S.gizmo === 'rotate'; $('snapRow').previousElementSibling.textContent = rot ? 'SNAP °' : 'SNAP';
-  for (const b of $('snapRow').children) { const isR = b.dataset.r !== undefined; b.classList.toggle('hide', isR !== rot); b.classList.toggle('on', isR ? +b.dataset.r === S.rsnap : +b.dataset.v === S.snap); }
-  for (const b of $('rsnapRow').children) b.classList.toggle('on', +b.dataset.v === S.rsnap);
+  const rot = S.gizmo === 'rotate'; snapMv.classList.toggle('hide', rot); snapRt.classList.toggle('hide', !rot);
+  for (const r of [snapMv, snapRt, rsnapR]) r.refresh();
   for (const b of $('snapToRow').children) b.classList.toggle('on', !!S[b.dataset.k]);
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
   for (const b of $('libGrid').children) b.classList.toggle('on', b.dataset.l === S.limb);
@@ -3210,7 +3048,7 @@ function renderVbar() {
   const wk = document.createElement('button'); wk.textContent = 'WALK'; wk.className = walk ? 'on' : ''; wk.title = 'Preview: the IK legs walk in place'; wk.onclick = toggleWalk; $('vbar').appendChild(wk);
   const hp = document.createElement('button'); hp.textContent = '? TIPS'; hp.onclick = () => showTips(0); $('vbar').appendChild(hp);
   const ky = document.createElement('button'); ky.textContent = 'KEYS'; ky.title = 'Every shortcut (key ?)'; ky.onclick = showKeys; $('vbar').appendChild(ky);
-  for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); UI[cls] = $('app').classList.contains(cls); if (UI.layout) UI.layout[cls] = UI[cls]; saveUI(); renderVbar(); }; $('vbar').appendChild(x); }
+  for (const [cls, name] of [['noL', 'TOOLS'], ['noR', 'PARTS']]) { const hid = $('app').classList.contains(cls), x = document.createElement('button'); x.textContent = (hid ? 'SHOW ' : 'HIDE ') + name; x.onclick = () => { $('app').classList.toggle(cls); saveLayout(); renderVbar(); }; $('vbar').appendChild(x); }
 }
 
 // ---------------------------------------------------------------- UI: parts tree + properties
@@ -3302,158 +3140,36 @@ function toggles(host, caption, items, get, set) {
   for (const [v, label] of items) { const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', get() === v); b.onclick = () => edit(() => set(v), caption + ' ' + label); row.appendChild(b); }
   host.appendChild(row);
 }
-// collapsible boxes and ADVANCED OPTIONS, remembered between visits (keyed by the box title)
-const UI = (() => { try { return JSON.parse(localStorage.getItem(LS + 'UI')) || {}; } catch (e) { return {}; } })();
-UI.closed = UI.closed || {}; UI.adv = UI.adv || {};
-function saveUI() { try { localStorage.setItem(LS + 'UI', JSON.stringify(UI)); } catch (e) {} }
-const SHUT = new Set(['// REFERENCE IMAGE', '// REPEAT', '// HISTORY', '// COMPARE', '// PATTERNS', '// POSES + ANIMATION', '// COLORS + VARIANTS']); // closed until opened once
-if ((UI.uiv || 0) < 19) { // v19: a simpler first look, once (an older saved layout stays under WINDOW > Workspace > My old layout)
-  if (UI.layout) { UI.workspaces = UI.workspaces || {}; UI.workspaces['My old layout'] = UI.layout; delete UI.layout; }
-  for (const k of SHUT) delete UI.closed[k]; UI.uiv = 19; saveUI(); }
-const boxKey = b => b.querySelector(':scope > .t').textContent;
-function initBox(b) {
-  const k = boxKey(b), t = b.querySelector(':scope > .t'), ik = iconKey(k);
-  if (ik && !t.querySelector('.ic')) { t.insertAdjacentHTML('afterbegin', icon(ik)); t.classList.add('hasIc'); }
-  t.tabIndex = 0; t.setAttribute('role', 'button');
-  b.classList.toggle('closed', k in UI.closed ? UI.closed[k] : SHUT.has(k));
-  t.setAttribute('aria-expanded', String(!b.classList.contains('closed')));
-  for (const d of b.querySelectorAll('details.adv')) initAdv(d, k);
-}
-function initAdv(d, k) { d.open = !!UI.adv[k]; d.ontoggle = () => { UI.adv[k] = d.open; saveUI(); }; }
-function toggleBox(t) { const b = t.parentElement, shut = !b.classList.contains('closed'); b.classList.toggle('closed', shut); t.setAttribute('aria-expanded', String(!shut)); UI.closed[boxKey(b)] = shut; saveUI(); }
-document.addEventListener('click', e => { const t = e.target.closest('.side .box > .t, #floats .box > .t'); if (t && performance.now() - paneMoved > 300) toggleBox(t); });
-document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.side .box > .t, #floats .box > .t'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleBox(t); } }, true);
-function adv(host) { // an ADVANCED OPTIONS fold inside a props box; returns where its rows go
-  const d = document.createElement('details'); d.className = 'adv'; d.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>';
-  host.appendChild(d); initAdv(d, boxKey(host.closest('.box'))); return d.lastChild;
-}
-function section(title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${title}</div>`; $('props').appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
+// boxes, docks, floating panels, menus, Z wheel, themes, colour popup: the shared RoUlti kit (../shared/forge-ui.js)
+const SHUT = ['// REFERENCE IMAGE', '// REPEAT', '// HISTORY', '// COMPARE', '// PATTERNS', '// POSES + ANIMATION', '// COLORS + VARIANTS']; // closed until opened once
+try { // v19: a simpler first look, once (an older saved layout stays under WINDOW > Workspace > My old layout)
+  const u = JSON.parse(localStorage.getItem(LS + 'UI')) || {};
+  if ((u.uiv || 0) < 19) { if (u.layout) { u.workspaces = u.workspaces || {}; u.workspaces['My old layout'] = u.layout; delete u.layout; } for (const k of SHUT) if (u.closed) delete u.closed[k]; u.uiv = 19; localStorage.setItem(LS + 'UI', JSON.stringify(u)); }
+} catch (e) {}
+function section(title, open) { return K.section($('props'), title, open); }
 for (const t of ['click', 'input', 'change']) $('props').addEventListener(t, () => { panelAct = true; setTimeout(() => panelAct = false); }, true);
-for (const b of document.querySelectorAll('#left .box, #right > .box')) initBox(b);
-if (UI.noL) $('app').classList.add('noL'); if (UI.noR) $('app').classList.add('noR');
+let viewHex = 0x0a1030;
+function themeView(c) { // the theme in the 3D view: background + grid lines
+  viewHex = new THREE.Color(c.view).getHex(); if (!S.sil) scene.background.setHex(viewHex);
+  const ca = grid.geometry.attributes.color, mid = new THREE.Color(c.mid), line = new THREE.Color(c.line);
+  if (!grid.userData.c0) grid.userData.c0 = ca.array.slice();
+  const c0 = grid.userData.c0, rs = c0.filter((_, i) => i % 3 === 0), thr = (Math.max(...rs) + Math.min(...rs)) / 2;
+  for (let i = 0; i < ca.count; i++) (c0[i * 3] > thr ? mid : line).toArray(ca.array, i * 3);
+  ca.needsUpdate = true;
+}
+K.setup({ key: LS, say, shut: SHUT, context: ['// PART CREATOR', '// ADD', '// PAINT', '// LOOP CUT'], onTheme: themeView, onColour: on => { S.picking = on; rebuild(); } }); // selection tint hides while picking a colour
+if (!UI.layout) for (const c of ['noL', 'noR']) if (UI[c]) $('app').classList.add(c); // a dock hidden before layouts were saved
 
-// ---------------------------------------------------------------- LAYOUT: docks on all four sides of the view. Left / right hold columns, top / bottom hold rows,
-// each full of panels; drag a title to move a panel: into a column / row, onto an edge (= a new column / row), or over the view (= floating)
-const panes = () => [...document.querySelectorAll('.box[data-pane]')];
-const CONTEXT = new Set(['// PART CREATOR', '// ADD', '// PAINT', '// LOOP CUT']); // show up with their tool
-for (const b of document.querySelectorAll('#left > .box, #right > .box')) b.dataset.pane = boxKey(b);
-const DOCKS = { L: 'dockL', R: 'dockR', T: 'dockT', B: 'dockB' }, ROWS = d => d === 'T' || d === 'B', INNER = { L: true, R: false, T: true, B: false }; // INNER: the view is after the dock's last child
-const DOCK_NAMES = { L: 'left', R: 'right', T: 'top', B: 'bottom' };
-const cols = d => [...$(DOCKS[d]).children].filter(c => c.classList.contains('side'));
-function newCol(d, size) { const c = document.createElement('aside'); c.className = 'side ' + (ROWS(d) ? 'rowd' : 'col'); c.style[ROWS(d) ? 'height' : 'width'] = (size || (ROWS(d) ? 230 : 290)) + 'px'; return c; }
-function tidyDocks() { // empty columns / rows go; each keeps one splitter on its view side
-  for (const d of 'LRTB') { const k = $(DOCKS[d]); k.querySelectorAll(':scope > .dsplit').forEach(x => x.remove());
-    for (const c of cols(d)) { if (!c.querySelector(':scope > .box[data-pane]')) { c.remove(); continue; }
-      const sp = document.createElement('div'); sp.className = 'dsplit'; sp.title = 'Drag: ' + (ROWS(d) ? 'height' : 'width'); k.insertBefore(sp, INNER[d] ? c.nextSibling : c); hookSplit(sp, c, d); } }
-}
-function hookSplit(sp, c, d) {
-  sp.onpointerdown = e => { const R = ROWS(d), p0 = R ? e.clientY : e.clientX, s0 = R ? c.offsetHeight : c.offsetWidth, sg = INNER[d] ? 1 : -1; sp.setPointerCapture(e.pointerId);
-    sp.onpointermove = ev => { c.style[R ? 'height' : 'width'] = Math.round(Math.max(R ? 80 : 180, Math.min(R ? innerHeight * 0.7 : 900, s0 + ((R ? ev.clientY : ev.clientX) - p0) * sg))) + 'px'; };
-    sp.onpointerup = () => { sp.onpointermove = sp.onpointerup = null; saveLayout(); }; };
-}
-function layoutNow() {
-  const a = $('app'), L = { v: 2, docks: {}, float: {}, hid: [] };
-  for (const d of 'LRTB') { L.docks[d] = cols(d).map(c => ({ size: parseFloat(c.style[ROWS(d) ? 'height' : 'width']) || 0, panes: [...c.children].filter(x => x.dataset && x.dataset.pane).map(x => x.dataset.pane) })); L['no' + d] = a.classList.contains('no' + d); }
-  for (const b of panes()) { const k = b.dataset.pane; if (b.classList.contains('gone')) L.hid.push(k);
-    if (b.parentElement.id === 'floats') L.float[k] = [parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0, b.offsetWidth || parseFloat(b.style.width) || 290, parseFloat(b.style.height) || 0]; }
-  return L;
-}
-tidyDocks();
-const LAYOUT0 = layoutNow(); // the built-in layout (RESET)
-function applyLayout(L) {
-  if (!L.v) L = { docks: { L: [{ size: parseFloat(L.lw) || 286, panes: L.left || [] }], R: [{ size: parseFloat(L.rw) || 316, panes: L.right || [] }] }, float: L.float, hid: L.hid, noL: L.noL, noR: L.noR }; // saved by the one-column version
-  const a = $('app'), by = new Map(panes().map(b => [b.dataset.pane, b])), hold = document.createDocumentFragment();
-  for (const b of by.values()) { b.classList.remove('gone', 'dragging'); b.style.cssText = ''; hold.appendChild(b); }
-  for (const d of 'LRTB') { for (const c of cols(d)) c.remove();
-    for (const col of (L.docks || {})[d] || []) { const c = newCol(d, col.size); for (const k of col.panes) { const b = by.get(k); if (b && b.parentNode === hold) c.appendChild(b); } if (c.children.length) $(DOCKS[d]).appendChild(c); } }
-  for (const [k, [x, y, w, h]] of Object.entries(L.float || {})) { const b = by.get(k); if (!b || b.parentNode !== hold) continue; $('floats').appendChild(b); placeFloat(b, x, y, w, h); }
-  if (hold.children.length) { let c = cols('L')[0] || cols('R')[0]; if (!c) { c = newCol('L'); $('dockL').appendChild(c); } c.append(...hold.children); } // panels newer than the saved layout
-  for (const k of L.hid || []) if (by.has(k)) by.get(k).classList.add('gone');
-  for (const d of 'LRTB') a.classList.toggle('no' + d, !!L['no' + d]); UI.noL = !!L.noL; UI.noR = !!L.noR;
-  tidyDocks();
-}
-function placeFloat(b, x, y, w, h) { b.style.width = Math.max(200, w || 290) + 'px'; if (h) b.style.height = h + 'px';
-  b.style.left = Math.max(0, Math.min(innerWidth - 80, x)) + 'px'; b.style.top = Math.max(30, Math.min(innerHeight - 30, y)) + 'px'; }
-function saveLayout() { UI.layout = layoutNow(); saveUI(); }
-if (UI.layout) applyLayout(UI.layout);
-let pdrag = null, paneMoved = 0;
-document.addEventListener('pointerdown', e => {
-  const fb = e.target.closest && e.target.closest('#floats > .box'); if (fb && fb !== $('floats').lastElementChild) $('floats').appendChild(fb); // click a float = to the front
-  const t = e.target.closest && e.target.closest('.box[data-pane] > .t'); if (!t || e.button !== 0 || e.target.closest('button,input,select')) return;
-  pdrag = { b: t.parentElement, x: e.clientX, y: e.clientY, on: false };
-});
-function dropSpot(x, y, b) { // { c, before }: into a column / row; { d, at }: a new column / row; null: float
-  const a = $('app'), E = 26, inR = r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-  for (const d of 'LRTB') { if (a.classList.contains('no' + d)) continue; const R = ROWS(d);
-    for (const c of cols(d)) { const r = c.getBoundingClientRect(); if (!inR(r)) continue;
-      const lo = R ? y - r.top : x - r.left, hi = R ? r.bottom - y : r.right - x;
-      if (lo < E || hi < E) { const after = hi < lo; // its edge: a new column / row beside it
-        return { d, at: after ? c.nextSibling : c, mark: R ? [r.left, (after ? r.bottom : r.top) - 3, r.width, 6] : [(after ? r.right : r.left) - 3, r.top, 6, r.height] }; }
-      let before = null, m = null;
-      for (const q of [...c.children].filter(q => q !== b && q.dataset && q.dataset.pane && q.offsetParent)) { const qr = q.getBoundingClientRect();
-        if (R ? x < qr.left + qr.width / 2 : y < qr.top + qr.height / 2) { before = q; m = (R ? qr.left : qr.top) - 5; break; } m = (R ? qr.right : qr.bottom) + 3; }
-      if (m == null) m = (R ? r.left : r.top) + 6;
-      return { c, before, mark: R ? [m, r.top + 6, 3, r.height - 12] : [r.left + 8, m, r.width - 16, 3] }; } }
-  const v = $('view').getBoundingClientRect(); if (!inR(v)) return null;
-  const Z = 48, z = x - v.left < Z ? 'L' : v.right - x < Z ? 'R' : y - v.top < Z ? 'T' : v.bottom - y < Z ? 'B' : '';
-  if (!z) return null; // the middle of the view: float
-  return { d: z, at: INNER[z] ? null : $(DOCKS[z]).firstChild, mark: z === 'L' ? [v.left, v.top, 6, v.height] : z === 'R' ? [v.right - 6, v.top, 6, v.height] : z === 'T' ? [v.left, v.top, v.width, 6] : [v.left, v.bottom - 6, v.width, 6] };
-}
-addEventListener('pointermove', e => {
-  if (!pdrag) return;
-  const b = pdrag.b;
-  if (!pdrag.on) { if (Math.hypot(e.clientX - pdrag.x, e.clientY - pdrag.y) < 6) return;
-    const r = b.getBoundingClientRect(); pdrag.on = true; pdrag.ox = Math.min(e.clientX - r.left, 260); pdrag.oy = e.clientY - r.top;
-    if (b.parentElement.id !== 'floats') { $('floats').appendChild(b); b.style.width = Math.max(240, Math.min(320, r.width)) + 'px'; b.style.height = ''; }
-    b.classList.add('dragging'); document.body.style.cursor = 'grabbing'; document.body.style.userSelect = 'none'; getSelection().removeAllRanges(); }
-  b.style.left = (e.clientX - pdrag.ox) + 'px'; b.style.top = (e.clientY - pdrag.oy) + 'px';
-  const sp = dropSpot(e.clientX, e.clientY, b), m = $('dropMark');
-  if (sp) { const [l, t, w, h] = sp.mark; Object.assign(m.style, { display: 'block', left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' }); } else m.style.display = 'none';
-});
-addEventListener('pointerup', e => {
-  if (!pdrag) { if (e.target.closest && e.target.closest('#floats > .box')) saveLayout(); return; } // a float was resized
-  const { b, on } = pdrag; pdrag = null; if (!on) return;
-  paneMoved = performance.now(); b.classList.remove('dragging'); document.body.style.cursor = document.body.style.userSelect = ''; $('dropMark').style.display = 'none';
-  const sp = dropSpot(e.clientX, e.clientY, b), nm = b.dataset.pane.replace('// ', '');
-  if (sp && sp.d) { const c = newCol(sp.d); b.style.cssText = ''; c.appendChild(b); $(DOCKS[sp.d]).insertBefore(c, sp.at || null); $('app').classList.remove('no' + sp.d);
-    say(nm + ': new ' + DOCK_NAMES[sp.d] + (ROWS(sp.d) ? ' row' : ' column') + ' (drag its inner edge to size it)'); }
-  else if (sp) { sp.c.insertBefore(b, sp.before); b.style.cssText = ''; say(nm + ' docked'); }
-  else { placeFloat(b, parseFloat(b.style.left), parseFloat(b.style.top), b.offsetWidth); say(nm + ' floating: drag its title to a side, an edge or into a column to dock it'); }
-  tidyDocks(); saveLayout();
-});
 // ---------------------------------------------------------------- SHADING (hold Z): RENDERED / SOLID / WIREFRAME / SILHOUETTE
 const SHADES = [['render', 'Rendered'], ['solid', 'Solid'], ['wire', 'Wireframe'], ['sil', 'Silhouette']];
 const curShade = () => S.sil ? 'sil' : S.shade;
 function setShade(v) { S.sil = v === 'sil'; S.shade = v === 'sil' ? 'render' : v; mats.clear(); changed(); renderVbar();
   say({ render: 'Rendered: colours', solid: 'Solid: shape only, no colours', wire: 'Wireframe: box select goes through', sil: 'Silhouette: only the outline counts' }[v]); }
-let pie = null, lastPtr = null;
-addEventListener('pointermove', e => { lastPtr = [e.clientX, e.clientY]; if (pie) pieAim(e.clientX, e.clientY); }, true);
-function pieAim(x, y) { const dx = x - pie.x, dy = y - pie.y, far = Math.hypot(dx, dy) > 28;
-  pie.hi = !far ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'wire' : 'solid') : (dy < 0 ? 'render' : 'sil');
-  for (const b of $('pie').querySelectorAll('button')) b.classList.toggle('hi', b.dataset.v === pie.hi);
-  const pt = $('pie').querySelector('.pt'), a = Math.atan2(dy, dx); pt.style.display = far ? 'block' : 'none'; pt.style.transform = `translate(${Math.cos(a) * 13}px,${Math.sin(a) * 13}px)`; }
-function openPie() {
-  const v = $('view').getBoundingClientRect(), inV = lastPtr && lastPtr[0] >= v.left && lastPtr[0] <= v.right && lastPtr[1] >= v.top && lastPtr[1] <= v.bottom;
-  const x = Math.min(Math.max(inV ? lastPtr[0] : (v.left + v.right) / 2, 150), innerWidth - 150), y = Math.min(Math.max(inV ? lastPtr[1] : (v.top + v.bottom) / 2, 110), innerHeight - 100);
-  pie = { x, y, t: performance.now(), hi: null }; const el = $('pie'); el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.remove('hide');
-  for (const b of el.querySelectorAll('button')) { b.classList.toggle('cur', b.dataset.v === curShade()); b.classList.remove('hi'); } el.querySelector('.pt').style.display = 'none';
-}
-function closePie(v) { if (!pie) return; pie = null; $('pie').classList.add('hide'); if (v) setShade(v); }
-for (const b of $('pie').querySelectorAll('button')) b.onclick = () => closePie(b.dataset.v);
-addEventListener('keydown', e => {
-  if (pie && e.key === 'Escape') { e.stopPropagation(); return closePie(); }
-  if (e.key.toLowerCase() !== 'z' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || pie) return;
-  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
-  e.preventDefault(); openPie();
-}, true);
-addEventListener('keyup', e => { if (!pie || e.key.toLowerCase() !== 'z') return; if (pie.hi) closePie(pie.hi); else if (performance.now() - pie.t > 350) closePie(); }); // held: release picks; tapped: stays open for a click
-addEventListener('pointerdown', e => { if (pie && !e.target.closest('#pie')) { e.stopPropagation(); e.preventDefault(); pieAim(e.clientX, e.clientY); closePie(pie.hi); } }, true); // a click while aiming picks that one
+K.pie({ caption: 'SHADING', items: [['render', 'RENDERED'], ['wire', 'WIREFRAME'], ['solid', 'SOLID'], ['sil', 'SILHOUETTE']], cur: curShade, pick: setShade });
 
 // ---------------------------------------------------------------- MENU BAR: FILE / EDIT / VIEW / WINDOW / PREFERENCES / HELP
 const btnItem = (id, l, k) => ({ l, k, f: () => $(id) && $(id).click(), on: () => $(id) && $(id).classList.contains('on') ? true : undefined });
-const rowItems = id => [...$(id).querySelectorAll('button')].map(b => ({ l: b.textContent, f: () => b.click(), on: () => b.classList.contains('on') }));
-const SEP = { sep: true };
-function workspaces() { return UI.workspaces || (UI.workspaces = {}); }
+const rowItems = id => K.rowItems($(id));
 const MENUS = {
   FILE: () => [btnItem('bNew', 'New'), { l: 'New from starter', sub: () => [btnItem('bWyrm', 'Wyrm'), btnItem('bDeer', 'Deer'), SEP, ...rowItems('bodyRow').map(i => ({ ...i, on: undefined }))] }, SEP,
     btnItem('bOpen', 'Open…'), btnItem('bSave', 'Save project file'), btnItem('bExport', 'Export ZIP (GLB + colours)'), SEP,
@@ -3467,87 +3183,13 @@ const MENUS = {
     { l: 'View buttons (top left)', f: () => { UI.noVbar = !UI.noVbar; $('vbar').style.display = UI.noVbar ? 'none' : ''; saveUI(); }, on: () => !UI.noVbar },
     { l: 'VFX preview', f: () => { UI.noVfx = !UI.noVfx; saveUI(); }, on: () => !UI.noVfx },
     { l: 'Quick bar (icons over the selected part)', f: () => { UI.noQbar = !UI.noQbar; saveUI(); renderQbar(); }, on: () => !UI.noQbar }],
-  WINDOW: () => [...panes().filter(b => !CONTEXT.has(b.dataset.pane)).map(b => ({ l: b.dataset.pane.replace('// ', ''), ic: iconKey(b.dataset.pane), on: () => !b.classList.contains('gone'),
-      f: () => { b.classList.toggle('gone'); if (!b.classList.contains('gone')) { b.classList.remove('closed'); b.scrollIntoView({ block: 'nearest' }); } saveLayout(); } })), SEP,
-    ...[['noL', 'Left dock'], ['noR', 'Right dock'], ['noT', 'Top dock'], ['noB', 'Bottom dock']].map(([c, l]) => ({ l, on: () => !$('app').classList.contains(c), f: () => { $('app').classList.toggle(c); UI[c] = $('app').classList.contains(c); saveLayout(); renderVbar(); } })), SEP,
-    { l: 'Workspace', sub: () => [{ l: 'Default', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Default layout'); } }, ...Object.keys(workspaces()).map(n => ({ l: n, f: () => { applyLayout(workspaces()[n]); saveLayout(); say('Workspace ' + n); } })), SEP,
-      { l: 'Save current as…', f: () => { const n = (prompt('Workspace name (e.g. Modeling, Painting, Animating)') || '').trim().slice(0, 24); if (n) { workspaces()[n] = layoutNow(); saveUI(); say('Workspace ' + n + ' saved'); } } },
-      { l: 'Delete…', f: () => { const n = prompt('Delete which workspace? ' + Object.keys(workspaces()).join(', ')); if (n && workspaces()[n]) { delete workspaces()[n]; saveUI(); say('Workspace ' + n + ' deleted'); } } }] },
-    { l: 'Show all panels', f: () => { panes().forEach(b => b.classList.remove('gone')); saveLayout(); } },
-    { l: 'Dock all floating panels', f: () => { let c = cols('R')[0] || cols('L')[0]; if (!c) { c = newCol('R'); $('dockR').appendChild(c); } [...$('floats').children].forEach(b => { b.style.cssText = ''; c.appendChild(b); }); tidyDocks(); saveLayout(); } },
-    { l: 'Reset layout', f: () => { applyLayout(LAYOUT0); saveLayout(); say('Layout reset'); } }],
+  WINDOW: () => windowItems().map(it => / dock$/.test(it.l || '') ? { ...it, f: () => { it.f(); renderVbar(); } } : it),
   PREFERENCES: () => [{ l: 'Theme…', f: toggleTheme }, SEP, btnItem('bLink', 'Auto link', 'L'), btnItem('bBones', 'Bones in GLB'), btnItem('bLodFiles', 'LOD files on export'), SEP,
-    { l: 'Detail', sub: () => rowItems('detailRow') }, { l: 'Snap', sub: () => rowItems('snapRow') }, { l: 'Rotate snap', sub: () => rowItems('rsnapRow') }, { l: 'Gizmo space', sub: () => rowItems('spaceRow') }, { l: 'Snap to', sub: () => rowItems('snapToRow') }],
+    { l: 'Detail', sub: () => rowItems('detailRow') }, { l: 'Snap', sub: () => K.rowItems(S.gizmo === 'rotate' ? snapRt : snapMv) }, { l: 'Rotate snap', sub: () => K.rowItems(rsnapR) }, { l: 'Gizmo space', sub: () => rowItems('spaceRow') }, { l: 'Snap to', sub: () => rowItems('snapToRow') }],
   HELP: () => [{ l: 'Shortcuts', k: '?', f: showKeys }, { l: 'Tips', f: () => showTips(0) }],
 };
-function buildMenu(items) {
-  const m = document.createElement('div'); m.className = 'menu';
-  for (const it of items) {
-    if (it.sep) { m.appendChild(Object.assign(document.createElement('div'), { className: 'msep' })); continue; }
-    const r = document.createElement('div'), on = it.on ? it.on() : undefined; r.className = 'mi' + (it.sub ? ' sub' : '');
-    r.innerHTML = `<span class="ck">${on ? '✓' : ''}</span>${it.ic ? icon(it.ic) : ''}<span>${esc(it.l)}</span><span class="k">${it.sub ? '▸' : esc(it.k || '')}</span>`;
-    if (it.sub) r.appendChild(buildMenu(it.sub())); else r.onclick = e => { e.stopPropagation(); closeMenus(); it.f(); };
-    m.appendChild(r);
-  }
-  return m;
-}
-let openTop = null;
-function closeMenus() { document.querySelectorAll('#menubar > .menu').forEach(m => m.remove()); document.querySelectorAll('#menubar .top').forEach(t => t.classList.remove('open')); openTop = null; }
-function openMenu(t) { closeMenus(); openTop = t; t.classList.add('open'); const m = buildMenu(MENUS[t.dataset.m]()); m.style.left = t.offsetLeft + 'px'; m.style.top = '30px'; $('menubar').appendChild(m); }
-for (const k of Object.keys(MENUS)) { const t = document.createElement('button'); t.className = 'top'; t.textContent = k[0] + k.slice(1).toLowerCase(); t.dataset.m = k;
-  t.onclick = e => { e.stopPropagation(); openTop === t ? closeMenus() : openMenu(t); }; t.onmouseenter = () => { if (openTop && openTop !== t) openMenu(t); }; $('menus').appendChild(t); }
-document.addEventListener('pointerdown', e => { if (openTop && !e.target.closest('#menubar')) closeMenus(); });
-addEventListener('keydown', e => { if (openTop && e.key === 'Escape') { closeMenus(); e.stopPropagation(); } }, true);
+menuBar(MENUS);
 if (UI.noVbar) $('vbar').style.display = 'none';
-// colour themes for the page (kept between visits): presets, or CUSTOM from three colours
-const THEMES = {
-  SLATE: { bg: '#0a0c0f', panel: '#11151a', accent: '#8ea3b8', view: '#0a1030' },
-  ICE: { bg: '#08111a', panel: '#0d1922', accent: '#7fc4e8', view: '#06182c' },
-  EMBER: { bg: '#120c0a', panel: '#1a1210', accent: '#d9925c', view: '#1c0f0c' },
-  MOSS: { bg: '#0a0f0b', panel: '#111a13', accent: '#8fbf8a', view: '#0b1a10' },
-  ROSE: { bg: '#120a10', panel: '#1a1018', accent: '#d68fb5', view: '#1a0c1c' },
-  MONO: { bg: '#0b0b0b', panel: '#151515', accent: '#b0b0b0', view: '#161616' },
-  LIGHT: { bg: '#e6eaef', panel: '#f7f8fa', accent: '#46688a', view: '#cdd6e0', light: true },
-};
-let viewHex = 0x0a1030;
-function applyTheme() {
-  const t = Object.assign({}, THEMES.SLATE, THEMES[UI.theme] || {}, UI.theme === 'CUSTOM' ? UI.custom : {});
-  const C = h => new THREE.Color(h), mix = (a, b, f) => '#' + C(a).lerp(C(b), f).getHexString();
-  const lt = !!t.light, ink = lt ? '#ffffff' : '#07080a', far = lt ? '#000000' : '#ffffff';
-  const v = { bg: t.bg, panel: t.panel, accent: t.accent, view: t.view, ink, hover: mix(t.panel, t.accent, 0.13), pri: mix(t.panel, t.accent, 0.16),
-    light: mix(t.accent, far, 0.6), dim: mix(t.accent, t.bg, 0.45), faint: mix(t.accent, t.panel, 0.75), text: mix(t.accent, far, 0.75), tdim: mix(t.accent, t.bg, 0.2) };
-  const st = document.documentElement.style;
-  for (const k in v) st.setProperty('--' + k, v[k]);
-  const a = C(t.accent); st.setProperty('--accRGB', [a.r, a.g, a.b].map(x => Math.round(x * 255)).join(','));
-  st.setProperty('color-scheme', lt ? 'light' : 'dark');
-  viewHex = C(t.view).getHex(); if (!S.sil) scene.background.setHex(viewHex);
-  const ca = grid.geometry.attributes.color, mid = C(mix(t.view, t.accent, 0.42)), line = C(mix(t.view, t.accent, 0.16)); // grid lines in the theme
-  if (!grid.userData.c0) grid.userData.c0 = ca.array.slice();
-  const c0 = grid.userData.c0, rs = c0.filter((_, i) => i % 3 === 0), thr = (Math.max(...rs) + Math.min(...rs)) / 2;
-  for (let i = 0; i < ca.count; i++) (c0[i * 3] > thr ? mid : line).toArray(ca.array, i * 3);
-  ca.needsUpdate = true;
-}
-function toggleTheme() {
-  const old = $('themeBox'); if (old) { old.remove(); return; }
-  const b = document.createElement('div'); b.id = 'themeBox'; b.className = 'box';
-  b.innerHTML = '<div class="t">// THEME</div>';
-  const r = document.createElement('div'); r.className = 'row';
-  for (const k of [...Object.keys(THEMES), 'CUSTOM']) {
-    const x = document.createElement('button'); x.textContent = k; x.classList.toggle('on', (UI.theme || 'SLATE') === k);
-    if (THEMES[k]) x.style.borderLeft = '6px solid ' + THEMES[k].accent;
-    x.onclick = () => { UI.theme = k; if (k === 'CUSTOM' && !UI.custom) UI.custom = { bg: '#0a0c0f', panel: '#11151a', accent: '#8ea3b8', view: '#0a1030' }; saveUI(); applyTheme(); toggleTheme(); toggleTheme(); };
-    r.appendChild(x);
-  }
-  b.appendChild(r);
-  if (UI.theme === 'CUSTOM') for (const [k, cap] of [['accent', 'ACCENT'], ['panel', 'PANELS'], ['bg', 'PAGE'], ['view', 'VIEW']]) {
-    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = `<span class="cap">${cap}</span>`;
-    const c = document.createElement('input'); c.type = 'color'; c.value = UI.custom[k]; c.oninput = () => { UI.custom[k] = c.value; applyTheme(); }; c.onchange = saveUI;
-    row.appendChild(c); b.appendChild(row);
-  }
-  const cl = document.createElement('div'); cl.className = 'row'; const x = document.createElement('button'); x.textContent = 'CLOSE'; x.className = 'pri'; x.onclick = toggleTheme; cl.appendChild(x); b.appendChild(cl);
-  $('view').appendChild(b);
-}
-applyTheme();
 function renderProps() {
   propInputs.length = 0; $('props').innerHTML = '';
   const p = byId(S.sel);
@@ -3834,34 +3476,24 @@ function changed(fromInput) { if (fromInput && liveFan) fanOut(liveFan); if (wal
 function changedSel() { hoverMark = null; rebuild(); syncProxy(); renderTree(); renderProps(); renderLayers(); refreshLeft(); renderQbar(); }
 // QUICK BAR: round icons over the selected part; a click opens that spot of the PART PANEL, scrolls to it and makes it flash
 function renderQbar() {
-  const q = $('qbar'), p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => t === 'vfx' || (t === 'link' ? p.parent && p.kind !== 'chain' : $('props').querySelector(`[data-q="${t}"]`))) : [], n = multiParts().length;
-  const key = p ? [p.id, p.name, n, !!linkOf(p), ...has.map(x => x[0])].join('|') : '';
-  if (key === qbFor) return; qbFor = key; q.innerHTML = ''; q.classList.toggle('on', !!p); if (!p) return;
-  q.insertAdjacentHTML('beforeend', `<span class="nm">${esc(p.name)}${n ? ' + ' + n + ' more' : ''}</span>`);
-  has.forEach(([t, ik, l], i) => { const b = document.createElement('button'); if (t === 'link') l = linkOf(p) ? 'UNLINK' : 'LINK';
-    b.dataset.l = l; b.title = t === 'link' ? (l === 'LINK' ? 'LINK: put a link (bendy segment) between this part and its parent' : 'UNLINK: take the link away, the part stays where it is') : l + ': show it in the PART PANEL'; b.style.setProperty('--c', ICONS[ik][0]);
-    if (t === 'link' && l === 'UNLINK') b.style.opacity = 0.75;
-    b.style.animationDelay = (60 + i * 45) + 'ms'; b.innerHTML = icon(ik); b.onclick = () => t === 'vfx' ? jumpVfx() : t === 'link' ? toggleLink() : jumpTo(t); q.appendChild(b); });
+  const p = !UI.noQbar && byId(S.sel), has = p ? QB.filter(([t]) => t === 'vfx' || (t === 'link' ? p.parent && p.kind !== 'chain' : $('props').querySelector(`[data-q="${t}"]`))) : [], n = multiParts().length;
+  if (!p) return qb.set(null);
+  qb.set(p.name + (n ? ' + ' + n + ' more' : ''), has.map(([t, ik, l]) => { const un = t === 'link' && !!linkOf(p);
+    return [un ? 'unlink' : t, ik, t === 'link' ? (un ? 'UNLINK' : 'LINK') : l, () => t === 'vfx' ? jumpVfx() : t === 'link' ? toggleLink() : jumpTo(t),
+      t === 'link' ? (un ? 'UNLINK: take the link away, the part stays where it is' : 'LINK: put a link (bendy segment) between this part and its parent') : l + ': show it in the PART PANEL']; }));
+  const u = $('qbar').querySelector('[data-l="UNLINK"]'); if (u) u.style.opacity = 0.75;
 }
-function showPane(b) { const dk = b.closest('.dock'); b.classList.remove('gone'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
-function jumpTo(t) {
-  showPane($('propsBox'));
-  const el = $('props').querySelector(`[data-q="${t}"]`); if (!el) return;
-  const sec = el.closest('.box'); if (sec && sec.classList.contains('closed')) toggleBox(sec.querySelector(':scope > .t'));
-  const d = el.closest('details'); if (d) d.open = true;
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
-}
+function jumpTo(t) { const el = $('props').querySelector(`[data-q="${t}"]`); if (el) K.flash(el); else showPane($('propsBox')); } // open its box, scroll to it, flash
 function placeQbar() { // every frame: follow the part on screen; hidden while dragging, editing a wing alone, walking or playing a clip
-  const q = $('qbar'); if (!q.classList.contains('on')) return;
-  const p = byId(S.sel); if (!p || dragging || cdrag || pdrag || S.wedit || walk || S.anim) { q.style.visibility = 'hidden'; return; }
+  if (!$('qbar').classList.contains('on')) return;
+  const p = byId(S.sel); if (!p || dragging || cdrag || K.pdrag || S.wedit || walk || S.anim) return qb.place(null);
   qbox.makeEmpty(); for (const m of meshList) if (m.userData.pid === p.id && !m.userData.mir && !m.userData.decal) qbox.expandByObject(m);
-  if (qbox.isEmpty()) { q.style.visibility = 'hidden'; return; }
+  if (qbox.isEmpty()) return qb.place(null);
   qbox.getCenter(qv); qv.y = qbox.max.y + 0.15; qv.project(cam); // the top middle of the part
-  const v = $('view'), W = v.clientWidth, H = v.clientHeight, hw = q.offsetWidth / 2;
-  q.style.visibility = qv.z > 1 ? 'hidden' : '';
-  let x = (qv.x + 1) / 2 * W, y = (1 - qv.y) / 2 * H - 8;
-  if (tc.object && tc.visible !== false) { tc.object.getWorldPosition(qv).project(cam); const gx = (qv.x + 1) / 2 * W, gy = (1 - qv.y) / 2 * H; if (Math.abs(x - gx) < hw + 60 && y > gy - 90) y = gy - 90; } // stay clear of the gizmo
-  q.style.left = Math.max(hw + 6, Math.min(W - hw - 6, x)) + 'px'; q.style.top = Math.max(q.offsetHeight + 46, Math.min(H - 8, y)) + 'px';
+  const v = $('view'), W = v.clientWidth, H = v.clientHeight; if (qv.z > 1) return qb.place(null);
+  const x = (qv.x + 1) / 2 * W, y = (1 - qv.y) / 2 * H - 8; let gz = null;
+  if (tc.object && tc.visible !== false) { tc.object.getWorldPosition(qv).project(cam); gz = [(qv.x + 1) / 2 * W, (1 - qv.y) / 2 * H]; } // stay clear of the gizmo
+  qb.place(x, y, W, H, gz);
 }
 $('bNew').onclick = () => loadStarter(starterBlank, 'New creature');
 $('bWyrm').onclick = () => loadStarter(starterWyrm, 'Starter: Riftglass Wyrm style');
@@ -4171,14 +3803,11 @@ renderer.domElement.addEventListener('dblclick', e => {
 });
 
 // ---------------------------------------------------------------- overlay list (SNAPSHOTS, KEYS)
-function openOv(title, fill) { $('ovTitle').textContent = '// ' + title; const b = $('ovBody'); b.innerHTML = ''; fill(b); $('ovBox').classList.remove('hide'); }
-$('ovClose').onclick = () => $('ovBox').classList.add('hide');
-$('ovBox').addEventListener('pointerdown', e => { if (e.target === $('ovBox')) $('ovBox').classList.add('hide'); });
 const KEYS = [['Tab', 'ADVANCED EDIT on / off'], ['G / R / T', 'gizmo MOVE / ROTATE / SIZE'], ['Ctrl+Z / Ctrl+Y', 'undo / redo (HISTORY box: jump to any step)'], ['Ctrl+C / V / X', 'copy / paste / cut'], ['Ctrl+D', 'duplicate'], ['Del', 'delete (all selected)'],
   ['F', 'frame the creature'], ['L', 'AUTO LINK on / off'], ['Esc', 'back to SELECT'], ['?', 'this sheet'], ['W A S D, Q / E', 'fly the camera (Shift = faster)'], ['Right drag', 'turn the camera'], ['Middle drag', 'move the camera'], ['Left drag on empty space', 'box select (Shift = add; in WIREFRAME it selects through)'], ['Z (hold)', 'shading: RENDERED / SOLID / WIREFRAME / SILHOUETTE'], ['Wheel', 'zoom'],
   ['Click', 'select a part'], ['Shift + click', 'add to / remove from the selection'], ['Double-click', 'focus the camera on a part'], ['Drag a part', 'slide it over its parent (end block: swing its link)'], ['Alt + drag', 'copy a part (end block: its whole limb)'],
   ['Ctrl (SIZE)', 'grow both ends (Y: from the middle)'], ['Shift (ROTATE)', 'no snap'], ['Scroll on a dot', 'thicker / thinner joint, link width, end size'], ['Shift + click (PAINT)', 'take a part\'s colour']];
-function showKeys() { openOv('KEYS', b => { b.innerHTML = '<div class="keys">' + KEYS.map(([k, t]) => `<b>${esc(k)}</b><span>${esc(t)}</span>`).join('') + '</div>'; }); }
+function showKeys() { K.showKeys(KEYS); }
 
 // ---------------------------------------------------------------- HISTORY: every undo step by name
 function jumpHist(n) {
@@ -4208,7 +3837,7 @@ function snapNow(name, auto) {
   return putSnaps(a);
 }
 function showSnaps() {
-  openOv('SNAPSHOTS', b => {
+  K.openOv('SNAPSHOTS', b => {
     const a = getSnaps();
     if (!a.length) b.innerHTML = '<div class="note">None yet. + SAVE POINT makes one; one is also made every 3 minutes while you work.</div>';
     a.slice().reverse().forEach(x => { const r = document.createElement('div'); r.className = 'row';
@@ -4735,50 +4364,10 @@ function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to bu
       rate: Math.min(VFX_MAX, v.rate), speed: v.speed, life: Math.min(20, v.life), dir: v.dir, spread: v.spread, accel: v.grav, glow: v.glow, light: !!v.light, transparency: [v.a0, v.a1], spin: v.spin, drag: v.drag }; }).filter(x => x.meshes.length);
 }
 
-// COLOUR POPUP: every colour box opens this instead of the browser picker: HUE / SATURATION / LIGHTNESS sliders + HEX.
-// The box keeps the value and gets the same input / change events, so every tool works as before. Selection tint hides while it is open.
-const cpop = (() => {
-  const box = document.createElement('div'); box.className = 'cpop hide'; document.body.appendChild(box);
-  const K = { H: ['HUE', 360], S: ['SATURATION', 100], L: ['LIGHTNESS', 100] };
-  box.innerHTML = '<canvas class="cpSV" width="234" height="130" title="Click or drag: pick a colour (side = colour strength, up = brighter)"></canvas><div class="cpTop"><div class="cpSw"></div><button class="cpEye" title="Pick a colour from anywhere on the screen">EYEDROP</button></div><div class="row"><span class="cap">HEX</span><input type="text" class="cpHex" maxlength="7" spellcheck="false"></div>' +
-    Object.entries(K).map(([k, [n, mx]]) => `<div class="lbl"><span>${n}</span></div><div class="cpBar cpB${k}"></div><div class="row slide"><input type="range" class="cp${k}" min="0" max="${mx}" step="1" aria-label="${n}"><input type="number" class="cpN${k}" min="0" max="${mx}" step="1" aria-label="${n}"></div>`).join('') +
-    '<div class="row"><button class="cpOk pri">DONE</button><span class="note">Esc / click outside = done</span></div>';
-  const q = c => box.querySelector('.' + c), hsl = { h: 0, s: 0, l: 50 }; let inp = null;
-  const hex = () => '#' + new THREE.Color().setHSL(hsl.h / 360, hsl.s / 100, hsl.l / 100).getHexString();
-  const paint = (skipHex) => { const h = hsl.h, s = hsl.s, l = hsl.l;
-    q('cpSw').style.background = hex(); if (!skipHex) q('cpHex').value = hex();
-    q('cpBH').style.background = 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(a => `hsl(${a},${s}%,${l}%)`).join(',') + ')';
-    q('cpBS').style.background = `linear-gradient(90deg,hsl(${h},0%,${l}%),hsl(${h},100%,${l}%))`;
-    q('cpBL').style.background = `linear-gradient(90deg,#000,hsl(${h},${s}%,50%),#fff)`;
-    for (const k of 'HSL') { const v = Math.round(hsl[k.toLowerCase()]); if (document.activeElement !== q('cp' + k)) q('cp' + k).value = v; if (document.activeElement !== q('cpN' + k)) q('cpN' + k).value = v; } drawSV(); };
-  const push = () => { if (!inp) return; inp.value = hex(); inp.dispatchEvent(new Event('input', { bubbles: true })); };
-  const sv = q('cpSV'), toHsv = () => { const s = hsl.s / 100, l = hsl.l / 100, v = l + s * Math.min(l, 1 - l); return [v ? 2 * (1 - l / v) : 0, v]; };
-  const drawSV = () => { const g = sv.getContext('2d'), w = sv.width, h = sv.height;
-    g.fillStyle = `hsl(${hsl.h},100%,50%)`; g.fillRect(0, 0, w, h);
-    let gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    const [s2, v] = toHsv(), x = s2 * w, y = (1 - v) * h; g.lineWidth = 2; g.strokeStyle = v > 0.55 ? '#000' : '#fff'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke(); };
-  const pickSV = e => { const r = sv.getBoundingClientRect(), s2 = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)), l = v * (1 - s2 / 2);
-    hsl.l = l * 100; hsl.s = (l <= 0 || l >= 1) ? hsl.s : (v - l) / Math.min(l, 1 - l) * 100; paint(); push(); };
-  sv.onpointerdown = e => { sv.setPointerCapture(e.pointerId); pickSV(e); }; sv.onpointermove = e => { if (sv.hasPointerCapture(e.pointerId)) pickSV(e); };
-  const eye = q('cpEye'); if (!window.EyeDropper) eye.style.display = 'none';
-  eye.onclick = () => new EyeDropper().open().then(r => { q('cpHex').value = r.sRGBHex; q('cpHex').oninput(); }).catch(() => {});
-  for (const k of 'HSL') for (const c of ['cp' + k, 'cpN' + k]) q(c).oninput = () => { const v = parseFloat(q(c).value); if (!isFinite(v)) return; hsl[k.toLowerCase()] = Math.max(0, Math.min(K[k][1], v)); paint(); push(); };
-  q('cpHex').oninput = () => { const v = q('cpHex').value.trim(); if (!/^#?[0-9a-f]{6}$/i.test(v)) return; const c = new THREE.Color(v[0] === '#' ? v : '#' + v), o = {}; c.getHSL(o); hsl.h = o.h * 360; hsl.s = o.s * 100; hsl.l = o.l * 100; paint(true); push(); };
-  const close = () => { if (!inp) return; const i = inp; inp = null; if (box.contains(document.activeElement)) document.activeElement.blur(); box.classList.add('hide'); S.picking = false; rebuild(); i.dispatchEvent(new Event('change', { bubbles: true })); };
-  const open = i => { if (inp) close(); inp = i; const c = new THREE.Color(i.value || '#808080'), o = {}; c.getHSL(o); Object.assign(hsl, { h: o.h * 360, s: o.s * 100, l: o.l * 100 });
-    box.classList.remove('hide'); paint(); const r = i.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
-    box.style.left = Math.max(4, Math.min(innerWidth - bw - 4, r.left)) + 'px'; box.style.top = (r.bottom + 4 + bh < innerHeight ? r.bottom + 4 : Math.max(4, r.top - bh - 4)) + 'px';
-    S.picking = true; rebuild(); };
-  q('cpOk').onclick = close;
-  document.addEventListener('click', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'color' && !t.disabled) { e.preventDefault(); open(t); } }, true);
-  document.addEventListener('pointerdown', e => { if (inp && !box.contains(e.target) && e.target !== inp) close(); }, true);
-  document.addEventListener('keydown', e => { if (inp && (e.key === 'Escape' || e.key === 'Enter')) { e.stopPropagation(); close(); } }, true);
-  return { open, close };
-})();
 (function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); vfxFrame(); renderer.render(scene, cam); placeQbar(); })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
-}
+};
+if (window.FUI) bootForge();
 </script>
 </body>
 </html>
