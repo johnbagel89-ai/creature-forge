@@ -2994,8 +2994,9 @@ for (const [k, label] of MODES) { const b = document.createElement('button'); b.
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
 for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k === 'world' ? 'GLOBAL' : 'LOCAL'; b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); say('Gizmo space: ' + b.textContent + (k === 'world' && S.gizmo === 'scale' ? ' (MOVE / ROTATE; SIZE stays local)' : '')); }; $('spaceRow').appendChild(b); }
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
+for (const v of [0, 5, 15, 45, 90]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.r = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); } // ROTATE gizmo: the SNAP row snaps the turn
 for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
-for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
+for (const v of [0, 5, 15, 45, 90]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
 { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="cap">LINK</span>';
   const bs = [[1, 'ON'], [0, 'OFF']].map(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { S.addGap = v; refreshLeft(); }; r.appendChild(b); return [v, b]; });
   r.insertAdjacentHTML('beforeend', '<span class="note">ON: the new block is linked, pull it away and the link shows</span>'); $('addAdv').appendChild(r);
@@ -3015,7 +3016,8 @@ function refreshLeft() {
   for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === S.mode);
   for (const b of $('gizmoRow').children) b.classList.toggle('on', b.dataset.g === S.gizmo);
   for (const b of $('spaceRow').children) b.classList.toggle('on', b.dataset.s === S.space);
-  for (const b of $('snapRow').children) b.classList.toggle('on', +b.dataset.v === S.snap);
+  const rot = S.gizmo === 'rotate'; $('snapRow').previousElementSibling.textContent = rot ? 'SNAP °' : 'SNAP';
+  for (const b of $('snapRow').children) { const isR = b.dataset.r !== undefined; b.classList.toggle('hide', isR !== rot); b.classList.toggle('on', isR ? +b.dataset.r === S.rsnap : +b.dataset.v === S.snap); }
   for (const b of $('rsnapRow').children) b.classList.toggle('on', +b.dataset.v === S.rsnap);
   for (const b of $('snapToRow').children) b.classList.toggle('on', !!S[b.dataset.k]);
   for (const b of $('refViewRow').children) b.classList.toggle('on', b.dataset.r === S.refView);
