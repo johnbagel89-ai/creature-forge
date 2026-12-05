@@ -8,7 +8,9 @@ import { Doc } from './doc.js';
 import { cfToMatrix, matrixToCF } from './view.js';
 import * as M from './build.js';
 import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
-import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop } from './terrain.js';
+import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt } from './terrain.js';
+import { GEN, PRESETS, BASES, MASKS, EDGES, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
+import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow } from './decor.js';
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -381,30 +383,102 @@ const TOOLS = {
     },
   },
 
-  // ---- P2 terrain (terrain.js has the maths). TERRAIN box: these tools work on the one Terrain in the map.
+  // ---- P2 terrain (terrain.js data + export, terragen.js generator, decor.js makers). TERRAIN box: these tools work on the one Terrain in the map.
   terrain: {
     title: 'TERRAIN', clicks: true, terrain: true,
-    help: 'TERRAIN: make or generate the ground, set the sea, SMOOTH (real Roblox terrain) or BLOCKY (parts). Then SCULPT, LAND, PATH and SCATTER.',
-    s: { N: 128, biome: 'MEADOW', maxH: 120 },
+    help: 'TERRAIN: pick a PRESET and GENERATE, or change any setting: the map previews it, APPLY (Enter) keeps it, Esc drops it. Then SCULPT, LAND, PATH, CAVE, SCATTER, DECOR.',
+    s: { N: 128, preset: 'MEADOW', seed: 1234, g: { ...GEN, ...PRESETS.MEADOW.gen }, maxH: 120, live: true },
+    key: s => JSON.stringify([s.N, s.preset, s.seed, s.g]),
+    open(T) {
+      const s = T.cur, d = T.app.terrain.node()?.props;
+      if (d?.Gen) { s.g = { ...GEN, ...d.Gen }; delete s.g.seed; s.seed = d.Gen.seed ?? s.seed; if (PRESETS[d.Biome]) s.preset = d.Biome; s.N = d.N; }
+      T.st.key = this.key(s);
+    },
     ui(T, s) {
-      const TR = T.app.terrain, node = TR.node(), d = node?.props;
-      const sure = () => !node || confirm('Replace the terrain? (Ctrl+Z brings it back)');
+      const TR = T.app.terrain, node = TR.node(), d = node?.props, g = s.g, pending = !!T.st.prev;
       const setP = (k, v) => { T.doc.run('Terrain ' + k, () => T.doc.set(node, 'p:' + k, v)); T.render(); };
       T.chips('SIZE', s, 'N', [64, 128, 256], ['256', '512', '1024 STUDS']);
-      T.chips('BIOME', s, 'biome', Object.keys(BIOMES));
-      T.buttons(['NEW FLAT', () => { if (sure()) TR.create(s.N); T.render(); }], ['GENERATE', () => { if (sure()) TR.create(s.N, s.biome, 1 + Math.floor(Math.random() * 1e6)); T.render(); }, 'sm pri']);
-      if (!d) return T.note('No terrain yet. NEW FLAT = flat grass. GENERATE = hills, ground and water for the BIOME; then + BIOME PROPS plants its trees.');
-      const sea = Object.assign(document.createElement('input'), { type: 'number', value: d.Sea ?? '', step: 0.5, className: 'tnum', placeholder: 'OFF', title: 'Sea level in studs (empty = no sea)' });
-      sea.onchange = () => { const v = sea.value.trim(); setP('Sea', v === '' || !Number.isFinite(+v) ? null : +v); };
-      T.row('SEA LEVEL', btn('OFF', () => setP('Sea', null), d.Sea == null ? 'sm on' : 'sm'), sea);
+      T.row('PRESET', ...Object.keys(PRESETS).map(k => btn(k, () => { s.preset = k; s.g = { ...GEN, ...PRESETS[k].gen }; s.fresh = true; T.render(); T.refresh(); }, s.preset === k ? 'sm on' : 'sm', 'Generator, ground paint, water look, colours and plants for ' + k)));
+      T.row('SEED', T.numInput(s, 'seed', 1, 1), btn('NEW SEED', () => { s.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); T.refresh(); }, 'sm', 'Same settings, another world'),
+        btn('SURPRISE ME', () => { const x = surprise(); s.preset = x.name; s.g = x.g; s.seed = x.seed; s.fresh = true; T.render(); T.refresh(); }, 'sm', 'A random preset with its knobs nudged'));
+      T.buttons(['GENERATE', () => this.make(T, s), 'sm pri'], ['NEW FLAT', () => { if (!node || confirm('Replace the terrain with flat grass? (Ctrl+Z brings it back)')) { this.drop(T); TR.create(newData(s.N)); T.render(); } }]);
+      if (pending) { T.buttons(['APPLY (Enter)', () => this.apply(T, s), 'sm pri'], ['DISCARD (Esc)', () => this.cancel(T)]); T.note('PREVIEW: not in the map yet. APPLY keeps it (one undo step); closing the tool keeps it too.'); }
+      T.chips('LIVE PREVIEW', s, 'live', [true, false], ['ON', 'OFF']);
+      T.fold('SHAPE', () => {
+        T.chips('BASE', g, 'base', BASES, BASES.map(b => b.toUpperCase()));
+        T.chips('MASK', g, 'mask', MASKS, MASKS.map(b => b.toUpperCase()));
+        T.chips('MAP EDGE', g, 'edge', EDGES, ['AS IS', 'SINK TO SEA', 'CLIFF WALL']);
+        T.chips('HEIGHT', g, 'height', [10, 30, 60, 100, 160], null, true);
+        T.chips('FEATURE SIZE', g, 'scale', [80, 140, 200, 300], null, true);
+      }, true);
+      T.fold('DETAIL', () => {
+        T.chips('OCTAVES', g, 'oct', [2, 3, 5, 7], null, true);
+        T.chips('ROUGHNESS', g, 'rough', [0.35, 0.5, 0.6, 0.7], null, true);
+        T.chips('LACUNARITY', g, 'lac', [1.8, 2, 2.3, 2.7], null, true);
+        T.chips('WARP', g, 'warp', [0, 0.3, 0.6, 1], null, true);
+        T.chips('CURVE', g, 'curve', [0.7, 1, 1.4, 2], ['SOFT', '1', 'VALLEYS', 'PEAKS'], true);
+        T.chips('TERRACES', g, 'terraces', [0, 3, 5, 8, 12], ['OFF', '3', '5', '8', '12'], true);
+        if (g.terraces) T.chips('STEP EDGE', g, 'tsharp', [1.5, 3, 6], ['SOFT', 'MID', 'SHARP'], true);
+        T.chips('PLATEAU CAP', g, 'plateau', [1, 0.85, 0.7, 0.55], ['OFF', 'HIGH', 'MID', 'LOW'], true);
+      });
+      T.fold('WATER + RIVERS', () => {
+        T.row('SEA', ...[[null, 'OFF'], [0.1, 'LOW'], [0.2, 'MID'], [0.3, 'HIGH'], [0.45, 'FLOOD']].map(([v, l]) => btn(l, () => { g.sea = v; T.render(); T.refresh(); }, g.sea === v ? 'sm on' : 'sm', 'Water line, as a share of HEIGHT')));
+        T.chips('LAKES', g, 'lakes', [true, false], ['ON', 'OFF']);
+        T.chips('RIVERS', g, 'rivers', [0, 1, 2, 3, 5], null, true);
+        if (g.rivers) { T.chips('RIVER WIDTH', g, 'rwidth', [6, 10, 16, 24], null, true); T.chips('RIVER DEPTH', g, 'rdepth', [2, 4, 6, 10], null, true); }
+        T.note('Lakes fill every hollow deeper than 1 stud. Rivers start high and run downhill to the sea or the map edge.');
+      });
+      T.fold('EROSION', () => {
+        T.chips('RAIN DROPS', g, 'drops', [0, 15000, 40000, 100000], ['OFF', '15K', '40K', '100K'], true);
+        if (g.drops) T.chips('WEAR', g, 'erode', [0.25, 0.5, 0.8, 1.2], null, true);
+        T.chips('LANDSLIDE', g, 'thermal', [0, 1, 3, 6], ['OFF', '1', '3', '6'], true);
+        if (g.thermal) T.chips('SLIDE ANGLE', g, 'talus', [30, 40, 50], ['30°', '40°', '50°'], true);
+        T.note('RAIN DROPS carve gullies and drop silt in the valleys; LANDSLIDE slumps slopes steeper than the angle. Big maps + many drops take a second.');
+      });
+      if (!d) return T.note('No terrain yet. GENERATE makes one from the PRESET; NEW FLAT = flat grass.');
+      if (pending) return;
+      T.row('SEA LEVEL', btn('OFF', () => setP('Sea', null), d.Sea == null ? 'sm on' : 'sm'), Object.assign(T.numInput({ v: d.Sea ?? '' }, 'v', -1000, 0.5), { placeholder: 'OFF', title: 'Sea level in studs', onchange: e => { const v = e.target.value.trim(); setP('Sea', v === '' || !Number.isFinite(+v) ? null : +v); } }));
       T.row('STYLE', ...[['smooth', 'SMOOTH'], ['blocky', 'BLOCKY']].map(([v, l]) => btn(l, () => setP('Style', v), d.Style === v ? 'sm on' : 'sm', v === 'smooth' ? 'Real Roblox smooth terrain on export' : 'Stepped columns of Parts on export')));
-      if (d.Style === 'blocky') T.row('STEP', ...[1, 2, 4, 8].map(v => btn(String(v), () => setP('Step', v), d.Step === v ? 'sm on' : 'sm', `Columns step ${v} studs`)));
-      T.buttons(['AUTO PAINT', () => TR.edit('Auto paint', w => autoPaint(w, BIOMES[s.biome])), 'sm', 'Ground by slope, height and water, in the BIOME colours'], ['+ BIOME PROPS', () => scatterAll(T, BIOMES[s.biome].scatter, BIOMES[s.biome].leaves)], ['CLEAR PROPS', () => clearProps(T)]);
+      if (d.Style === 'blocky') {
+        T.row('STEP', ...[1, 2, 4, 8].map(v => btn(String(v), () => setP('Step', v), d.Step === v ? 'sm on' : 'sm', `Columns step ${v} studs`)));
+        const cap = d.Cap || { t: 0, side: 'Ground' }, side = document.createElement('select'); for (const k of TMAT_NAMES) side.add(new Option(k, k, false, k === cap.side)); side.onchange = () => setP('Cap', { ...cap, side: side.value });
+        T.row('TOP LAYER', ...[0, 1, 2, 4].map(v => btn(v ? v + ' STUD' : 'OFF', () => setP('Cap', { ...cap, t: v }), cap.t === v ? 'sm on' : 'sm', 'Grass / ground on top, SIDES under it')), side);
+      }
+      T.fold('LOOK: WATER, GRASS, COLOURS', () => {
+        const W = d.Water || WATER, wset = (k, v) => setP('Water', { ...W, [k]: v });
+        T.row('WATER', T.color(W.Color, v => wset('Color', v)), ...[[0, 'MURKY'], [0.3, 'CLEAR'], [0.7, 'GLASS']].map(([v, l]) => btn(l, () => wset('Transparency', v), Math.abs(W.Transparency - v) < 0.05 ? 'sm on' : 'sm', 'Water see-through')));
+        T.row('WAVES', ...[[0, 'FLAT'], [0.15, 'SOFT'], [0.4, 'ROUGH'], [1, 'STORM']].map(([v, l]) => btn(l, () => wset('WaveSize', v), W.WaveSize === v ? 'sm on' : 'sm')), ...[[4, 'SLOW'], [10, 'MID'], [30, 'FAST']].map(([v, l]) => btn(l, () => wset('WaveSpeed', v), W.WaveSpeed === v ? 'sm on' : 'sm')));
+        const G = d.Grass || { on: false, len: 0.5 };
+        T.row('GRASS', btn(G.on ? 'ON' : 'OFF', () => setP('Grass', { ...G, on: !G.on }), G.on ? 'sm on' : 'sm', "Roblox's animated grass on Grass / LeafyGrass (Terrain Decoration)"), ...[0.2, 0.5, 0.8, 1].map(v => btn('LEN ' + v, () => setP('Grass', { on: true, len: v }), G.on && G.len === v ? 'sm on' : 'sm')));
+        T.note('Grass hides small props. The export tries Terrain.Decoration; if Studio refuses, it prints how to tick it by hand.');
+        const used = [...new Set(d.M)].sort((a, b) => a - b), C = d.MatColors || {};
+        for (const m of used) { const name = TMAT_NAMES[m]; T.row(name.toUpperCase(), T.color(C[name] || TMATS[m][1], v => setP('MatColors', { ...C, [name]: v })), ...(C[name] ? [btn('RESET', () => { const c = { ...C }; delete c[name]; setP('MatColors', c); }, 'sm', 'Back to the Roblox default')] : [])); }
+        T.note('Material colours are map-wide in Roblox (Terrain:SetMaterialColor): every Grass cell gets the same green.');
+      });
+      T.row('PAINT + PLANTS', btn('AUTO PAINT', () => TR.edit('Auto paint', w => repaint(w, null, s.preset)), 'sm', 'Ground by slope, height, wetness and water in the PRESET layers'), btn('GROW ECOSYSTEM', () => growAll(T), 'sm pri', 'Plants by plant logic: forests spread, reeds at the shore, rocks on scree'), btn('CLEAR PROPS', () => clearProps(T)));
       const file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
       file.onchange = () => { const f = file.files[0]; if (!f) return; const img = new Image(); img.onload = () => { TR.edit('Heightmap', w => heightmap(w, img, s.maxH)); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
       T.row('HEIGHTMAP', btn('LOAD IMAGE', () => file.click(), 'sm', 'A grey picture: white = high, black = low'), T.numInput(s, 'maxH', 4, 4), file);
-      T.note(`${d.N} x ${d.N} cells of 4 studs (${d.N * 4} studs). Export: SMOOTH = a ModuleScript RoUltiTerrain that writes Roblox terrain (SEND TO STUDIO runs it); BLOCKY = Parts.`);
+      T.note(`${d.N} x ${d.N} cells of 4 studs (${d.N * 4} studs)${d.Caves?.length ? `, ${d.Caves.length} caves` : ''}. Export: SMOOTH = a ModuleScript RoUltiTerrain that writes Roblox terrain, water look, colours and caves (SEND TO STUDIO runs it); BLOCKY = Parts.`);
     },
+    // settings changed: preview the new world (not in the doc yet)
+    preview(T, s) {
+      const k = this.key(s); if (k === T.st.key || !s.live || !T.app.terrain.node()) return;
+      T.st.key = k; clearTimeout(T.st.timer); T.app.status('Generating…');
+      T.st.timer = setTimeout(() => { const t0 = performance.now(); T.st.prev = runGen(s.N, s.preset, s.g, s.seed, s.fresh ? null : T.app.terrain.node()?.props); T.app.terrain.preview(T.st.prev); T.render(); T.app.status(`Preview ${s.preset} in ${Math.round(performance.now() - t0)} ms: APPLY (Enter) keeps it, Esc drops it`); }, 180);
+    },
+    make(T, s) { // GENERATE: build now, straight into the map
+      const node = T.app.terrain.node(); if (node && !T.st.prev && !confirm('Replace the terrain? (Ctrl+Z brings it back)')) return;
+      clearTimeout(T.st.timer); const t0 = performance.now(), d = T.st.prev && T.st.key === this.key(s) ? T.st.prev : runGen(s.N, s.preset, s.g, s.seed, s.fresh ? null : node?.props);
+      T.st.prev = null; T.st.key = this.key(s); s.fresh = false; // a new preset brings its own style; after that STYLE / GRASS choices stay
+      T.doc.run('Generate ' + s.preset, () => { T.app.terrain.create(d, 'Generate ' + s.preset); const f = T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Scatter'); if (f) T.doc.remove(f); }); // old plants were for the old ground
+      T.render();
+      T.app.status(`${s.preset} generated in ${Math.round(performance.now() - t0)} ms. GROW ECOSYSTEM plants it.`);
+    },
+    apply(T, s) { if (T.st.prev) this.make(T, s); },
+    drop(T) { clearTimeout(T.st.timer); if (!T.st.prev) return false; T.st.prev = null; T.app.terrain.cancelStroke(); return true; },
+    cancel(T) { const had = this.drop(T); if (had) { T.st.key = this.key(T.cur); T.render(); T.app.status('Preview dropped'); } return had; },
+    close(T) { clearTimeout(T.st.timer); if (T.st.prev) this.make(T, T.cur); },
   },
 
   sculpt: {
@@ -422,7 +496,7 @@ const TOOLS = {
     hover(T, s, e) { T.app.terrain.showRing(T.app.terrain.hit(e), s.mode === 'ramp' ? s.size / 2 : s.size); },
     down(T, s, e) {
       const TR = T.app.terrain, p = TR.hit(e); if (!p) return;
-      if (!TR.begin()) return T.app.status('Make a terrain first: TERRAIN > NEW FLAT or GENERATE');
+      if (!TR.begin()) return T.app.status('Make a terrain first: TERRAIN > GENERATE or NEW FLAT');
       T.st.p0 = p; T.st.last = p; T.st.ref = { level: s.mode === 'water' ? p.y + 1 : p.y }; T.st.mode = e.shiftKey ? ({ raise: 'lower', lower: 'raise' }[s.mode] || s.mode) : s.mode;
       if (s.mode !== 'ramp') { brush(TR.work, T.st.mode, p, s, T.st.ref); TR.live(); }
     },
@@ -453,10 +527,10 @@ const TOOLS = {
     },
     hover(T, s, e) { T.app.terrain.showRing(T.app.terrain.hit(e), s.size); },
     click(T, s, e) {
-      const TR = T.app.terrain, p = TR.hit(e); if (!p) return T.app.status(TR.node() ? 'Click on the terrain' : 'Make a terrain first: TERRAIN > NEW FLAT or GENERATE');
+      const TR = T.app.terrain, p = TR.hit(e); if (!p) return T.app.status(TR.node() ? 'Click on the terrain' : 'Make a terrain first: TERRAIN > GENERATE or NEW FLAT');
       TR.edit(s.shape.toUpperCase(), w => {
         stamp(w, s.shape, p, s.size, s.height, 1 + Math.floor(Math.random() * 1e6));
-        if (s.paint) autoPaint(w, BIOMES[w.Biome] || BIOMES.MEADOW, (i, j) => Math.hypot(w.Ox + i * 4 + 2 - p.x, w.Oz + j * 4 + 2 - p.z) < s.size * 1.35);
+        if (s.paint) repaint(w, (i, j) => Math.hypot(w.Ox + i * 4 + 2 - p.x, w.Oz + j * 4 + 2 - p.z) < s.size * 1.35);
       });
     },
     close(T) { T.app.terrain.showRing(null); },
@@ -483,7 +557,7 @@ const TOOLS = {
     },
     hover(T, s, e) { const p = T.app.terrain.hit(e); T.app.terrain.showRing(p, s.width / 2); if (T.st.pts?.length) this.draw(T, p); },
     click(T, s, e) {
-      const p = T.app.terrain.hit(e); if (!p) return T.app.status(T.app.terrain.node() ? 'Click on the terrain' : 'Make a terrain first: TERRAIN > NEW FLAT or GENERATE');
+      const p = T.app.terrain.hit(e); if (!p) return T.app.status(T.app.terrain.node() ? 'Click on the terrain' : 'Make a terrain first: TERRAIN > GENERATE or NEW FLAT');
       (T.st.pts ||= []).push(p); this.draw(T); T.render(); T.app.status(`${s.kind.toUpperCase()}: ${T.st.pts.length} points. Enter = CARVE`);
     },
     apply(T, s) {
@@ -495,37 +569,137 @@ const TOOLS = {
       });
       this.cancel(T); T.app.status(`${s.kind.toUpperCase()} carved`);
     },
-    cancel(T) { const had = !!T.st.pts?.length; T.st.pts = []; this.draw(T); if (T.name === 'path') T.render(); return had; },
+    cancel(T) { const had = !!T.st.pts?.length; T.st.pts = []; this.draw(T); if (T.name === 'path' || T.name === 'cave') T.render(); return had; },
     close(T) { T.st.pts = []; this.draw(T); T.app.terrain.showRing(null); },
+  },
+
+  cave: {
+    title: 'CAVE', clicks: true, terrain: true,
+    help: 'CAVE: TUNNEL = click the mouth on the ground, then points further in (each goes DEPTH under the ground), CARVE (Enter). ROOM = one click. WORMS = random caves.',
+    s: { mode: 'tunnel', r: 6, depth: 10, count: 6, len: 120 },
+    ui(T, s) {
+      const d = T.app.terrain.d;
+      T.chips('KIND', s, 'mode', ['tunnel', 'room', 'worms'], ['TUNNEL', 'ROOM', 'WORMS']);
+      T.chips('RADIUS', s, 'r', [3, 5, 8, 12, 20], null, true);
+      if (s.mode !== 'worms') T.chips('DEPTH', s, 'depth', [0, 6, 12, 24, 40], null, true);
+      if (s.mode === 'tunnel') { T.buttons(['CARVE (Enter)', () => this.apply(T, s), 'sm pri'], ['UNDO POINT', () => { T.st.pts?.pop(); TOOLS.path.draw(T); T.render(); }], ['CLEAR POINTS', () => TOOLS.path.cancel(T)]); T.note(`${T.st.pts?.length || 0} points. The first point is the mouth (on the ground); the next ones sink DEPTH studs under the ground there.`); }
+      if (s.mode === 'worms') { T.chips('COUNT', s, 'count', [3, 6, 12, 20], null, true); T.chips('LENGTH', s, 'len', [60, 120, 240], null, true); T.buttons(['ADD WORM CAVES', () => this.worms(T, s), 'sm pri']); }
+      T.buttons(['UNDO LAST CAVE', () => T.app.terrain.edit('Undo cave', w => w.Caves.pop())], ['CLEAR ALL CAVES', () => T.app.terrain.edit('Clear caves', w => { w.Caves = []; })]);
+      T.note(`${d?.Caves?.length || 0} caves. They show as see-through orange tubes here and are carved into the real terrain on export (SMOOTH style only: Terrain:FillBall with Air).`);
+    },
+    hover(T, s, e) { const p = T.app.terrain.hit(e); T.app.terrain.showRing(p, s.r); if (T.st.pts?.length && p) TOOLS.path.draw(T, p.clone().setY(p.y - s.depth)); },
+    click(T, s, e) {
+      const TR = T.app.terrain, p = TR.hit(e); if (!p) return T.app.status(TR.node() ? 'Click on the terrain' : 'Make a terrain first');
+      if (s.mode === 'room') {
+        const c = p.clone().setY(p.y - Math.max(s.depth, s.r * 0.6)), r = Math.random, pts = [c, ...[0, 1, 2].map(() => c.clone().add(V((r() - 0.5) * s.r * 1.6, (r() - 0.5) * s.r * 0.5, (r() - 0.5) * s.r * 1.6)))];
+        return TR.edit('Cave room', w => w.Caves.push({ p: pts.map(q => [q.x, q.y, q.z].map(v => Math.round(v * 100) / 100)), r: s.r }));
+      }
+      if (s.mode === 'worms') return this.worms(T, s, p);
+      (T.st.pts ||= []).push(T.st.pts.length ? p.clone().setY(p.y - s.depth) : p.clone().setY(p.y - s.r * 0.25)); TOOLS.path.draw(T); T.render();
+    },
+    apply(T, s) {
+      const pts = T.st.pts || []; if (pts.length < 2) return T.app.status('TUNNEL: click the mouth, then 1 or more points further in');
+      T.app.terrain.edit('Cave tunnel', w => w.Caves.push({ p: pts.map(q => [q.x, q.y, q.z].map(v => Math.round(v * 100) / 100)), r: s.r }));
+      TOOLS.path.cancel(T); T.app.status('Tunnel carved (see-through here; real on export)');
+    },
+    worms(T, s, at) { // random-walk caves; half start at the surface (a mouth), half deep inside
+      const TR = T.app.terrain, d = TR.d; if (!d) return T.app.status('Make a terrain first');
+      TR.edit('Worm caves', w => {
+        for (let k = 0; k < (at ? 1 : s.count); k++) {
+          const r = Math.random, x0 = at ? at.x : d.Ox + 20 + r() * (d.N * 4 - 40), z0 = at ? at.z : d.Oz + 20 + r() * (d.N * 4 - 40), mouth = at || r() < 0.5;
+          let p = V(x0, heightAt(d, x0, z0) - (mouth ? s.r * 0.3 : s.r * 2 + 6), z0), yaw = r() * 6.28, pitch = mouth ? -0.45 : 0;
+          const pts = [p.clone()];
+          for (let t = 0; t < s.len / (s.r * 1.5); t++) {
+            yaw += (r() - 0.5) * 0.9; pitch = Math.max(-0.6, Math.min(0.3, pitch * 0.7 + (r() - 0.5) * 0.5));
+            p = p.clone().add(V(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)).multiplyScalar(s.r * 1.5));
+            p.x = Math.max(d.Ox + s.r, Math.min(d.Ox + d.N * 4 - s.r, p.x)); p.z = Math.max(d.Oz + s.r, Math.min(d.Oz + d.N * 4 - s.r, p.z));
+            p.y = Math.max(d.Base + s.r + 2, Math.min(heightAt(d, p.x, p.z) - s.r * 1.2, p.y)); pts.push(p.clone());
+          }
+          w.Caves.push({ p: pts.map(q => [q.x, q.y, q.z].map(v => Math.round(v * 100) / 100)), r: s.r * (0.8 + Math.random() * 0.4) });
+        }
+      });
+      T.render();
+    },
+    cancel(T) { return TOOLS.path.cancel(T); },
+    close(T) { TOOLS.path.close(T); },
   },
 
   scatter: {
     title: 'SCATTER', clicks: true, terrain: true,
-    help: 'SCATTER: drag on the terrain to plant props, or FILL ALL. Shift + drag removes them. One undo step a drag.',
-    s: { kind: 'tree', density: 2, size: 24, slope: 30, minH: -1000, maxH: 1000, on: 'ANY' },
+    help: 'SCATTER: drag on the terrain to plant props, FILL ALL, or GROW ECOSYSTEM (plant logic). Shift + drag removes them. One undo step a drag.',
+    s: { kind: 'OAK', density: 2, size: 24, slope: 30, minH: -1000, maxH: 1000, on: 'ANY', wet: 'ANY', clump: 0, space: 0, max: 900 },
     ui(T, s) {
-      T.chips('KIND', s, 'kind', SCATTER_KINDS, SCATTER_KINDS.map(k => k.toUpperCase()));
+      const k = document.createElement('select');
+      for (const n of decorNames()) k.add(new Option(n + (STARTERS[n] ? '' : ' (saved)'), n, false, n === s.kind));
+      for (const n of SCATTER_KINDS) k.add(new Option('simple ' + n, n, false, n === s.kind));
+      k.onchange = () => { s.kind = k.value; }; T.row('KIND', k);
       T.chips('DENSITY', s, 'density', [0.5, 1, 2, 4, 8], null, true);
       T.chips('BRUSH', s, 'size', [8, 16, 32, 64], null, true);
-      T.chips('MAX SLOPE', s, 'slope', [15, 30, 45, 90], ['15°', '30°', '45°', 'ANY']);
-      const on = document.createElement('select'); for (const k of ['ANY', ...TMAT_NAMES]) on.add(new Option(k === 'ANY' ? 'ANY GROUND' : k, k, false, k === s.on)); on.onchange = () => { s.on = on.value; };
-      T.row('ON', on);
-      T.row('HEIGHT', T.numInput(s, 'minH', -1000, 1), T.numInput(s, 'maxH', -1000, 1));
-      T.buttons(['FILL ALL', () => scatterAll(T, [[s.kind, s.density]], null, this.rules(s)), 'sm pri'], ['CLEAR THIS KIND', () => clearProps(T, s.kind)]);
-      T.note('DENSITY = props per 1000 square studs. Props skip water, roads and slopes over MAX SLOPE. They go in the Scatter folder as Models.');
+      T.fold('PLANT RULES', () => {
+        T.chips('MAX SLOPE', s, 'slope', [15, 30, 45, 90], ['15°', '30°', '45°', 'ANY']);
+        T.chips('WATER', s, 'wet', ['ANY', 'DRY', 'DAMP', 'WET', 'SHORE'], null);
+        T.chips('CLUMP', s, 'clump', [0, 0.3, 0.6, 0.85], ['OFF', 'LIGHT', 'PATCHES', 'GROVES']);
+        T.chips('SPACING', s, 'space', [0, 3, 6, 12], ['OFF', '3', '6', '12'], true);
+        const on = document.createElement('select'); for (const g of ['ANY', ...TMAT_NAMES]) on.add(new Option(g === 'ANY' ? 'ANY GROUND' : g, g, false, g === s.on)); on.onchange = () => { s.on = on.value; };
+        T.row('ON', on);
+        T.row('HEIGHT', T.numInput(s, 'minH', -1000, 1), T.numInput(s, 'maxH', -1000, 1));
+      }, true);
+      T.buttons(['FILL ALL', () => scatterAll(T, [[s.kind, s.density]], null, this.rules(T, s)), 'sm pri'], ['CLEAR THIS KIND', () => clearProps(T, s.kind)]);
+      T.row('ECOSYSTEM', btn('GROW', () => growAll(T, s.max), 'sm pri', 'The PRESET plants: forests spread from seed trees, undergrowth, reeds and lily pads at the water, rocks on scree, flowers in clearings'), btn('CLEAR ALL', () => clearProps(T)), T.numInput(s, 'max', 10, 50));
+      T.note('DENSITY = props per 1000 square studs. WATER: how close to water (SHORE = at the edge). Props skip water, roads and slopes over MAX SLOPE; they go in the Scatter folder. GROW plants up to the number on its row.');
     },
-    rules(s) { return { slope: s.slope, minH: s.minH, maxH: s.maxH, on: s.on }; },
+    rules(T, s) { const d = T.app.terrain.d; return { slope: s.slope, minH: s.minH, maxH: s.maxH, on: s.on, wet: s.wet, clump: s.clump, space: s.space, wetMap: d && s.wet !== 'ANY' ? wetness(d) : null, taken: s.space ? propSpots(T) : null }; },
     hover(T, s, e) { T.app.terrain.showRing(T.app.terrain.hit(e), s.size); },
     dab(T, s, p, erase) {
       const TR = T.app.terrain, d = TR.d, added = new Set(), removed = new Set();
       if (erase) { const f = T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Scatter'); for (const m of [...(f?.kids || [])]) { const q = T.doc.partsUnder([m])[0]?.props.CFrame.p; if (q && Math.hypot(q[0] - p.x, q[2] - p.z) < s.size) { for (const n of T.doc.walk(m)) removed.add(n.id); T.doc.remove(m); } } }
-      else for (const n of addProps(T, scatterSpots(d, { p, r: s.size }, s.density, this.rules(s), Math.random, 200), s.kind)) for (const x of T.doc.walk(n)) added.add(x.id);
+      else for (const n of addProps(T, scatterSpots(d, { p, r: s.size }, s.density, this.rules(T, s), Math.random, 200), s.kind)) for (const x of T.doc.walk(n)) added.add(x.id);
       T.view.sync({ added, removed, changed: new Set() });
     },
     down(T, s, e) { const p = T.app.terrain.hit(e); if (!p) return; T.doc.begin(e.shiftKey ? 'Erase props' : 'Scatter'); T.st.on = true; T.st.last = p; T.st.erase = e.shiftKey; this.dab(T, s, p, e.shiftKey); },
     drag(T, s, e) { const p = T.app.terrain.hit(e); this.hover(T, s, e); if (!T.st.on || !p || p.distanceTo(T.st.last) < s.size * 0.7) return; T.st.last = p; this.dab(T, s, p, T.st.erase); },
     up(T) { if (T.st.on) { T.st.on = false; T.doc.commit(); } },
     close(T) { this.up(T); T.app.terrain.showRing(null); },
+  },
+
+  decor: {
+    title: 'DECOR', clicks: true, terrain: true,
+    help: 'DECOR: make a tree, bush, plant, rock, log or mushroom, then click the terrain (or a part) to place it. VARIETY > 0 = every copy a little different.',
+    s: { name: 'OAK', o: structuredClone(STARTERS.OAK), n: 0 },
+    ui(T, s) {
+      const o = s.o, lib = library();
+      if (!T.st.pv) { T.st.pv = new DecorPreview(); const loop = () => { if (T.st.pv?.frame()) requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+      T.opts.append(T.st.pv.cv); T.st.pv.show(makeDecor(o, V(), 0, rng(o.seed), null, s.name));
+      T.row('MAKER', ...Object.entries(KINDS).map(([k, l]) => btn(l, () => { const first = Object.keys(STARTERS).find(n => STARTERS[n].kind === k); this.load(T, s, first, STARTERS[first]); }, o.kind === k ? 'sm on' : 'sm')));
+      const mine = Object.keys(lib).filter(n => lib[n].kind === o.kind);
+      T.row('START FROM', ...Object.keys(STARTERS).filter(n => STARTERS[n].kind === o.kind).map(n => btn(n, () => this.load(T, s, n, STARTERS[n]), s.name === n ? 'sm on' : 'sm')), ...mine.map(n => btn('★ ' + n, () => this.load(T, s, n, lib[n]), s.name === n ? 'sm on' : 'sm', 'Saved in this browser')));
+      for (const [key, label, vals, names] of ROWS[o.kind]) T.chips(label, o, key, vals, names, typeof vals[0] === 'number' && vals.length > 2);
+      T.row('COLOURS', ...COLOR_KEYS[o.kind].map(([k, l]) => Object.assign(T.color(o[k] || [128, 128, 128], v => { o[k] = v; T.render(); }), { title: l })));
+      T.fold('ADVANCED OPTIONS', () => {
+        T.chips('STYLE', o, 'style', ['blocky', 'smooth'], ['BLOCKY', 'SMOOTH'], false);
+        T.chips('VARIETY', o, 'vary', [0, 0.2, 0.4, 0.7], ['SAME', 'LOW', 'MID', 'HIGH']);
+        T.row('SEED', T.numInput(o, 'seed', 1, 1), btn('NEW SHAPE', () => { o.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); }, 'sm'));
+        if (o.kind === 'tree') { T.chips('BLOSSOM', o, 'blossom', [0, 6, 14], ['OFF', 'SOME', 'LOTS']); T.chips('SNOW', o, 'snow', [0, 1], ['OFF', 'ON']); }
+        for (const [k, l] of [['m1', 'MATERIAL'], ['m2', 'LEAF MATERIAL']]) if (o[k]) { const m = document.createElement('select'); for (const x of MATERIALS) m.add(new Option(x, x, false, x === o[k])); m.onchange = () => { o[k] = m.value; T.render(); }; T.row(l, m); }
+        T.note('SMOOTH swaps blocks for Cylinders and Balls. VARIETY: SAME = every copy is this one; higher = new shape, size and shade each time.');
+      });
+      T.buttons(['SAVE TO LIBRARY', () => { const n = prompt('Name for this maker', s.name.replace(/^★ /, '')); if (!n) return; saveRecipe(n.toUpperCase(), o); s.name = n.toUpperCase(); T.render(); T.app.status(`Saved ${s.name}: it is in START FROM and in SCATTER > KIND`); }, 'sm pri'],
+        ...(lib[s.name] ? [['DELETE SAVED', () => { if (confirm('Delete ' + s.name + '?')) { dropRecipe(s.name); T.render(); } }]] : []));
+      T.note('Click the terrain or a part to place. Models go in the Decor folder; SCATTER plants them too.');
+    },
+    load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.render(); },
+    spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
+    hover(T, s, e) {
+      const p = this.spot(T, e); if (!p) return T.view.ghost([]);
+      T.view.ghost(makeDecor(s.o, p, T.st.yaw ??= Math.random() * 6.28, rng(s.o.vary ? s.o.seed + s.n : s.o.seed)).k.map(q => ({ ...q.p, tint: 0x9fe08a })));
+    },
+    click(T, s, e) {
+      const p = this.spot(T, e); if (!p) return;
+      const m = makeDecor(s.o, p, T.st.yaw ?? Math.random() * 6.28, rng(s.o.vary ? s.o.seed + s.n : s.o.seed), null, s.name);
+      T.doc.run('Place ' + s.name, () => T.doc.add(m, T.folder('Decor'))); s.n++; T.st.yaw = Math.random() * 6.28;
+      T.app.status(`${s.name} placed (${m.k.length} parts)`);
+    },
+    close(T) { T.view.ghost([]); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
   },
 };
 export const CLICK_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].clicks && !TOOLS[k].terrain);
@@ -538,14 +712,25 @@ function groundRow(T, s) {
   const chips = ['Grass', 'Ground', 'Rock', 'Sand', 'Snow', 'Mud', 'Asphalt', 'Cobblestone'].map(k => { const b = btn('', () => { s.mat = k; T.render(); }, 'chip', k); b.style.background = hex(TMATS[TMAT_NAMES.indexOf(k)][1]); if (s.mat === k) b.classList.add('on'); return b; });
   T.row('GROUND', m, ...chips);
 }
+function repaint(w, region, name = w.Biome) { if (PRESETS[name]) paintLayers(w, PRESETS[name].paint, region); else autoPaint(w, BIOMES[name] || BIOMES.MEADOW, region); }
+const propSpots = T => (T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Scatter')?.kids || []).map(m => T.doc.partsUnder([m])[0]?.props.CFrame.p).filter(Boolean).map(p => V(p[0], p[1], p[2]));
 function addProps(T, spots, kind, leaves) { // inside a doc transaction
-  const d = T.app.terrain.d, lv = leaves || BIOMES[d?.Biome]?.leaves, f = T.folder('Scatter');
-  return spots.map(p => T.doc.add(prop(kind, p, Math.random, lv), f));
+  const d = T.app.terrain.d, f = T.folder('Scatter'), o = recipe(kind);
+  if (!o) { const lv = leaves || leavesOf(d?.Biome) || BIOMES[d?.Biome]?.leaves; return spots.map(p => T.doc.add(prop(kind, p, Math.random, lv), f)); }
+  const lv = leaves && ['tree', 'bush'].includes(o.kind) && !o.snow ? leaves : null;
+  return spots.map(p => { const m = makeDecor(o, p, Math.random() * 6.28, rng(1 + Math.floor(Math.random() * 1e9)), lv, kind); m.a.RoUltiScatter = kind; return T.doc.add(m, f); });
 }
 function scatterAll(T, list, leaves, rules = { slope: 30, minH: -1000, maxH: 1000, on: 'ANY' }) {
   const d = T.app.terrain.d; if (!d) return T.app.status('Make a terrain first');
   let n = 0; T.doc.run('Fill props', () => { for (const [kind, density] of list) n += addProps(T, scatterSpots(d, null, density, rules, Math.random, 3000), kind, leaves).length; });
   T.app.status(`${n} props planted (Scatter folder)`);
+}
+function growAll(T, max = 900) { // plant logic: the preset's ecosystem
+  const d = T.app.terrain.d; if (!d) return T.app.status('Make a terrain first');
+  const eco = PRESETS[d.Biome]?.eco || PRESETS.MEADOW.eco, leaves = leavesOf(d.Biome), t0 = performance.now(), list = grow(d, eco, { max }), count = {};
+  let parts = 0, n = 0;
+  T.doc.run('Grow ecosystem', () => { for (const { name, p } of list) { if (parts > 25000) break; const [m] = addProps(T, [p], name, leaves); parts += m.kids.length; n++; count[name] = (count[name] || 0) + 1; } });
+  T.app.status(`Grew ${n} plants + rocks (${parts} parts) in ${Math.round(performance.now() - t0)} ms: ${Object.entries(count).map(([k, v]) => v + ' ' + k).join(', ')}`);
 }
 function clearProps(T, kind) {
   const f = T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Scatter'); if (!f) return T.app.status('No props');
@@ -560,6 +745,7 @@ export class Tools {
     this.app = app; this.doc = app.doc; this.view = app.view; this.name = null; this.st = {};
     this.s = Object.fromEntries(Object.entries(TOOLS).map(([k, t]) => [k, structuredClone(t.s)]));
     this.box = $('toolBox'); this.opts = $('toolOpts'); this.meas = [];
+    try { this.folds = JSON.parse(localStorage.getItem('mapFolds')) || {}; } catch { this.folds = {}; }
   }
   get t() { return TOOLS[this.name]; }
   get clicks() { return !!this.t?.clicks; }
@@ -619,6 +805,13 @@ export class Tools {
     }));
     this.chips('VARY', look, 'vary', [0, 0.05, 0.1, 0.2], ['OFF', '5%', '10%', '20%']);
   }
+  // a fold of rows (open / shut remembered per tool + title)
+  fold(title, fill, open = false) {
+    const d = document.createElement('details'), key = this.name + '/' + title; d.className = 'adv'; d.innerHTML = '<summary></summary><div class="advIn"></div>'; d.firstChild.textContent = title;
+    d.open = this.folds[key] ?? open; d.ontoggle = () => { this.folds[key] = d.open; localStorage.setItem('mapFolds', JSON.stringify(this.folds)); };
+    this.opts.append(d); const keep = this.opts; this.opts = d.lastChild; try { fill(); } finally { this.opts = keep; }
+  }
+  color(c, set) { const i = Object.assign(document.createElement('input'), { type: 'color', value: hex(c) }); i.onchange = () => set(rgb(i.value)); return i; }
   buttons(...list) { this.row('', ...list.map(([l, fn, cls]) => btn(l, fn, cls || 'sm'))); }
   note(text) { const d = document.createElement('div'); d.className = 'tnote'; d.textContent = text; this.opts.append(d); }
 

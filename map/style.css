@@ -66,3 +66,4 @@ input.pNum{width:52px;height:22px}
 .pGRight .row button{min-height:22px;padding:0 5px;font-size:10.5px}
 .lookChip{width:22px;min-height:22px;padding:0;border:1px solid var(--faint)}.lookChip.on{outline:2px solid var(--light);outline-offset:1px}
 .mlabel{position:absolute;transform:translate(-50%,-130%);background:rgba(10,12,15,.85);border:1px solid #ffe28a;color:#ffe28a;font-size:11px;padding:1px 6px;pointer-events:none;white-space:nowrap;z-index:2}
+.decorView{width:100%;height:190px;display:block;border-radius:6px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.08),rgba(0,0,0,.25));cursor:grab}

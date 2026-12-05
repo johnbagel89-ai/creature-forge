@@ -1,5 +1,5 @@
 // P2 terrain. One height grid in 4-stud cells (Roblox's voxel size), kept as a Terrain node in the doc (undo + autosave + .roulti).
-// Drawn as one smooth mesh or blocky columns. Tools: TERRAIN (new / generate biome / sea / style / heightmap / auto paint),
+// Drawn as one smooth mesh or blocky columns (+ water look, map colours, grass blades, caves). Generator: terragen.js. Tools: TERRAIN (generate / sea / style / look / heightmap / auto paint),
 // SCULPT (raise, lower, smooth, flatten, noise, terrace, ramp, paint, water, dry), LAND (hill, mountain, valley, crater, plateau, island),
 // PATH (path / road / river carved along clicked points), SCATTER (trees, pines, bushes, rocks, flowers, cacti by slope / height / ground).
 // Export: SMOOTH = ModuleScript RoUltiTerrain that writes real Roblox terrain (WriteVoxels, resolution 4, 64 x 64 column chunks);
@@ -30,11 +30,25 @@ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>>
 
 // ---- data: H = (N+1)^2 corner heights, M = N*N cell materials (index into TMATS), W = N*N water tops (null = none), Sea = null or a height
 export function newData(N = 128) {
-  return { N, Ox: -2 * N, Oz: -2 * N, Base: -16, H: new Array((N + 1) * (N + 1)).fill(0), M: new Array(N * N).fill(0), W: new Array(N * N).fill(null), Sea: null, Style: 'smooth', Step: 2, Biome: 'MEADOW' };
+  return { N, Ox: -2 * N, Oz: -2 * N, Base: -16, H: new Array((N + 1) * (N + 1)).fill(0), M: new Array(N * N).fill(0), W: new Array(N * N).fill(null), Sea: null, Style: 'smooth', Step: 2, Biome: 'MEADOW',
+    Water: { ...WATER }, MatColors: {}, Caves: [], Grass: { on: false, len: 0.5 }, Cap: { t: 0, side: 'Ground' }, Gen: null };
+}
+// Roblox Terrain water defaults (fwjelaa "Terrain Deep Dive - Materials Water and Performance")
+export const WATER = { Color: [13, 84, 92], Transparency: 0.3, Reflectance: 1, WaveSize: 0.15, WaveSpeed: 10 };
+export const matRGB = (d, m) => d.MatColors?.[TMAT_NAMES[m]] || TMATS[m][1]; // the map's own colour for a material (Terrain:SetMaterialColor)
+// caves: tubes of balls carved out of the ground (Terrain:FillBall with Air on export); [x, y, z, r] each
+export function caveBalls(d) {
+  const out = [];
+  for (const c of d.Caves || []) {
+    const P = c.p; if (P.length === 1) { out.push([...P[0], c.r]); continue; }
+    for (let a = 0; a < P.length - 1; a++) { const A = P[a], B = P[a + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]), k = Math.max(1, Math.ceil(L / (c.r * 0.5))); for (let t = 0; t < k; t++) out.push([lerp(A[0], B[0], t / k), lerp(A[1], B[1], t / k), lerp(A[2], B[2], t / k), c.r]); }
+    out.push([...P.at(-1), c.r]);
+  }
+  return out.map(b => b.map(R2));
 }
 export const cellH = (d, i, j) => { const n = d.N + 1, H = d.H; return (H[j * n + i] + H[j * n + i + 1] + H[(j + 1) * n + i] + H[(j + 1) * n + i + 1]) / 4; };
 export const blockH = (d, h) => d.Base + Math.max(d.Step, Math.round((h - d.Base) / d.Step) * d.Step);
-const topH = (d, i, j) => (d.Style === 'blocky' ? blockH(d, cellH(d, i, j)) : cellH(d, i, j));
+export const topH = (d, i, j) => (d.Style === 'blocky' ? blockH(d, cellH(d, i, j)) : cellH(d, i, j));
 export function waterTop(d, c) { const w = d.W[c]; return Math.max(d.Sea ?? -Infinity, w ?? -Infinity); }
 export function heightAt(d, x, z) { // bilinear on the corners
   const gx = clamp((x - d.Ox) / 4, 0, d.N - 1e-6), gz = clamp((z - d.Oz) / 4, 0, d.N - 1e-6), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = d.N + 1, H = d.H;
@@ -117,17 +131,6 @@ export function autoPaint(d, b, region) {
     d.M[c] = mi(s > 38 ? b.steep : h < w + 1.6 ? b.shore : b.high && h > highAt ? b.high : alt ? b.alt : b.top);
   }
 }
-export function generate(d, name, seed) {
-  const b = BIOMES[name]; d.Biome = name;
-  const n = d.N + 1;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = d.Ox + i * 4, z = d.Oz + j * 4; let v = fbm(x / b.freq, z / b.freq, seed);
-    if (b.ridged) v = 1 - Math.abs(2 * v - 1);
-    const edge = Math.min(i, j, n - 1 - i, n - 1 - j) / 6; // edges ease to ground level
-    d.H[j * n + i] = clampH(d, (v - 0.45) * b.amp * 2 * Math.min(1, edge));
-  }
-  d.W.fill(null); d.Sea = b.sea; autoPaint(d, b);
-}
 export function heightmap(d, img, maxH) { // a PNG / JPG: brightness = height
   const n = d.N + 1, cv = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = cv.getContext('2d');
   g.drawImage(img, 0, 0, n, n); const px = g.getImageData(0, 0, n, n).data;
@@ -197,18 +200,26 @@ export function prop(kind, p, r, leaves = BIOMES.MEADOW.leaves) {
   return { c: 'Model', n: kind[0].toUpperCase() + kind.slice(1), a: { RoUltiScatter: kind }, k: parts };
 }
 // places to put props: random points in the area that pass the rules
+// rules: slope (max), minSlope, minH, maxH, on (material or ANY), wet ([lo, hi] of rules.wetMap, 0 dry .. 1 at the water), clump (0..1: plants gather in patches), space (studs apart; rules.taken = spots already there)
+const WET = { ANY: [0, 1], DRY: [0, 0.35], DAMP: [0.3, 0.8], WET: [0.6, 1], SHORE: [0.7, 1] };
 export function scatterSpots(d, area, density, rules, r, max = 1500) {
   const A = area ? Math.PI * area.r * area.r : d.N * d.N * 16, want = Math.min(max, Math.floor(A / 1000 * density + r()));
-  const out = [];
+  const out = [], wet = WET[rules.wet] || WET.ANY, cs = Math.max(8, rules.space || 0), grid = new Map(), key = (x, z) => Math.floor(x / cs) + ',' + Math.floor(z / cs), seedC = rules.clumpSeed || 11;
+  const add = p => { const k = key(p.x, p.z); (grid.get(k) || grid.set(k, []).get(k)).push(p); };
+  const near = (x, z, sp) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get(Math.floor(x / cs) + a + ',' + (Math.floor(z / cs) + b)) || []) if ((q.x - x) ** 2 + (q.z - z) ** 2 < sp * sp) return true; return false; };
+  if (rules.space) for (const p of rules.taken || []) add(p);
   for (let tries = 0; out.length < want && tries < want * 8; tries++) {
     let x, z;
     if (area) { const a = r() * 6.28, q = Math.sqrt(r()) * area.r; x = area.p.x + Math.cos(a) * q; z = area.p.z + Math.sin(a) * q; } else { x = d.Ox + r() * d.N * 4; z = d.Oz + r() * d.N * 4; }
     if (!inside(d, x, z)) continue;
     const i = clamp(Math.floor((x - d.Ox) / 4), 0, d.N - 1), j = clamp(Math.floor((z - d.Oz) / 4), 0, d.N - 1), c = j * d.N + i, h = heightAt(d, x, z);
-    if (h < waterTop(d, c) + 0.3 || slopeAt(d, i, j) > rules.slope || h < rules.minH || h > rules.maxH) continue;
+    if (h < waterTop(d, c) + 0.3 || slopeAt(d, i, j) > rules.slope || slopeAt(d, i, j) < (rules.minSlope || 0) || h < rules.minH || h > rules.maxH) continue;
     if (rules.on !== 'ANY' && TMAT_NAMES[d.M[c]] !== rules.on) continue;
     if (['Asphalt', 'Cobblestone', 'Pavement', 'Brick', 'Concrete', 'WoodPlanks'].includes(TMAT_NAMES[d.M[c]])) continue; // keep roads clear
-    out.push(V(x, h, z));
+    if (rules.wetMap && (rules.wetMap[c] < wet[0] || rules.wetMap[c] > wet[1])) continue;
+    if (rules.clump && fbm(x / 36, z / 36, seedC, 3) < 0.25 + rules.clump * 0.4) continue;
+    if (rules.space && near(x, z, rules.space)) continue;
+    const p = V(x, h, z); out.push(p); if (rules.space) add(p);
   }
   return out;
 }
@@ -237,6 +248,10 @@ local M = table.concat({
 ${chunk(d.M.map(v => B64[v]).join(''))}
 })
 local A = "${B64}"
+local CAVES = {${caveBalls(d).map(b => `{${b.join(', ')}}`).join(', ')}}
+local LOOK = {Color = {${(d.Water || WATER).Color.join(', ')}}, Transparency = ${(d.Water || WATER).Transparency}, Reflectance = ${(d.Water || WATER).Reflectance}, WaveSize = ${(d.Water || WATER).WaveSize}, WaveSpeed = ${(d.Water || WATER).WaveSpeed}}
+local COLORS = {${Object.entries(d.MatColors || {}).map(([m, c]) => `${m} = {${c.map(Math.round).join(', ')}}`).join(', ')}}
+local GRASS = ${d.Grass?.on ? d.Grass.len : 'nil'}
 return function()
 	local T = workspace.Terrain
 	local dec = {}
@@ -283,20 +298,32 @@ return function()
 			T:WriteVoxels(Region3.new(lo, lo + Vector3.new(nx * 4, ny * 4, nz * 4)), 4, mt, oc)
 		end
 	end
-	print(("[MapForge] Terrain written: %d x %d cells (%d x %d studs)"):format(N, N, N * 4, N * 4))
+	for _, b in CAVES do T:FillBall(Vector3.new(b[1], b[2], b[3]), b[4], AIR) end
+	local wc = LOOK.Color
+	T.WaterColor, T.WaterTransparency, T.WaterReflectance = Color3.fromRGB(wc[1], wc[2], wc[3]), LOOK.Transparency, LOOK.Reflectance
+	T.WaterWaveSize, T.WaterWaveSpeed = LOOK.WaveSize, LOOK.WaveSpeed
+	for m, c in COLORS do pcall(function() T:SetMaterialColor(Enum.Material[m], Color3.fromRGB(c[1], c[2], c[3])) end) end -- some materials refuse a colour
+	if GRASS then
+		-- animated grass (Terrain.Decoration) may be a Studio-only setting: try it, and say how to turn it on by hand
+		local okD = pcall(function() T.Decoration = true end)
+		pcall(function() T.GrassLength = GRASS end)
+		if not okD then print("[MapForge] Grass: select Terrain in the Explorer and tick Decoration (Properties), Grass Length " .. GRASS) end
+	end
+	print(("[MapForge] Terrain written: %d x %d cells (%d x %d studs), %d cave balls"):format(N, N, N * 4, N * 4, #CAVES))
 end
 `;
 }
 // BLOCKY export: one Part per run of equal columns along X (same height + material), water as see-through parts
 export function blockyParts(d) {
-  const out = [], col = n => TMATS[n][1];
+  const out = [], col = n => matRGB(d, n), cap = d.Cap?.t || 0, side = mi(d.Cap?.side || 'Ground'), sideOf = m => (cap && side !== m && !['Sand', 'Snow', 'Mud'].includes(TMAT_NAMES[m]) ? side : m);
   for (let j = 0; j < d.N; j++) {
     let i = 0;
     while (i < d.N) {
       const c = j * d.N + i, h = topH(d, i, j), m = d.M[c]; let e = i + 1;
       while (e < d.N && d.M[j * d.N + e] === m && topH(d, e, j) === h) e++;
-      const x0 = d.Ox + i * 4, x1 = d.Ox + e * 4, z = d.Oz + j * 4 + 2, y0 = d.Base - 4;
-      out.push({ c: 'Part', n: 'Ground', p: { Shape: 'Block', Size: [x1 - x0, h - y0, 4], CFrame: { p: [(x0 + x1) / 2, (h + y0) / 2, z], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, Color: col(m), Material: TMAT_NAMES[m], Anchored: true } });
+      const x0 = d.Ox + i * 4, x1 = d.Ox + e * 4, z = d.Oz + j * 4 + 2, y0 = d.Base - 4, sm = sideOf(m), top = sm !== m ? h - cap : h;
+      const blk = (y0, y1, m, n) => out.push({ c: 'Part', n, p: { Shape: 'Block', Size: [x1 - x0, y1 - y0, 4], CFrame: { p: [(x0 + x1) / 2, (y1 + y0) / 2, z], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, Color: col(m), Material: TMAT_NAMES[m], Anchored: true } });
+      blk(y0, top, sm, 'Ground'); if (top < h) blk(top, h, m, 'Top');
       i = e;
     }
     i = 0;
@@ -306,7 +333,7 @@ export function blockyParts(d) {
       const top = blockH(d, wt); let e = i + 1;
       while (e < d.N && waterTop(d, j * d.N + e) > topH(d, e, j) && blockH(d, waterTop(d, j * d.N + e)) === top) e++;
       const x0 = d.Ox + i * 4, x1 = d.Ox + e * 4, bottom = Math.min(...Array.from({ length: e - i }, (_, k) => topH(d, i + k, j)));
-      if (top > bottom) out.push({ c: 'Part', n: 'Water', p: { Shape: 'Block', Size: [x1 - x0, top - bottom, 4], CFrame: { p: [(x0 + x1) / 2, (top + bottom) / 2, d.Oz + j * 4 + 2], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, Color: WATER_RGB, Material: 'Glass', Transparency: 0.5, CanCollide: false, Anchored: true } });
+      if (top > bottom) out.push({ c: 'Part', n: 'Water', p: { Shape: 'Block', Size: [x1 - x0, top - bottom, 4], CFrame: { p: [(x0 + x1) / 2, (top + bottom) / 2, d.Oz + j * 4 + 2], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, Color: (d.Water || WATER).Color, Material: 'Glass', Transparency: Math.max(0.3, (d.Water || WATER).Transparency), CanCollide: false, Anchored: true } });
       i = e;
     }
   }
@@ -330,10 +357,16 @@ export function terrainSelfTest() {
   const g = newData(16); g.Style = 'blocky'; g.H.fill(3.1); g.Step = 2;
   const parts = blockyParts(g); ok(parts.length === 16 && parts[0].p.Size[0] === 64 && Math.abs(parts[0].p.CFrame.p[1] + parts[0].p.Size[1] / 2 - 4) < 1e-9, 'blocky rows merge + snap');
   ok(terrainLua(d).includes('WriteVoxels'), 'lua');
+  d.Caves = [{ p: [[0, 0, 0], [20, -8, 0]], r: 6 }]; d.MatColors = { Grass: [1, 2, 3] }; d.Grass = { on: true, len: 0.7 };
+  const lua = terrainLua(d); ok(caveBalls(d).length >= 7 && lua.includes('FillBall') && lua.includes('Grass = {1, 2, 3}') && lua.includes('GRASS = 0.7') && !/WATER\.Color/.test(lua), 'lua caves + colours + grass');
+  g.Cap = { t: 1, side: 'Ground' }; g.M.fill(0); const capped = blockyParts(g); ok(capped.length === 32 && capped[1].n === 'Top' && capped[1].p.Size[1] === 1, 'blocky cap layer');
+  const sp = scatterSpots(e, null, 8, { slope: 90, minH: -1e3, maxH: 1e3, on: 'ANY', space: 10 }, Math.random, 200);
+  ok(sp.every((p, i) => sp.every((q, k) => k === i || p.distanceTo(q) >= 10 - 1e-6)), 'scatter spacing');
   return 'terrain selfTest ok';
 }
 
 // ---- the 3D side: mesh, water, brush ring, live strokes
+const KEYS = ['H', 'M', 'W', 'Sea', 'Biome', 'Style', 'Step', 'Water', 'MatColors', 'Caves', 'Grass', 'Cap', 'Gen'];
 export class Terrain {
   constructor(app) {
     this.app = app; this.doc = app.doc; this.view = app.view; this.work = null; this.sig = [];
@@ -345,25 +378,27 @@ export class Terrain {
   }
   node() { return this.doc.root.kids.find(k => k.cls === 'Terrain'); }
   get d() { return this.work || this.node()?.props; }
-  sync() { const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
+  sync() { const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
   clear() { for (const o of [...this.group.children]) { o.geometry?.dispose(); this.group.remove(o); } this.mesh = null; }
   build() {
     this.clear(); const d = this.d; this.view.grid.position.y = d ? d.Base - 4.05 : 0; if (!d) return; // the grid goes under the ground
     const N = d.N, n = N + 1, col = new Float32Array(n * n * 3);
     if (d.Style === 'blocky') {
-      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), N * N), M4 = new THREE.Matrix4(), C = new THREE.Color();
+      const cap = d.Cap?.t || 0, m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), N * N * (cap ? 2 : 1)), M4 = new THREE.Matrix4(), C = new THREE.Color();
+      const side = mi(d.Cap?.side || 'Ground'), soft = ['Sand', 'Snow', 'Mud'].map(mi); let k2 = 0;
+      const put = (x, z, y0, y1, rgb, k) => { m.setMatrixAt(k2, M4.makeScale(4, y1 - y0, 4).setPosition(x, (y1 + y0) / 2, z)); m.setColorAt(k2++, C.setRGB(rgb[0] / 255 * k, rgb[1] / 255 * k, rgb[2] / 255 * k, THREE.SRGBColorSpace)); };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const c = j * N + i, h = topH(d, i, j), y0 = d.Base - 4, rgb = TMATS[d.M[c]][1], k = 0.92 + 0.08 * hash(i, j, 5);
-        m.setMatrixAt(c, M4.makeScale(4, h - y0, 4).setPosition(d.Ox + i * 4 + 2, (h + y0) / 2, d.Oz + j * 4 + 2));
-        m.setColorAt(c, C.setRGB(rgb[0] / 255 * k, rgb[1] / 255 * k, rgb[2] / 255 * k, THREE.SRGBColorSpace));
+        const c = j * N + i, h = topH(d, i, j), y0 = d.Base - 4, mat = d.M[c], k = 0.92 + 0.08 * hash(i, j, 5), x = d.Ox + i * 4 + 2, z = d.Oz + j * 4 + 2;
+        if (cap && mat !== side && !soft.includes(mat)) { put(x, z, y0, h - cap, matRGB(d, side), k); put(x, z, h - cap, h, matRGB(d, mat), k); }
+        else put(x, z, y0, h, matRGB(d, mat), k);
       }
-      m.instanceMatrix.needsUpdate = true; this.mesh = m;
+      m.count = k2; m.instanceMatrix.needsUpdate = true; this.mesh = m;
     } else {
       const pos = new Float32Array(n * n * 3), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const v = j * n + i; pos.set([d.Ox + i * 4, d.H[v], d.Oz + j * 4], v * 3);
         let r = 0, g = 0, b = 0, k = 0;
-        for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < N && cj < N) { const t = TMATS[d.M[cj * N + ci]][1]; r += t[0]; g += t[1]; b += t[2]; k++; }
+        for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < N && cj < N) { const t = matRGB(d, d.M[cj * N + ci]); r += t[0]; g += t[1]; b += t[2]; k++; }
         const C = new THREE.Color().setRGB(r / k / 255, g / k / 255, b / k / 255, THREE.SRGBColorSpace), jit = 0.93 + 0.07 * hash(i, j, 9);
         col.set([C.r * jit, C.g * jit, C.b * jit], v * 3);
         if (i < N && j < N) idx.push(v, v + n, v + 1, v + 1, v + n, v + n + 1);
@@ -378,7 +413,32 @@ export class Terrain {
       const x = d.Ox + i * 4, z = d.Oz + j * 4, y = d.Style === 'blocky' ? blockH(d, t) : t;
       wp.push(x, y, z, x, y, z + 4, x + 4, y, z, x + 4, y, z, x, y, z + 4, x + 4, y, z + 4);
     }
+    const wl = d.Water || WATER; this.waterMat.color.setRGB(wl.Color[0] / 255, wl.Color[1] / 255, wl.Color[2] / 255, THREE.SRGBColorSpace); this.waterMat.opacity = clamp(1 - wl.Transparency * 0.75, 0.25, 0.95);
+    this.grass(d); this.caves(d);
     if (wp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wp), 3)); g.computeVertexNormals(); const w = new THREE.Mesh(g, this.waterMat); w.renderOrder = 5; w.raycast = () => {}; this.group.add(w); }
+  }
+  // Roblox's animated grass (Terrain Decoration) on Grass / LeafyGrass, shown as instanced blades
+  grass(d) {
+    if (!d.Grass?.on || d.Style === 'blocky') return;
+    const N = d.N, gi = [mi('Grass'), mi('LeafyGrass')], per = Math.max(1, Math.floor(60000 / (N * N))), cells = [];
+    for (let c = 0; c < N * N; c++) if (gi.includes(d.M[c])) cells.push(c);
+    const m = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 1, 3).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 1 }), Math.min(60000, cells.length * per)), M4 = new THREE.Matrix4(), C = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    let k = 0;
+    for (const c of cells) for (let b = 0; b < per && k < m.count; b++) {
+      const i = c % N, j = (c - i) / N, x = d.Ox + i * 4 + hash(c, b, 1) * 4, z = d.Oz + j * 4 + hash(c, b, 2) * 4, y = heightAt(d, x, z);
+      if (waterTop(d, c) > y) continue;
+      const h = (0.6 + hash(c, b, 3) * 0.8) * d.Grass.len * 3.2, rgb = matRGB(d, d.M[c]), t = 1.05 + hash(c, b, 4) * 0.25;
+      m.setMatrixAt(k, M4.compose(V(x, y - 0.1, z), q.setFromEuler(e.set((hash(c, b, 5) - 0.5) * 0.5, hash(c, b, 6) * 6.28, (hash(c, b, 7) - 0.5) * 0.5)), V(1, h, 1)));
+      m.setColorAt(k++, C.setRGB(rgb[0] / 255 * t, rgb[1] / 255 * t, rgb[2] / 255 * t, THREE.SRGBColorSpace));
+    }
+    m.count = k; m.raycast = () => {}; this.group.add(m);
+  }
+  // caves: see-through balls (the heightfield here cannot show holes; the export carves them)
+  caves(d) {
+    const B = caveBalls(d); if (!B.length) return;
+    const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), this.caveMat ||= new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.28, depthWrite: false }), B.length), M4 = new THREE.Matrix4();
+    B.forEach(([x, y, z, r], k) => m.setMatrixAt(k, M4.makeScale(r, r, r).setPosition(x, y, z)));
+    m.renderOrder = 6; m.raycast = () => {}; this.group.add(m);
   }
   // the point on the terrain under the mouse (null = off the terrain)
   hit(e) { if (!this.mesh) return null; const h = this.view.ray(e.clientX, e.clientY).intersectObject(this.mesh, false)[0]; return h ? h.point.clone() : null; }
@@ -388,21 +448,22 @@ export class Terrain {
     this.ring.geometry.dispose(); this.ring.geometry = new THREE.BufferGeometry().setFromPoints(pts); this.ring.visible = true;
   }
   // a stroke edits a working copy (drawn live); the end writes it to the doc as one undo step
-  begin() { const p = this.node()?.props; if (!p) return false; this.work = { ...p, H: p.H.slice(), M: p.M.slice(), W: p.W.slice() }; return true; }
+  begin() { const p = this.node()?.props; if (!p) return false; this.work = { ...p, H: p.H.slice(), M: p.M.slice(), W: p.W.slice(), Caves: structuredClone(p.Caves || []) }; return true; }
   live() { if (this.work) this.build(); }
   end(label) {
     const w = this.work, n = this.node(); this.work = null; if (!w || !n) return;
-    this.doc.run(label, () => { for (const k of ['H', 'M', 'W', 'Sea', 'Biome']) this.doc.set(n, 'p:' + k, w[k]); });
+    this.doc.run(label, () => { for (const k of KEYS) if (w[k] !== n.props[k]) this.doc.set(n, 'p:' + k, w[k]); });
     this.sig = []; this.sync();
   }
   cancelStroke() { if (this.work) { this.work = null; this.sig = []; this.sync(); } }
   // a whole-terrain change in one step
   edit(label, fn) { if (!this.begin()) return this.app.status('Make a terrain first (TERRAIN > NEW)'); fn(this.work); this.end(label); }
-  create(N, biome, seed) {
-    const d = newData(N); if (biome) generate(d, biome, seed);
-    const old = this.node();
-    this.doc.run(biome ? 'Generate ' + biome : 'New terrain', () => { if (old) this.doc.remove(old); this.doc.add({ c: 'Terrain', n: 'Terrain', p: d }, this.doc.root, 0); });
+  create(d, label = 'New terrain') { // a whole new terrain (d from newData / runGen)
+    const old = this.node(); this.work = null;
+    this.doc.run(label, () => { if (old) this.doc.remove(old); this.doc.add({ c: 'Terrain', n: 'Terrain', p: d }, this.doc.root, 0); });
+    this.sig = []; this.sync();
   }
+  preview(d) { this.work = d; this.build(); } // a generator preview (not in the doc until create)
   // export: what goes into the .rbxmx for the terrain node
   exportJSON() {
     const d = this.node()?.props; if (!d) return null;
