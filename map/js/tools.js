@@ -18,8 +18,6 @@ const fmt = v => +(+v).toFixed(2);
 const RED = 0xff5a4e;
 const isBlock = n => n.props.Shape === 'Block' && n.cls !== 'MeshPart' && n.cls !== 'TrussPart';
 const inModelWith = (n, attr) => { for (let p = n.parent; p; p = p.parent) if (p.attrs?.[attr]) return true; return false; };
-const PALETTE = [[248, 248, 248], [163, 162, 165], [99, 95, 98], [27, 42, 53], [17, 17, 17], [196, 40, 28], [218, 133, 65], [245, 205, 48],
-  [75, 151, 75], [40, 127, 71], [13, 105, 172], [110, 153, 202], [107, 50, 124], [124, 92, 70], [204, 142, 105], [215, 197, 154]];
 const GLASS = { Color: [170, 205, 230], Material: 'Glass', Transparency: 0.6 };
 function btn(label, fn, cls = 'sm', title = '') { const b = Object.assign(document.createElement('button'), { textContent: label, className: cls, title }); b.onclick = fn; return b; }
 // Apply a THREE.Matrix4 to every part in a JSON tree (copies made by REPEAT / WINDOWS).
@@ -61,7 +59,7 @@ const TOOLS = {
       const p = this.point(T, s, e); if (!p) return; const st = T.st;
       if (!st.last) { Object.assign(st, { last: p, first: p.clone(), y: p.y, walls: [] }); return T.app.status('WALL: click the end point'); }
       const q = this.piece(st.last, p, s); if (!q) return;
-      const closes = st.walls.length >= 2 && p.distanceTo(st.first) < 0.05, look = { Color: s.look.Color.slice(), Material: s.look.Material };
+      const closes = st.walls.length >= 2 && p.distanceTo(st.first) < 0.05, look = { ...s.look, Color: s.look.Color.slice() };
       T.doc.run('Wall', () => {
         const folder = T.folder('Walls'), prev = st.walls.length ? T.doc.get(st.walls.at(-1)) : null;
         if (prev) { const A = M.frameOf(prev), Q = M.frameOfPiece(q); Q.q = q; if (Math.abs(A.X.dot(Q.X)) < 0.999) T.joinApply(M.joinPlan(A, A.X.clone(), Q, Q.X.clone().negate(), 'wedge'), look, folder); }
@@ -96,7 +94,7 @@ const TOOLS = {
       const p = this.plan(T, s, e); if (!p || p.err) return;
       if (p.tiles.length > 3000) return T.app.status(`${p.tiles.length} tiles is too many: use bigger tiles (max 3000)`);
       const dark = shade(s.look.Color, 0.82);
-      T.doc.run('Tiles', () => { const m = T.doc.add({ c: 'Model', n: 'Tiles', a: { UltiBuildTiles: true } }, p.h.node.parent); for (const t of p.tiles) T.addPart(m, 'Tile', t.q, { Color: t.sh ? dark : s.look.Color.slice(), Material: s.look.Material }); });
+      T.doc.run('Tiles', () => { const m = T.doc.add({ c: 'Model', n: 'Tiles', a: { UltiBuildTiles: true } }, p.h.node.parent); for (const t of p.tiles) T.addPart(m, 'Tile', t.q, { ...s.look, Color: t.sh ? dark : s.look.Color.slice() }); });
       T.view.ghost([]); T.app.status(`${p.tiles.length} tiles placed`);
     },
   },
@@ -206,25 +204,21 @@ const TOOLS = {
 
   paint: {
     title: 'PAINT', clicks: true,
-    help: 'PAINT: click parts to paint them. Alt+click copies a part\'s look. APPLY paints the selection.',
-    s: { what: 'both', look: { Color: [163, 162, 165], Material: 'Plastic' } },
+    help: 'PAINT: click parts to paint them with the COLOR + MATERIAL panel\'s look. Alt+click takes a part\'s look into the panel. APPLY paints the selection.',
+    s: { what: 'both' },
     ui(T, s) {
-      T.row('PALETTE', ...PALETTE.map(c => { const b = btn('', () => { s.look.Color = c.slice(); T.render(); }, 'chip', hex(c)); b.style.background = hex(c); if (hex(c) === hex(s.look.Color)) b.classList.add('on'); return b; }));
-      T.look('LOOK', s.look); T.chips('PAINT', s, 'what', ['both', 'color', 'material'], ['BOTH', 'COLOUR', 'MATERIAL']);
-      T.buttons(['APPLY TO SELECTION', () => this.apply(T, s), 'sm pri'], ['SELECT SAME LOOK', () => this.same(T, s)]);
+      T.chips('PAINT', s, 'what', ['both', 'color', 'material'], ['ALL', 'COLOUR', 'MATERIAL']);
+      T.buttons(['APPLY TO SELECTION', () => this.apply(T, s), 'sm pri'], ['SELECT SAME', () => T.app.paint.selectSame(s.what)]);
+      T.buttons(['OPEN COLOR + MATERIAL', () => T.app.paint.show('color')]);
+      T.note('Colour, material, T / R and shadow come from the COLOR + MATERIAL panel. ALL = every one of them.');
     },
-    paint(T, s, parts) {
-      if (!parts.length) return T.app.status('Nothing to paint');
-      T.doc.run('Paint', () => { for (const n of parts) { if (s.what !== 'material') T.doc.set(n, 'p:Color', s.look.Color.slice()); if (s.what !== 'color') T.doc.set(n, 'p:Material', s.look.Material); } });
-      T.app.status(`Painted ${parts.length} part${parts.length > 1 ? 's' : ''}`);
-    },
+    fields(s) { return s.what === 'color' ? { color: true } : s.what === 'material' ? { material: true } : { color: true, material: true, transparency: true, reflectance: true, castShadow: true }; },
     click(T, s, e) {
       const h = T.pick(e); if (!h) return;
-      if (e.altKey) { s.look.Color = h.node.props.Color.slice(); s.look.Material = h.node.props.Material; T.render(); return T.app.status('Look copied'); }
-      this.paint(T, s, [h.node]);
+      if (e.altKey) return T.app.paint.pickFrom(h.node);
+      T.app.paint.paintParts([h.node], this.fields(s), 'Paint');
     },
-    apply(T, s) { this.paint(T, s, T.doc.partsUnder(T.app.selected())); },
-    same(T, s) { const c = hex(s.look.Color), out = [...T.doc.walk()].filter(n => T.doc.isPart(n) && hex(n.props.Color) === c && n.props.Material === s.look.Material); T.app.select(out); T.app.status(`${out.length} parts with this look`); },
+    apply(T, s) { T.app.paint.paintParts(T.doc.partsUnder(T.app.selected()), this.fields(s), 'Paint'); },
   },
 
   measure: {
@@ -430,13 +424,24 @@ export class Tools {
     if (custom) els.push(this.numInput(s, key, 0, 0.1));
     this.row(label, ...els);
   }
+  // UltiBuild's LOOK rows: colour + recent colours, material, GLOBAL link, shade VARY for new parts
   look(label, look) {
+    const P = this.app.paint, use = lk => { look.Color = lk.Color.slice(); if (lk.Material) look.Material = lk.Material; this.render(); this.refresh(); };
+    look.vary ??= 0;
     const c = Object.assign(document.createElement('input'), { type: 'color', value: hex(look.Color), title: 'Colour' });
     c.oninput = () => { look.Color = rgb(c.value); this.refresh(); };
+    const recent = P.recent.slice(0, 6).map(h => { const b = btn('', () => use({ Color: rgb(h) }), 'chip', 'Recent colour ' + h.toUpperCase()); b.style.background = h; return b; });
+    this.row(label, c, ...recent, btn('= PANEL', () => use(P.look()), 'sm', 'Take the COLOR + MATERIAL panel\'s colour + material'));
     const m = document.createElement('select'); m.title = 'Material'; for (const k of MATERIALS) m.add(new Option(k, k, false, k === look.Material));
     m.onchange = () => { look.Material = m.value; this.refresh(); };
-    const pick = btn('PICK', () => { const p = this.doc.partsUnder(this.app.selected())[0]; if (!p) return this.app.status('Select a part to copy its look'); look.Color = p.props.Color.slice(); look.Material = p.props.Material; this.render(); this.refresh(); }, 'sm', 'Copy colour + material from the selected part');
-    this.row(label, c, m, pick);
+    const pick = btn('PICK', () => { const p = this.doc.partsUnder(this.app.selected())[0]; if (!p) return this.app.status('Select a part to copy its look'); use(p.props); }, 'sm', 'Copy colour + material from the selected part');
+    this.row('MATERIAL', m, pick);
+    const gs = P.globals();
+    if (gs.length) this.row('GLOBAL', ...gs.map(g => {
+      const id = g.attrs.Id, b = btn('', () => { look.global = look.global === id ? undefined : id; this.render(); this.refresh(); }, 'lookChip', `GLOBAL ${g.name}: new parts link to it (click again = off)`);
+      b.style.background = hex(P.globalLook(g).Color); b.classList.toggle('on', look.global === id); return b;
+    }));
+    this.chips('VARY', look, 'vary', [0, 0.05, 0.1, 0.2], ['OFF', '5%', '10%', '20%']);
   }
   buttons(...list) { this.row('', ...list.map(([l, fn, cls]) => btn(l, fn, cls || 'sm'))); }
   note(text) { const d = document.createElement('div'); d.className = 'tnote'; d.textContent = text; this.opts.append(d); }
@@ -474,7 +479,7 @@ export class Tools {
 
   // ---- doc helpers (call inside doc.run)
   folder(name) { return this.doc.root.kids.find(k => k.cls === 'Folder' && k.name === name) || this.doc.add({ c: 'Folder', n: name }, this.doc.root); }
-  addPart(parent, name, q, style = {}, index) { const { look, tint, ...piece } = q; return this.doc.add({ c: 'Part', n: name, p: { ...structuredClone(style), ...piece } }, parent, index); }
+  addPart(parent, name, q, style = {}, index) { const { look, tint, ...piece } = q, { global, vary, ...st } = style; return this.doc.add(this.app.paint.styleNew({ c: 'Part', n: name, p: { ...structuredClone(st), ...piece } }, style), parent, index); }
   styleOf(n) { const { Size, CFrame, Shape, ...rest } = n.props; return structuredClone(rest); }
   // n becomes pieces[0]; the other pieces are added next to it with n's look.
   replace(n, pieces) {

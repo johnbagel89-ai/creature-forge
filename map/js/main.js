@@ -7,6 +7,7 @@ import { writeRbxmx, readRbxmx } from './rbxmx.js';
 import * as store from './store.js';
 import { Tools, CLICK_TOOLS, SELECTION_TOOLS, toolTitle } from './tools.js';
 import { selfTest } from './build.js';
+import { Paint, paintSelfTest, GFOLDER } from './paint.js';
 import * as K from '../../shared/forge-ui.js';
 
 const TEST = location.pathname.includes('-test');
@@ -30,14 +31,15 @@ class App {
     this.explorer = new Explorer(this); this.props = new Properties(this);
     this.doc.on(info => this.changed(info));
     this.buildPanels();
-    K.setup({ key: TEST ? 'roultiMapTest' : 'roultiMap', say: t => this.status(t), context: ['// TOOL OPTIONS', '// ADVANCED EDIT'], onTheme: c => this.view.setTheme(c) });
+    K.setup({ key: TEST ? 'roultiMapTest' : 'roultiMap', say: t => this.status(t), context: ['// TOOL OPTIONS', '// ADVANCED EDIT'], shut: ['// MORE'], onTheme: c => this.view.setTheme(c) });
+    this.paint = new Paint(this); // after setup: its sections need the saved layout
     K.menuBar(this.menus());
     K.pie({ caption: 'SHADING', items: SHADES, cur: () => this.view.shade, pick: v => this.setShade(v) });
     this.qbar = K.quickBar($('qbar'));
     if (K.UI.noVbar) $('vbar').style.display = 'none';
     this.renderVbar(); this.bindKeys();
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; this.selfTest = selfTest; // debug + tests
+    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest()].join(' / '); // debug + tests
   }
   async start() {
     const saved = await store.load(TEST).catch(() => null);
@@ -70,7 +72,7 @@ class App {
     this.view.sync(info); this.renderPanels(info.tree); this.tools.refresh();
     clearTimeout(this.saveT); this.saveT = setTimeout(() => this.autosave(), 1200);
   }
-  renderPanels() { this.explorer.render(); this.props.render(); this.stats(); this.renderQbar(); }
+  renderPanels() { this.explorer.render(); this.props.render(); this.stats(); this.renderQbar(); this.paint.refresh(true); }
   stats() { let parts = 0; for (const n of this.doc.walk()) if (this.doc.isPart(n)) parts++; $('stats').textContent = `${parts} parts · ${this.sel.length} selected`; }
   tick() { // every frame: measure labels and the quick bar follow the camera
     this.tools.tick();
@@ -86,7 +88,7 @@ class App {
     if (K.UI.noQbar || !parts.length) return this.qbar.set(null, []);
     const jump = q => () => { const el = $('props').querySelector(`[data-q="${q}"]`); if (el) K.flash(el); };
     this.qbar.set(nodes[0].name + (nodes.length > 1 ? ` + ${nodes.length - 1} more` : ''), [
-      ['color', 'paint', 'COLOUR', jump('color')], ['mat', 'mat', 'MATERIAL', jump('mat')], ['size', 'size', 'SIZE', jump('size')], ['rot', 'turn', 'TURN', jump('rot')],
+      ['color', 'paint', 'COLOUR', () => this.paint.show('color')], ['mat', 'mat', 'MATERIAL', () => this.paint.show('mat')], ['size', 'size', 'SIZE', jump('size')], ['rot', 'turn', 'TURN', jump('rot')],
       ['bevel', 'bevel', 'BEVEL', () => this.setTool('bevel')], ['repeat', 'repeat', 'REPEAT', () => this.setTool('repeat')], ['mirror', 'sym', 'MIRROR', () => this.setTool('mirror')],
       ['edit', 'pencil', 'POINTS', () => this.toggleEdit(), 'ADVANCED EDIT (Tab): move corners, edges and faces']]);
   }
@@ -162,14 +164,14 @@ class App {
   exportRbxmx(selectionOnly) {
     let items;
     if (selectionOnly) { items = this.doc.topmost(this.selected()).map(n => this.doc.toJSON(n)); if (!items.length) return this.status('Select something to export'); }
-    else items = [{ c: 'Folder', n: this.name, k: this.doc.root.kids.map(n => this.doc.toJSON(n)) }];
+    else items = this.mapItems();
     const xml = writeRbxmx(items); this.download(`${this.name}${selectionOnly ? '_selection' : ''}.rbxmx`, xml);
     this.status('Exported. In Studio: drag the .rbxmx file into the 3D view (or right-click Workspace > Insert from File)');
     return xml;
   }
   // Studio Sync (owner's local server on 127.0.0.1:8777): POST the map, then the MAP LINE in Studio loads it.
   async sendToStudio() {
-    const xml = writeRbxmx([{ c: 'Folder', n: this.name, k: this.doc.root.kids.map(n => this.doc.toJSON(n)) }]);
+    const xml = writeRbxmx(this.mapItems());
     const line = 'loadstring(game:GetService("HttpService"):GetAsync("http://127.0.0.1:8777/map.luau", true))()()';
     try {
       const r = await fetch('http://127.0.0.1:8777/map', { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: xml });
@@ -178,10 +180,21 @@ class App {
       this.status('Sent. MAP LINE copied: paste it in the Studio command bar (View > Command Bar), press Enter');
     } catch (e) { this.status('Studio Sync not reachable: start studio-sync/sync.py, or use EXPORT .RBXMX (' + e.message + ')'); }
   }
+  // the map Folder + UltiBuild's global materials folder beside it (Studio keeps it in Workspace, where UltiBuild looks)
+  mapItems() {
+    const kids = this.doc.root.kids, g = kids.find(n => n.name === GFOLDER);
+    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.doc.toJSON(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
+  }
   importRbxmx(text, fileName = 'import') {
     let items; try { items = readRbxmx(text); } catch (e) { return this.status(e.message); }
     const added = [];
-    this.doc.run('Import ' + fileName, () => { for (const j of items) added.push(this.doc.add(Doc.reid(j))); });
+    this.doc.run('Import ' + fileName, () => {
+      for (const j of items) {
+        if (j.n !== GFOLDER) { added.push(this.doc.add(Doc.reid(j))); continue; }
+        const f = this.paint.gfolder(true), have = new Set(this.paint.globals().map(g => g.attrs.Id)); // merge globals, skip known Ids
+        for (const k of j.k || []) if (!have.has(k.a?.Id)) this.doc.add(Doc.reid(k), f);
+      }
+    });
     this.select(added); this.view.focus(added); this.status(`Imported ${fileName}`);
   }
   saveProject() { this.download(`${this.name}.roulti`, JSON.stringify({ format: 'roulti-map', v: 1, name: this.name, root: this.doc.toJSON(this.doc.root) }), 'application/json'); this.status('Saved project file'); }
@@ -258,7 +271,7 @@ class App {
         1: () => this.setTool('select'), 2: () => this.setTool('move'), 3: () => this.setTool('scale'), 4: () => this.setTool('rotate') }[k]
         : { delete: () => this.del(), backspace: () => this.del(), f: () => this.view.focus(this.selected()), g: () => this.setTool('move'), t: () => this.setTool('scale'), r: () => this.setTool('rotate'),
           tab: () => this.toggleEdit(), '?': () => K.showKeys(KEYS), enter: () => this.tools.apply(),
-          escape: () => (this.tools.cancel() ? 0 : this.view.edit ? this.editOff() : this.view.mode === 'select' ? this.select([]) : this.setTool('select')) }[k];
+          escape: () => (this.paint.picking ? this.paint.togglePick(false) : this.tools.cancel() ? 0 : this.view.edit ? this.editOff() : this.view.mode === 'select' ? this.select([]) : this.setTool('select')) }[k];
       if (act) { e.preventDefault(); act(); }
     });
   }

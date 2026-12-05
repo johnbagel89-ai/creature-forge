@@ -407,7 +407,8 @@ export class View {
     });
     cv.addEventListener('pointerup', e => {
       const still = Math.hypot(e.clientX - sx, e.clientY - sy) < 5;
-      if (mode === 'tool' && still) this.app.tools.click(e);
+      if (still && this.app.paint?.picking && (mode === 'left' || mode === 'tool')) { const h = this.pick(e.clientX, e.clientY); this.app.paint.pickFrom(h?.node); }
+      else if (mode === 'tool' && still) this.app.tools.click(e);
       else if (mode === 'look' && still) this.app.tools.cancel();
       else if (mode === 'left' && this.edit) this.pickPoint(e.clientX, e.clientY, e.shiftKey || e.ctrlKey);
       else if (mode === 'left') { const h = this.pick(e.clientX, e.clientY); this.app.clickSelect(h ? h.node : null, e.shiftKey || e.ctrlKey, e.altKey); }

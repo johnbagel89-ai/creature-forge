@@ -9,12 +9,12 @@ export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 export const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const rgbToHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 export const mix = (a, b, f) => { const A = hexToRgb(a), B = hexToRgb(b); return rgbToHex(A.map((v, i) => v + (B[i] - v) * f)); };
-function rgbToHsl([r, g, b]) {
+export function rgbToHsl([r, g, b]) { // -> { h 0-360, s 0-100, l 0-100 }
   r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
   if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6; }
   return { h: h * 360, s: s * 100, l: l * 100 };
 }
-function hslToHex(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return rgbToHex([f(0), f(8), f(4)].map(v => v * 255)); }
+export function hslToHex(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return rgbToHex([f(0), f(8), f(4)].map(v => v * 255)); }
 
 // ---------------------------------------------------------------- saved UI state (one slot per forge; the test site keeps its own)
 let LS = 'roulti', say = () => {}, SHUT = new Set(), CONTEXT = new Set(), onTheme = () => {};
@@ -57,7 +57,7 @@ export function icon(k, col, cls = 'ic') {
   const nz = d[1][0] === '!', st = col ? ' stroke="rgba(255,255,255,.5)" stroke-width="1.2" paint-order="stroke"' : '';
   return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path fill="${esc(col || d[0])}"${st} fill-rule="${nz ? 'nonzero' : 'evenodd'}" d="${nz ? d[1].slice(1) : d[1]}"/>${d[2] ? `<path class="cut" d="${d[2]}" fill="none" stroke-width="1.1" stroke-linecap="round"/>` : ''}</svg>`;
 }
-export const ICON_FOR = [['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['INSERT', 'add'], ['ADD', 'add'], ['PAINT', 'paint'], ['BUILD', 'wall'],
+export const ICON_FOR = [['COLOR + MATERIAL', 'colors'], ['COLOR', 'colors'], ['MATERIAL', 'mat'], ['GLOBAL MATERIALS', 'mat'], ['SWATCHES', 'patterns'], ['MORE', 'scatter'], ['FILE', 'file'], ['TOOLS', 'tools'], ['HISTORY', 'history'], ['INSERT', 'add'], ['ADD', 'add'], ['PAINT', 'paint'], ['BUILD', 'wall'],
   ['EXPLORER', 'tree'], ['PROPERTIES', 'cube'], ['DATA', 'file'], ['APPEARANCE', 'paint'], ['TRANSFORM', 'size'], ['PART', 'cube'], ['COLLISION', 'shield'],
   ['ATTRIBUTES', 'attr'], ['TAGS', 'tag'], ['ADVANCED EDIT', 'pencil'], ['WALL', 'wall'], ['TILE', 'tile'], ['WINDOWS', 'windows'], ['CUT', 'cut'], ['JOIN', 'join'],
   ['MEASURE', 'measure'], ['ROOF', 'roof'], ['BEVEL', 'bevel'], ['REPEAT', 'repeat'], ['MIRROR', 'sym'], ['SIZES', 'size'], ['THEME', 'colors'], ['KEYS', 'keys']];
