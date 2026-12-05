@@ -16,25 +16,32 @@ const r3 = v => Math.round(v * 1000) / 1000;
 
 // ---------------- Explorer
 export class Explorer {
+  static ROW = 24; // px per row (style.css .node height, no gap)
   constructor(app) {
     this.app = app; this.doc = app.doc; this.el = document.getElementById('tree'); this.search = document.getElementById('search');
     this.open = new Set([this.doc.root.id]); this.dragIds = null;
     this.search.addEventListener('input', () => this.render());
+    this.el.addEventListener('scroll', () => this.paint());
   }
   reveal(node) { for (let p = node.parent; p; p = p.parent) this.open.add(p.id); }
+  // Only the rows in sight are drawn (thousands of loose parts made every click rebuild every row)
   render() {
-    const sel = new Set(this.app.sel), q = this.search.value.trim().toLowerCase(), frag = document.createDocumentFragment();
-    if (q) {
-      let n = 0;
-      for (const d of this.doc.walk()) if (d !== this.doc.root && d.name.toLowerCase().includes(q)) { if (n++ > 400) break; frag.append(this.row(d, 0, sel, true)); }
-      if (!n) frag.append(h('div', { cls: 'empty' }, 'No match'));
-    } else this.rows(this.doc.root, 0, sel, frag);
-    this.el.replaceChildren(frag);
-    this.el.querySelector('.node.on')?.scrollIntoView({ block: 'nearest' });
+    const q = this.search.value.trim().toLowerCase(), list = this.list = [];
+    if (q) { for (const d of this.doc.walk()) if (d !== this.doc.root && d.name.toLowerCase().includes(q)) list.push([d, 0, true]); }
+    else { const walk = (n, depth) => { list.push([n, depth, false]); if (this.open.has(n.id)) for (const k of n.kids) walk(k, depth + 1); }; walk(this.doc.root, 0); }
+    const sel = new Set(this.app.sel), at = list.findIndex(([n]) => sel.has(n.id)), H = Explorer.ROW, top = this.el.scrollTop, view = this.el.clientHeight || 300;
+    if (at >= 0 && (at * H < top || (at + 1) * H > top + view)) this.el.scrollTop = Math.max(0, at * H - view / 2); // keep the selection in sight
+    this.paint();
   }
-  rows(node, depth, sel, frag) {
-    frag.append(this.row(node, depth, sel));
-    if (this.open.has(node.id)) for (const k of node.kids) this.rows(k, depth + 1, sel, frag);
+  paint() {
+    const list = this.list || [], H = Explorer.ROW, sel = new Set(this.app.sel), view = this.el.clientHeight || 300;
+    const a = Math.max(0, Math.floor(this.el.scrollTop / H) - 10), b = Math.min(list.length, a + Math.ceil(view / H) + 20);
+    const frag = document.createDocumentFragment(), pad = px => h('div', { style: `height:${px}px;flex:none` });
+    frag.append(pad(a * H));
+    for (let i = a; i < b; i++) frag.append(this.row(list[i][0], list[i][1], sel, list[i][2]));
+    frag.append(pad((list.length - b) * H));
+    if (!list.length) frag.append(h('div', { cls: 'empty' }, 'No match'));
+    this.el.replaceChildren(frag);
   }
   row(node, depth, sel, flat) {
     const tw = h('span', { cls: 'tw' }, node.kids.length && !flat ? (this.open.has(node.id) ? '▾' : '▸') : '');

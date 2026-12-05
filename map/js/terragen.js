@@ -293,7 +293,7 @@ export const leavesOf = name => PRESETS[name]?.leaves;
 export function runGen(N, name, g, seed, keep) {
   const P = PRESETS[name] || PRESETS.MEADOW; g = { ...GEN, ...g };
   const d = newData(N), n = N + 1;
-  if (keep) for (const k of ['Style', 'Step', 'Cap', 'Grass']) if (keep[k] != null) d[k] = structuredClone(keep[k]);
+  if (keep) for (const k of ['Style', 'Step', 'Cap', 'Grass', 'Bloxy']) if (keep[k] != null) d[k] = structuredClone(keep[k]);
   if (P.style && !keep?.styleSet) Object.assign(d, structuredClone(P.style));
   const H = heights(N, g, seed);
   if (g.thermal) thermal(H, n, g.thermal * 8, g.talus);

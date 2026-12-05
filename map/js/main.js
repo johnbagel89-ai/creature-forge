@@ -152,19 +152,19 @@ class App {
   setTool(t) {
     const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t) || TERRAIN_TOOLS.includes(t);
     if (build) { this.editOff(); this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
-    for (const b of document.querySelectorAll('#modes button[data-t], #build button, #buildSel button, #terrainTools button')) b.classList.toggle('on', b.dataset.t === t);
+    for (const b of document.querySelectorAll('#modes button[data-t], #sbar button[data-t], #build button, #buildSel button, #terrainTools button')) b.classList.toggle('on', b.dataset.t === t);
   }
   // ADVANCED EDIT (Tab): points on the selected parts
   toggleEdit() {
     if (this.view.edit) return this.editOff();
     if (this.tools.name) this.setTool('move');
     if (!this.view.enterEdit()) return this.status('ADVANCED EDIT: select parts first');
-    K.showPane($('editBox')); $('bEdit').classList.add('on');
+    K.showPane($('editBox')); $('bEdit').classList.add('on'); $('sbar').querySelector('.ed').classList.add('on');
     const n = this.view.edit.ids.size;
     this.status(n > 4 ? `ADVANCED EDIT: ${n} parts. Click a part to show its points (Shift = more parts), then click points and move them with the gizmo. Tab = done`
       : 'ADVANCED EDIT: click points (Shift = more, drag = box), move them with the gizmo. Tab = done');
   }
-  editOff() { if (!this.view.edit) return; this.view.exitEdit(); $('editBox').classList.add('hide'); $('bEdit').classList.remove('on'); this.status('ADVANCED EDIT off'); }
+  editOff() { if (!this.view.edit) return; this.view.exitEdit(); $('editBox').classList.add('hide'); $('bEdit').classList.remove('on'); $('sbar').querySelector('.ed').classList.remove('on'); this.status('ADVANCED EDIT off'); }
   setShade(v) { this.view.setShade(v); this.renderVbar(); this.status({ render: 'Rendered: real colours + materials', solid: 'Solid: shape only', wire: 'Wireframe: see the build lines', sil: 'Silhouette: only the outline counts' }[v]); }
   toggleGrid() { this.view.gridOn = this.view.gridOn === false; this.view.grid.visible = this.view.gridOn && this.view.shade !== 'sil'; this.renderVbar(); }
 
@@ -195,7 +195,7 @@ class App {
   // the map Folder + UltiBuild's global materials folder beside it (Studio keeps it in Workspace, where UltiBuild looks)
   mapItems() {
     const kids = this.doc.root.kids, g = kids.find(n => n.name === GFOLDER);
-    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g && !(n.cls === 'Terrain' && this.terrain.studio())).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
+    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
   }
   // the Terrain node is not a Roblox instance here: SMOOTH = ModuleScript RoUltiTerrain (writes voxels), BLOCKY = Parts
   exportNode(n) { return n.cls === 'Terrain' ? this.terrain.exportJSON() : this.doc.toJSON(n); }
@@ -227,6 +227,9 @@ class App {
     const mk = (label, fn, o = {}) => { const b = document.createElement('button'); b.innerHTML = (o.ic ? K.icon(o.ic) : '') + K.esc(label); b.onclick = fn; if (o.t) b.dataset.t = o.t; if (o.title) b.title = o.title; if (o.cls) b.className = o.cls; return b; };
     for (const [t, l, k] of MODES) $('modes').append(mk(l, () => this.setTool(t), { t, title: k }));
     const ed = mk('ADVANCED EDIT', () => this.toggleEdit(), { title: 'Tab: points on the selected parts (corners, edges, faces)', cls: 'advEdit' }); ed.id = 'bEdit'; $('modes').append(ed);
+    // the same modes as round icons down the left of the view (no scrolling up to the TOOLS box)
+    for (const [t, l, k] of MODES) $('sbar').append(mk('', () => this.setTool(t), { t, title: l + ': ' + k, ic: { select: 'point', rotate: 'turn', scale: 'size' }[t] || t }));
+    $('sbar').append(mk('', () => this.toggleEdit(), { title: 'ADVANCED EDIT (Tab): corners, edges and faces', ic: 'pencil', cls: 'ed' }));
     const v = this.view;
     this.rows = {
       space: K.choiceRow('SPACE', [['local', 'LOCAL'], ['world', 'GLOBAL']], () => v.space, s => v.setSpace(s), { title: "LOCAL: the gizmo follows the part's own turn. GLOBAL: it lines up with the world. SIZE is always local." }),

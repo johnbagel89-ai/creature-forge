@@ -8,9 +8,9 @@ import { Doc } from './doc.js';
 import { cfToMatrix, matrixToCF, LIGHT_DEF } from './view.js';
 import * as M from './build.js';
 import { setBoxIcon, iconKey, showPane } from '../../shared/forge-ui.js';
-import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt } from './terrain.js';
+import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt, BLOXY_DEF, bloxyOpts } from './terrain.js';
 import { GEN, PRESETS, BASES, MASKS, EDGES, presetKind, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
-import { PALETTES, CAPS, cap, rockCluster, waterLayers, studioTerrain, zNudge, part as studioPart } from './studio.js';
+import { PALETTES, CAPS, rockCluster, waterLayers, zNudge, part as studioPart, LOOKS, capPlate, cliffStack, mossStroke, MOSS_MAX } from './studio.js';
 import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
@@ -30,9 +30,8 @@ function xform(j, mat) { if (j.p?.CFrame) j.p.CFrame = matrixToCF(mat.clone().mu
 const jsonParts = j => [...(j.p?.CFrame && j.p.Size ? [j.p] : []), ...(j.k || []).flatMap(jsonParts)];
 function mirrorJSON(j, o, m) { if (j.p?.CFrame && j.p.Size) Object.assign(j.p, M.mirrorPart(j.p, o, m)); (j.k || []).forEach(k => mirrorJSON(k, o, m)); return j; }
 
-// TERRAIN > STUDIO PARTS settings + presets (here: TOOLS below reads them)
-const STUDIO_DEF = { cell: 16, step: 4, rot: 8, tilt: 2, cap: 'flush', thick: 1, inset: 1, messy: 0.5, layers: 1, cliff: 1, merge: 3, palette: 'MOSSY', water: true, core: 0.7, seed: 1 };
-const STUDIO_PRESETS = { // name -> height-map preset + part settings
+// TERRAIN > BLOXY presets (here: TOOLS below reads them; the settings default is terrain.js BLOXY_DEF)
+const BLOXY_PRESETS = { // name -> height-map preset + part settings
   'MOSSY COAST': { gen: 'MEADOW', st: {} },
   'HIGHLAND CLIFFS': { gen: 'HIGHLANDS', st: { cap: 'inset', step: 6, rot: 10, cliff: 2, layers: 2 } },
   'AUTUMN VALE': { gen: 'AUTUMN', st: { palette: 'AUTUMN', step: 3, cell: 14, messy: 1 } },
@@ -397,30 +396,33 @@ const TOOLS = {
   // ---- P2 terrain (terrain.js data + export, terragen.js generator, decor.js makers). TERRAIN box: these tools work on the one Terrain in the map.
   terrain: {
     title: 'TERRAIN', clicks: true, terrain: true,
-    help: 'TERRAIN: pick a KIND (SMOOTH, VOXEL, STUDIO PARTS) and a PRESET, then GENERATE. Changes preview live, APPLY (Enter) keeps them, Esc drops them. Then SCULPT, LAND, PATH, CAVE, SCATTER, DECOR.',
-    s: { N: 128, kind: 'smooth', preset: 'MEADOW', spreset: 'MOSSY COAST', st: { ...STUDIO_DEF }, seed: 1234, g: { ...GEN, ...PRESETS.MEADOW.gen }, maxH: 120, live: true },
+    help: 'TERRAIN: pick a KIND (SMOOTH, VOXEL, BLOXY) and a PRESET, then GENERATE. Changes preview live, APPLY (Enter) keeps them, Esc drops them. Then SCULPT, LAND, PATH, CAVE, SCATTER, DECOR.',
+    s: { N: 128, kind: 'smooth', preset: 'MEADOW', spreset: 'MOSSY COAST', st: { ...BLOXY_DEF }, seed: 1234, g: { ...GEN, ...PRESETS.MEADOW.gen }, maxH: 120, live: true },
     key: s => JSON.stringify([s.N, s.kind, s.preset, s.seed, s.g]),
     open(T) {
       const s = T.cur, d = T.app.terrain.node()?.props;
       if (d?.Gen) { s.g = { ...GEN, ...d.Gen }; delete s.g.seed; s.seed = d.Gen.seed ?? s.seed; if (PRESETS[d.Biome]) s.preset = d.Biome; s.N = d.N; }
-      if (d) s.kind = T.app.terrain.studio() ? 'studio' : d.Style === 'blocky' ? 'voxel' : 'smooth';
+      if (d) { s.kind = d.Style === 'bloxy' ? 'bloxy' : d.Style === 'blocky' ? 'voxel' : 'smooth'; if (d.Bloxy) s.st = bloxyOpts(d); }
       T.st.key = this.key(s);
     },
     ui(T, s) {
       const TR = T.app.terrain, node = TR.node(), d = node?.props, g = s.g, pending = !!T.st.prev;
       const setP = (k, v) => { T.doc.run('Terrain ' + k, () => T.doc.set(node, 'p:' + k, v)); T.render(); };
-      T.row('KIND', ...[['smooth', 'SMOOTH', 'Real Roblox smooth terrain (voxels, soft slopes)'], ['voxel', 'VOXEL', 'Stepped columns: blocky voxel look, Parts on export'], ['studio', 'STUDIO PARTS', 'Hand-built style: rock blocks, grass caps, layers (Deepwoken style)']]
+      T.row('KIND', ...[['smooth', 'SMOOTH', 'Real Roblox smooth terrain (voxels, soft slopes)'], ['voxel', 'VOXEL', 'Stepped columns: blocky voxel look, Parts on export'], ['bloxy', 'BLOXY', 'Hand-built style: turned rock blocks, caps, layers (Deepwoken style); Parts on export']]
         .map(([k, l, tip]) => btn(l, () => this.setKind(T, s, k), s.kind === k ? 'sm on' : 'sm', tip + (d ? '. Turns the current map into this kind (Ctrl+Z undoes)' : ''))));
       T.chips('SIZE', s, 'N', [64, 128, 256], ['256', '512', '1024 STUDS']);
       const usePreset = k => { s.preset = k; s.g = { ...GEN, ...PRESETS[k].gen }; s.fresh = true; T.render(); T.refresh(); };
-      if (s.kind === 'studio') T.row('PRESET', ...Object.entries(STUDIO_PRESETS).map(([k, P]) => btn(k, () => { s.spreset = k; s.st = { ...STUDIO_DEF, ...P.st }; usePreset(P.gen); }, s.spreset === k ? 'sm on' : 'sm', `Height map ${P.gen} built from parts`)));
+      if (s.kind === 'bloxy') T.row('PRESET', ...Object.entries(BLOXY_PRESETS).map(([k, P]) => btn(k, () => { s.spreset = k; s.st = { ...BLOXY_DEF, ...P.st }; usePreset(P.gen); }, s.spreset === k ? 'sm on' : 'sm', `Height map ${P.gen} built from blocks`)));
       else T.row('PRESET', ...Object.keys(PRESETS).filter(k => presetKind(k) === s.kind).map(k => btn(k, () => usePreset(k), s.preset === k ? 'sm on' : 'sm', 'Generator, ground paint, water look, colours and plants for ' + k)));
       T.row('SEED', T.numInput(s, 'seed', 1, 1), btn('NEW SEED', () => { s.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); T.refresh(); }, 'sm', 'Same settings, another world'),
         btn('SURPRISE ME', () => { const x = surprise(); s.preset = x.name; s.g = x.g; s.seed = x.seed; s.fresh = true; T.render(); T.refresh(); }, 'sm', 'A random preset with its knobs nudged'));
       T.buttons(['GENERATE', () => this.make(T, s), 'sm pri'], ['NEW FLAT', () => { if (!node || confirm('Replace the terrain with flat grass? (Ctrl+Z brings it back)')) { this.drop(T); TR.create(newData(s.N)); T.render(); } }]);
       if (pending) { T.buttons(['APPLY (Enter)', () => this.apply(T, s), 'sm pri'], ['DISCARD (Esc)', () => this.cancel(T)]); T.note('PREVIEW: not in the map yet. APPLY keeps it (one undo step); closing the tool keeps it too.'); }
-      if (s.kind === 'studio') { studioRows(T, s.st); if (d) T.buttons(['REBUILD PARTS', () => { let n; T.doc.run('Studio terrain', () => { n = buildStudio(T, s.st, d); }); T.render(); T.app.status(`Studio terrain rebuilt: ${n} parts (same height map, new part settings)`); }, 'sm', 'Same height map, these part settings']); }
-      else T.chips('LIVE PREVIEW', s, 'live', [true, false], ['ON', 'OFF']);
+      T.chips('LIVE PREVIEW', s, 'live', [true, false], ['ON', 'OFF']);
+      if (s.kind === 'bloxy') { // on a bloxy map the rows change the map itself (live, one undo step a change); otherwise they are for GENERATE
+        const live = d?.Style === 'bloxy' && !pending; if (live && !T.st.bxTimer) T.st.bx = bloxyOpts(d);
+        T.fold('BLOXY BLOCKS', () => { studioRows(T, live ? T.st.bx : s.st); if (live) T.note(`${TR.parts || 0} parts. Sculpt, paint, sea and plants all work on it: soft ground (grass, sand, snow, mud) gets a cap in its colour, rock paint makes rock blocks.`); }, true);
+      }
       T.fold('SHAPE', () => {
         T.chips('BASE', g, 'base', BASES, BASES.map(b => b.toUpperCase()));
         T.chips('MASK', g, 'mask', MASKS, MASKS.map(b => b.toUpperCase()));
@@ -460,7 +462,7 @@ const TOOLS = {
         const cap = d.Cap || { t: 0, side: 'Ground' }, side = document.createElement('select'); for (const k of TMAT_NAMES) side.add(new Option(k, k, false, k === cap.side)); side.onchange = () => setP('Cap', { ...cap, side: side.value });
         T.row('TOP LAYER', ...[0, 1, 2, 4].map(v => btn(v ? v + ' STUD' : 'OFF', () => setP('Cap', { ...cap, t: v }), cap.t === v ? 'sm on' : 'sm', 'Grass / ground on top, SIDES under it')), side);
       }
-      if (s.kind !== 'studio') T.fold('LOOK: WATER, GRASS, COLOURS', () => {
+      T.fold('LOOK: WATER, GRASS, COLOURS', () => {
         const W = d.Water || WATER, wset = (k, v) => setP('Water', { ...W, [k]: v });
         T.row('WATER', T.color(W.Color, v => wset('Color', v)), ...[[0, 'MURKY'], [0.3, 'CLEAR'], [0.7, 'GLASS']].map(([v, l]) => btn(l, () => wset('Transparency', v), Math.abs(W.Transparency - v) < 0.05 ? 'sm on' : 'sm', 'Water see-through')));
         T.row('WAVES', ...[[0, 'FLAT'], [0.15, 'SOFT'], [0.4, 'ROUGH'], [1, 'STORM']].map(([v, l]) => btn(l, () => wset('WaveSize', v), W.WaveSize === v ? 'sm on' : 'sm')), ...[[4, 'SLOW'], [10, 'MID'], [30, 'FAST']].map(([v, l]) => btn(l, () => wset('WaveSpeed', v), W.WaveSpeed === v ? 'sm on' : 'sm')));
@@ -475,11 +477,15 @@ const TOOLS = {
       const file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
       file.onchange = () => { const f = file.files[0]; if (!f) return; const img = new Image(); img.onload = () => { TR.edit('Heightmap', w => heightmap(w, img, s.maxH)); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
       T.row('HEIGHTMAP', btn('LOAD IMAGE', () => file.click(), 'sm', 'A grey picture: white = high, black = low'), T.numInput(s, 'maxH', 4, 4), file);
-      T.note(`${d.N} x ${d.N} cells of 4 studs (${d.N * 4} studs)${d.Caves?.length ? `, ${d.Caves.length} caves` : ''}. Export: SMOOTH = a ModuleScript RoUltiTerrain that writes Roblox terrain, water look, colours and caves (SEND TO STUDIO runs it); BLOCKY = Parts.`);
+      T.note(`${d.N} x ${d.N} cells of 4 studs (${d.N * 4} studs)${d.Caves?.length ? `, ${d.Caves.length} caves` : ''}. Export: SMOOTH = a ModuleScript RoUltiTerrain that writes Roblox terrain, water look, colours and caves (SEND TO STUDIO runs it); VOXEL + BLOXY = Parts.`);
     },
     // settings changed: preview the new world (not in the doc yet)
     preview(T, s) {
-      const k = this.key(s); if (k === T.st.key || !s.live || s.kind === 'studio' || !T.app.terrain.node()) return; // STUDIO PARTS: GENERATE builds (too many parts to preview live)
+      const d = T.app.terrain.node()?.props, bx = T.st.bx;
+      if (bx && d?.Style === 'bloxy' && !T.st.prev && JSON.stringify(bx) !== JSON.stringify(bloxyOpts(d))) { // BLOXY rows on a bloxy map: write after a short pause
+        clearTimeout(T.st.bxTimer); T.st.bxTimer = setTimeout(() => { T.st.bxTimer = null; const n = T.app.terrain.node(); if (!n) return; Object.assign(s.st, bx); T.doc.run('Bloxy blocks', () => T.doc.set(n, 'p:Bloxy', { ...bx })); T.app.status(`Bloxy: ${T.app.terrain.parts} parts`); }, 160);
+      }
+      const k = this.key(s); if (k === T.st.key || !s.live || !d) return;
       T.st.key = k; clearTimeout(T.st.timer); T.app.status('Generating…');
       T.st.timer = setTimeout(() => { const t0 = performance.now(); T.st.prev = this.gen(s, T.app.terrain.node()?.props); T.st.prevKey = k; T.app.terrain.preview(T.st.prev); T.render(); T.app.status(`Preview ${s.preset} in ${Math.round(performance.now() - t0)} ms: APPLY (Enter) keeps it, Esc drops it`); }, 180);
     },
@@ -487,37 +493,36 @@ const TOOLS = {
       const node = T.app.terrain.node(); if (node && !T.st.prev && !confirm('Replace the terrain? (Ctrl+Z brings it back)')) return;
       clearTimeout(T.st.timer); const t0 = performance.now(), d = T.st.prev && T.st.prevKey === this.key(s) ? T.st.prev : this.gen(s, node?.props); // a preview still on its timer is for older settings
       T.st.prev = null; T.st.key = this.key(s); s.fresh = false; // a new preset brings its own style; after that the VOXEL step / top layer / GRASS choices stay
-      let parts = 0, name = s.kind === 'studio' ? s.spreset : s.preset;
+      const name = s.kind === 'bloxy' ? s.spreset : s.preset;
       T.doc.run('Generate ' + name, () => {
         T.app.terrain.create(d, 'Generate ' + name); const f = T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Scatter'); if (f) T.doc.remove(f); // old plants were for the old ground
-        if (s.kind === 'studio') parts = buildStudio(T, s.st, d); else for (const o of studioModels(T)) T.doc.remove(o); // one kind at a time
       });
       T.render();
-      T.app.status(`${name} generated in ${Math.round(performance.now() - t0)} ms${parts ? ` (${parts} parts)` : ''}. GROW ECOSYSTEM plants it.`);
+      T.app.status(`${name} generated in ${Math.round(performance.now() - t0)} ms${s.kind === 'bloxy' ? ` (${T.app.terrain.parts} parts)` : ''}. GROW ECOSYSTEM plants it.`);
     },
     // the height map for this KIND: SMOOTH forces smooth, VOXEL forces stepped columns (presets bring their own step + top layer)
     gen(s, keep) {
       const d = runGen(s.N, s.preset, s.g, s.seed, s.fresh ? null : keep);
       if (s.kind === 'voxel') { if (d.Style !== 'blocky') Object.assign(d, { Style: 'blocky', Step: d.Step || 4, Cap: d.Cap || { t: 1, side: 'Ground' } }); }
+      else if (s.kind === 'bloxy') Object.assign(d, { Style: 'bloxy', Bloxy: { ...s.st } });
       else d.Style = 'smooth';
       return d;
     },
     // KIND button: the panel shows that kind's presets; an existing map is turned into it (one undo step)
     setKind(T, s, k) {
       this.drop(T); s.kind = k; const node = T.app.terrain.node(), d = node?.props;
-      if (k === 'studio') { if (!d) { const P = STUDIO_PRESETS[s.spreset]; s.preset = P.gen; s.g = { ...GEN, ...PRESETS[P.gen].gen }; s.fresh = true; } }
+      if (k === 'bloxy') { if (!d) { const P = BLOXY_PRESETS[s.spreset]; s.preset = P.gen; s.g = { ...GEN, ...PRESETS[P.gen].gen }; s.fresh = true; } }
       else if (presetKind(s.preset) !== k) { s.preset = Object.keys(PRESETS).find(n => presetKind(n) === k); s.g = { ...GEN, ...PRESETS[s.preset].gen }; s.fresh = true; }
+      T.st.key = this.key(s); // before the doc change: its refresh must not start a generator preview
       if (d) {
-        let n = 0;
         T.doc.run('Terrain kind ' + k, () => {
-          if (k === 'studio') { if (!T.app.terrain.studio()) n = buildStudio(T, s.st, d); return; }
-          for (const o of studioModels(T)) T.doc.remove(o);
+          if (k === 'bloxy' && d.Style !== 'bloxy') { T.doc.set(node, 'p:Style', 'bloxy'); if (!d.Bloxy) T.doc.set(node, 'p:Bloxy', { ...s.st }); }
           if (k === 'voxel' && d.Style !== 'blocky') { T.doc.set(node, 'p:Style', 'blocky'); if (!d.Cap) T.doc.set(node, 'p:Cap', { t: 1, side: 'Ground' }); }
           if (k === 'smooth' && d.Style !== 'smooth') T.doc.set(node, 'p:Style', 'smooth');
         });
-        T.app.status(`Terrain is now ${k.toUpperCase()}${n ? ` (${n} parts)` : ''}. Ctrl+Z undoes`);
+        T.app.status(`Terrain is now ${k.toUpperCase()}. Ctrl+Z undoes`);
       }
-      T.st.key = this.key(s); T.render();
+      T.render();
     },
     apply(T, s) { if (T.st.prev) this.make(T, s); },
     drop(T) { clearTimeout(T.st.timer); if (!T.st.prev) return false; T.st.prev = null; T.app.terrain.cancelStroke(); return true; },
@@ -713,8 +718,8 @@ const TOOLS = {
     // the preview: the maker at the origin (no variety), with the tree's joints as weight points
     draw(T, s) {
       const pv = T.st.pv; if (!pv) return;
-      const m = makeDecor({ ...s.o, vary: 0 }, V(), 0, rng(s.o.seed), null, s.name); T.st.sk = m.sk;
-      pv.show(m, s.o.kind === 'tree' ? m.sk : null, T.st.bone);
+      const m = T.st.model = makeDecor({ ...s.o, vary: 0 }, V(), 0, rng(s.o.seed), null, s.name); T.st.sk = m.sk;
+      pv.show(m, s.o.kind === 'tree' ? m.sk : null, T.st.bone, T.st.part);
     },
     preview(T, s) { this.draw(T, s); },
     edit(T, s, fn) { const sk = structuredClone(T.st.sk); fn(sk); s.o.bones = sk.bones; s.o.leaves = sk.leaves; T.st.pv.keepView = true; T.render(); },
@@ -724,9 +729,15 @@ const TOOLS = {
         const pv = T.st.pv = new DecorPreview(); const loop = () => { if (T.st.pv?.frame()) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
         pv.onPick = id => { T.st.bone = T.st.bone === id ? null : id; T.render(); };
         pv.onDrag = (id, p) => { const sk = T.st.sk; reach(sk, id, p); s.o.bones = structuredClone(sk.bones); s.o.leaves = structuredClone(sk.leaves); T.st.bone = id; pv.keepView = true; this.draw(T, s); };
-        pv.onDrop = () => T.render();
+        pv.onPart = ix => { T.st.part = ix; T.render(); };
+        pv.onPartDrag = (ix, off) => { const e = this.pe(s, ix); T.st.d0 ??= (e.d || [0, 0, 0]).slice(); e.d = T.st.d0.map((v, k) => fmt(v + off.getComponent(k))); pv.keepView = true; this.draw(T, s); };
+        pv.onDrop = () => { T.st.d0 = null; T.render(); };
       }
-      T.opts.append(T.st.pv.cv); this.draw(T, s);
+      if (T.st.big) { if (!T.st.pv.cv.classList.contains('big')) this.big(T, true); } else T.opts.append(T.st.pv.cv);
+      this.draw(T, s);
+      T.buttons([T.st.big ? 'BACK TO PANEL (Esc)' : 'EDIT IN VIEW', () => this.big(T, !T.st.big), 'sm pri'], ...(o.pe || o.pa ? [['RESET HAND EDITS', () => { delete o.pe; delete o.pa; T.st.part = null; T.render(); }]] : []));
+      if (T.st.part != null) this.partRows(T, s);
+      else T.note('EDIT: click a part in the preview to pick it (any maker): drag it to move, then size, turn, colour, copy or delete it. Drag = turn the view, wheel = zoom, right-drag = pan.');
       T.row('MAKER', ...Object.entries(KINDS).map(([k, l]) => btn(l, () => { const first = Object.keys(STARTERS).find(n => STARTERS[n].kind === k); this.load(T, s, first, STARTERS[first]); }, o.kind === k ? 'sm on' : 'sm')));
       const mine = Object.keys(lib).filter(n => lib[n].kind === o.kind);
       T.row('START FROM', ...Object.keys(STARTERS).filter(n => STARTERS[n].kind === o.kind).map(n => btn(n, () => this.load(T, s, n, STARTERS[n]), s.name === n ? 'sm on' : 'sm')), ...mine.map(n => btn('★ ' + n, () => this.load(T, s, n, lib[n]), s.name === n ? 'sm on' : 'sm', 'Saved in this browser')));
@@ -773,7 +784,28 @@ const TOOLS = {
       }
       return out;
     },
-    load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.st.bone = null; if (T.st.pv) T.st.pv.keepView = false; T.render(); },
+    // hand edits on one part (decor.js handEdits): o.pe[number]
+    pe(s, ix) { return ((s.o.pe ||= {})[ix] ||= {}); },
+    partRows(T, s) {
+      const ix = T.st.part, e = this.pe(s, ix), m = T.st.model, P = m?.k[m.ix.indexOf(ix)]?.p; if (!P) { T.st.part = null; return; }
+      e.sc ??= 1; e.turn ??= 0; e.d ??= [0, 0, 0];
+      T.row('PART ' + ix, btn('COPY', () => { const k = m.base + (s.o.pa ||= []).push(ix) - 1; s.o.pe[k] = { ...structuredClone(e), d: [e.d[0] + 1.5, e.d[1], e.d[2]] }; T.st.part = k; T.render(); }, 'sm', 'A copy beside it (drag it where you want)'),
+        btn('DELETE', () => { e.del = 1; T.st.part = null; T.render(); }, 'sm'), btn('RESET', () => { delete s.o.pe[ix]; T.render(); }, 'sm', 'Back to how the maker made it'), btn('DONE', () => { T.st.part = null; T.render(); }, 'sm'));
+      T.row('MOVE X Y Z', ...[0, 1, 2].map(k => T.numInput(e.d, k, -1000, 0.1)));
+      T.slider('PART SIZE', e, 'sc', 0.2, 3, 0.05); T.slider('PART TURN', e, 'turn', -180, 180, 1);
+      const mat = document.createElement('select'); for (const x of MATERIALS) mat.add(new Option(x, x, false, x === P.Material)); mat.onchange = () => { e.Material = mat.value; T.render(); };
+      T.row('PART LOOK', T.color(P.Color, v => { e.Color = v; T.render(); }), mat);
+      T.note('Drag the orange part to move it. Hand edits are saved with the maker (SAVE TO LIBRARY) and go on every copy you place; with VARIETY above 0 they can land on other parts.');
+    },
+    // the decor editor fills the main view (and back)
+    big(T, on) {
+      const pv = T.st.pv; T.st.big = on; T.st.exit?.remove(); T.st.exit = null;
+      if (on) { pv.cv.classList.add('big'); $('view').append(pv.cv); T.st.exit = btn('BACK TO PANEL (Esc)', () => this.big(T, false), 'sm pri decorExit'); $('view').append(T.st.exit); pv.keepView = false; T.app.status('DECOR EDIT VIEW: drag = turn, wheel = zoom, right-drag = pan; click parts or joints to edit. Esc = back'); }
+      else pv.cv.classList.remove('big');
+      T.render();
+    },
+    cancel(T) { if (T.st.big) { this.big(T, false); return true; } if (T.st.part != null) { T.st.part = null; T.render(); return true; } return false; },
+    load(T, s, name, o) { s.name = name; s.o = structuredClone(o); T.st.bone = null; T.st.part = null; if (T.st.pv) T.st.pv.keepView = false; T.render(); },
     spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
     hover(T, s, e) {
       const p = this.spot(T, e); if (!p) return T.view.ghost([]);
@@ -785,7 +817,7 @@ const TOOLS = {
       T.doc.run('Place ' + s.name, () => { for (const m of ms) T.doc.add(m, T.folder('Decor')); }); s.n += ms.length; T.st.yaw = Math.random() * 6.28;
       T.app.status(`${ms.length} × ${s.name} placed (${ms.reduce((a, m) => a + m.k.length, 0)} parts)`);
     },
-    close(T) { T.view.ghost([]); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
+    close(T) { T.view.ghost([]); T.st.exit?.remove(); const pv = T.st.pv; if (pv) { pv.cv.remove(); pv.r.dispose(); pv.r.forceContextLoss(); } T.st.pv = null; },
   },
   light: {
     title: 'LIGHT', terrain: true,
@@ -810,8 +842,7 @@ const TOOLS = {
   },
 };
 // ---- STUDIO-STYLE building (part terrain, after the Deepwoken-style terrain tutorial)
-// TERRAIN > STUDIO PARTS: the height map built again from parts. Its settings rows + the build (one doc change, inside doc.run).
-const studioModels = T => T.doc.root.kids.filter(k => k.attrs?.RoUltiStudio);
+// TERRAIN > BLOXY: the block settings rows (terrain.js draws the blocks from the height map)
 function studioRows(T, s) {
   paletteRow(T, s);
   T.chips('GRASS CAP', s, 'cap', CAPS, ['FLUSH', 'INSET', 'OVERHANG', 'NONE']);
@@ -824,10 +855,6 @@ function studioRows(T, s) {
     T.row('PART SEED', T.numInput(s, 'seed', 1, 1), btn('NEW SHAPE', () => { s.seed = 1 + Math.floor(Math.random() * 1e6); T.render(); }, 'sm'));
     T.note('Grass sits on rock; caps a third sunk in, a hair apart so tops never Z-fight. DETAILED AREA: outside it, bigger plainer blocks (background).');
   });
-}
-function buildStudio(T, s, d) { // inside doc.run: old part terrain out, new in (the voxel Terrain stays as the height map, hidden)
-  const m = studioTerrain(d, s, rng(s.seed)); for (const o of studioModels(T)) T.doc.remove(o); T.doc.add(m);
-  return m.k.reduce((a, g) => a + g.k.length, 0);
 }
 const STUDIO_TOOLS = {
   rocks: {
@@ -862,24 +889,70 @@ const STUDIO_TOOLS = {
     hover(T, s, e) { const p = this.at(T, s, e); T.view.ghost(p ? waterLayers(p, s.w, s.d, s, PALETTES[s.palette]).map(q => ({ ...q.p, tint: 0x6fb6e8 })) : []); },
     click(T, s, e) { const p = this.at(T, s, e); if (!p) return; T.doc.run('Water planes', () => { const m = T.doc.add({ c: 'Model', n: 'Water' }, T.folder('Studio')); for (const q of waterLayers(p, s.w, s.d, s, PALETTES[s.palette])) T.doc.add(q, m); }); T.app.status('Water placed'); },
   },
+  // UltiBuild's CAP / CLIFF / GRASS (studio.js capPlate, cliffStack, mossStroke); they sit under DECOR in the TERRAIN box
   cap: {
-    title: 'GRASS CAP',
-    help: 'GRASS CAP: select rock parts, pick the cap, APPLY: grass on top of each (FLUSH, INSET or OVERHANG), messy bits on the edges.',
-    s: { cap: 'flush', thick: 1, inset: 1, messy: 1, palette: 'MOSSY' },
+    title: 'CAP', clicks: true, terrain: true,
+    help: 'CAP: click a part: a plate on its top face (any turn), overhanging the sides. Or select parts and CAP SELECTION.',
+    s: { look: 'grass', thick: 0.6, over: 0.3, messy: 1 },
     ui(T, s) {
-      paletteRow(T, s); T.chips('STYLE', s, 'cap', CAPS.slice(0, 3), ['FLUSH', 'INSET', 'OVERHANG']); T.slider('THICK', s, 'thick', 0.2, 4, 0.1);
-      if (s.cap === 'inset') T.slider('INSET', s, 'inset', 0.2, 4, 0.1);
-      T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1); T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
-      T.note('Thin caps = modern sleek look; thick = old blocky games. INSET shows a rock rim (good up high, rocky areas).');
+      lookRow(T, s); T.slider('THICK', s, 'thick', 0.1, 4, 0.1); T.slider('OVERHANG', s, 'over', -2, 2, 0.05); T.slider('MESSY GRASS', s, 'messy', 0, 3, 0.1);
+      T.buttons(['CAP SELECTION', () => this.apply(T, s), 'sm pri']);
+      T.note('OVERHANG below 0 = inset: a rock rim shows. Thin caps = modern sleek look; thick = old blocky games. Messy bits only on flat-topped parts.');
     },
-    parts(T) { return T.doc.partsUnder(T.app.selected()).filter(isBlock); },
-    make(T, s, n, r) { const F = M.frameOf(n), o = { ...s, messy: 0 }, g = cap(F.p, F.s, F, o, r, PALETTES[s.palette]); return [g, ...messyFor(F, s, r)]; },
-    preview(T, s) { const ps = this.parts(T); let k = 1; T.view.ghost(ps.flatMap(n => this.make(T, s, n, rng(k++)).map(q => ({ ...q.p, tint: 0x9fe08a })))); if (!ps.length) T.app.status('GRASS CAP: select block parts'); },
-    apply(T, s) {
-      const ps = this.parts(T); if (!ps.length) return T.app.status('Select block parts to cap'); let k = 1, n = 0;
-      T.doc.run('Grass cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } });
-      T.app.status(`${n} grass parts added`);
+    make(T, s, n, r) { const F = M.frameOf(n), c = capPlate(F, s.thick, s.over, LOOKS[s.look], r); if (!c) return []; return [c.part, ...(c.axis === 1 ? messyFor({ ...F, s: F.s.map((v, i) => (i === 1 ? v : v + 2 * s.over)) }, { ...s, thick: s.thick * 0.8 }, r, { grass: LOOKS[s.look].top, grassMat: LOOKS[s.look].topMat }) : [])]; },
+    hover(T, s, e) { const h = T.pick(e); T.view.ghost(h ? this.make(T, s, h.node, rng(1)).map(q => ({ ...q.p, tint: 0x9fe08a })) : []); },
+    click(T, s, e) { const h = T.pick(e); if (!h) return T.app.status('CAP: click a part'); this.add(T, [h.node], s); },
+    add(T, ps, s) { let k = 1, n = 0; T.doc.run('Cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(Math.floor(Math.random() * 1e6) + k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } }); T.app.status(n ? `${n} cap parts added` : 'STONE look has no cap: pick GRASS, SNOW or SAND'); },
+    apply(T, s) { const ps = T.doc.partsUnder(T.app.selected()).filter(isBlock); if (!ps.length) return T.app.status('Select block parts to cap'); this.add(T, ps, s); },
+    close(T) { T.view.ghost([]); },
+  },
+  cliff: {
+    title: 'CLIFF', clicks: true, terrain: true,
+    help: 'CLIFF: click two corners on the ground: stacked rock slabs, each smaller and turned, with a cap on top.',
+    s: { look: 'grass', height: 16, layers: 4, inset: 1, jitter: 6, cap: true },
+    ui(T, s) {
+      lookRow(T, s, true); T.slider('HEIGHT', s, 'height', 2, 120, 1); T.slider('LAYERS', s, 'layers', 1, 12, 1); T.slider('INSET', s, 'inset', 0, 6, 0.1); T.slider('TURN', s, 'jitter', 0, 30, 1);
+      T.chips('CAP', s, 'cap', [true, false], ['ON', 'OFF']); T.note('First click = one corner, second = the other. Esc drops the first corner.');
     },
+    spot(T, e) { const p = T.app.terrain.hit(e); if (p) return p; const h = T.pick(e); return h ? h.point : T.ground(e, 0); },
+    hover(T, s, e) { const p = this.spot(T, e); if (!p) return; const a = T.st.a; T.view.ghost(a ? cliffStack(a, p, s, rng(T.st.seed)).map(q => ({ ...q.p, tint: 0xcfd6e0 })) : [T.dot(p)]); },
+    click(T, s, e) {
+      const p = this.spot(T, e); if (!p) return;
+      if (!T.st.a) { T.st.a = p; T.st.seed = Math.floor(Math.random() * 1e6); return T.app.status('CLIFF: now click the other corner'); }
+      const L = cliffStack(T.st.a, p, s, rng(T.st.seed)); T.st.a = null; T.view.ghost([]); if (!L.length) return T.app.status('CLIFF: the corners are too close');
+      T.doc.run('Cliff', () => { const m = T.doc.add({ c: 'Model', n: 'Cliff' }, T.folder('Decor')); for (const q of L) T.doc.add(q, m); }); T.app.status(`Cliff: ${L.length} parts`);
+    },
+    cancel(T) { if (!T.st.a) return false; T.st.a = null; T.view.ghost([]); T.app.status('First corner dropped'); return true; },
+    close(T) { T.st.a = null; T.view.ghost([]); },
+  },
+  grass: {
+    title: 'GRASS', clicks: true, terrain: true,
+    help: 'GRASS: LINE = click points along a surface, Enter builds; BRUSH = drag. Moss cushions + grass tufts on any surface (floors, walls, rocks).',
+    s: { mode: 'brush', kind: 'both', width: 4, density: 1, blade: 0.8, moss: [72, 96, 50], grass: [106, 140, 66] },
+    ui(T, s) {
+      T.chips('MODE', s, 'mode', ['brush', 'line'], ['BRUSH (DRAG)', 'LINE (CLICKS + ENTER)']); T.chips('MAKE', s, 'kind', ['both', 'moss', 'grass'], ['MOSS + GRASS', 'MOSS', 'GRASS']);
+      T.slider('WIDTH', s, 'width', 0.5, 30, 0.5); T.slider('DENSITY', s, 'density', 0.1, 5, 0.1); T.slider('BLADE HEIGHT', s, 'blade', 0.2, 4, 0.1);
+      T.row('COLOURS', Object.assign(T.color(s.moss, v => { s.moss = v; }), { title: 'Moss' }), Object.assign(T.color(s.grass, v => { s.grass = v; }), { title: 'Grass blades' }));
+      if (s.mode === 'line') T.buttons(['BUILD (Enter)', () => this.apply(T, s), 'sm pri'], ['CLEAR POINTS (Esc)', () => this.cancel(T)]);
+      T.note(`Denser and bigger in the middle, thinning at the edges. No collide, no shadow; new strokes go through old ones. Up to ${MOSS_MAX} parts a stroke.`);
+    },
+    // the surface under the mouse / under a spot: point + normal (old moss and blades do not count)
+    hitList(T, ray) { const tm = T.app.terrain.mesh, hits = ray.intersectObjects([...(tm ? [tm] : []), ...T.view.pickable.filter(m => m.visible)], true); return hits.find(h => !['Moss', 'Blade'].includes(T.doc.get(h.object.userData.id)?.name)); },
+    surf(h) { if (!h) return null; const n = (h.face?.normal || V(0, 1, 0)).clone(); if (h.instanceId != null) { const im = new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId, im); n.transformDirection(im); } n.transformDirection(h.object.matrixWorld); return { p: h.point.clone(), n }; },
+    at(T, e) { return this.surf(this.hitList(T, T.view.ray(e.clientX, e.clientY))); },
+    build(T, s, pts) {
+      if (!pts.length) return; const cast = (o, d) => this.surf(this.hitList(T, new THREE.Raycaster(o, d.clone().normalize(), 0, d.length())));
+      const L = mossStroke(pts.map(q => q.p), pts.map(q => q.n), s, Math.random, cast); T.view.ghost([]); if (!L.length) return T.app.status('GRASS: nothing under the stroke');
+      T.doc.run('Grass', () => { const m = T.doc.add({ c: 'Model', n: 'Grass' }, T.folder('Decor')); for (const q of L) T.doc.add(q, m); }); T.app.status(`Grass: ${L.length} parts`);
+    },
+    dots(T) { T.view.ghost((T.st.pts || []).map(q => T.dot(q.p))); },
+    hover(T, s, e) { const h = this.at(T, e); if (s.mode === 'brush' && h) T.app.terrain.showRing(h.p, s.width / 2); },
+    down(T, s, e) { const h = this.at(T, e); if (!h) return; T.st.pts ||= []; T.st.pts.push(h); this.dots(T); T.st.on = s.mode === 'brush'; },
+    drag(T, s, e) { this.hover(T, s, e); if (!T.st.on) return; const h = this.at(T, e); if (h && h.p.distanceTo(T.st.pts.at(-1).p) > Math.max(0.5, s.width * 0.4)) { T.st.pts.push(h); this.dots(T); } },
+    up(T, s) { if (!T.st.on) return; T.st.on = false; const P = T.st.pts; T.st.pts = null; this.build(T, s, P || []); },
+    apply(T, s) { const P = T.st.pts; T.st.pts = null; this.build(T, s, P || []); },
+    cancel(T) { if (!T.st.pts?.length) return false; T.st.pts = null; T.view.ghost([]); return true; },
+    close(T) { T.st.pts = null; T.view.ghost([]); T.app.terrain.showRing(null); },
   },
   roughen: {
     title: 'ROUGHEN',
@@ -912,11 +985,14 @@ const STUDIO_TOOLS = {
   },
 };
 const ROCK_SPOT = (T, e) => STUDIO_TOOLS.rocks.spot(T, e);
-function messyFor(F, s, r) { const pal = PALETTES[s.palette], out = []; for (let i = Math.round(s.messy * (1 + r() * 2)); i > 0; i--) out.push(...rockMessy(F, s, r, pal)); return out; }
+function messyFor(F, s, r, pal) { const out = []; for (let i = Math.round(s.messy * (1 + r() * 2)); i > 0; i--) out.push(...rockMessy(F, s, r, pal)); return out; }
 function rockMessy(F, s, r, pal) { // one small grass slab on an edge of the top (same as the generator's messy grass)
   const side = Math.floor(r() * 4), u = r() - 0.5, e = 0.5 - r() * 0.15, x = side < 2 ? (side ? e : -e) * F.s[0] : u * F.s[0], z = side < 2 ? u * F.s[2] : (side === 2 ? e : -e) * F.s[2], t = s.thick * (0.5 + r() * 0.6);
   const yaw = new THREE.Quaternion().setFromAxisAngle(F.Y, (r() - 0.5) * 1.2), X = F.X.clone().applyQuaternion(yaw), Z = F.Z.clone().applyQuaternion(yaw);
   return [studioPart('Grass', [1.2 + r() * Math.min(5, F.s[0] * 0.3), t, 1 + r() * Math.min(4, F.s[2] * 0.3)], F.p.clone().addScaledVector(F.X, x).addScaledVector(F.Z, z).addScaledVector(F.Y, F.s[1] / 2 + t * 0.3 + r() * 0.05), { X, Y: F.Y, Z }, pal.grass[Math.floor(r() * pal.grass.length)], pal.grassMat)];
+}
+function lookRow(T, s, stone) { // UltiBuild's LOOKS: grass / snow / sand (/ stone = no cap)
+  T.row('LOOK', ...Object.entries(LOOKS).filter(([k]) => stone || k !== 'stone').map(([k, L]) => { const b = btn(k.toUpperCase(), () => { s.look = k; T.render(); T.refresh(); }, s.look === k ? 'sm on' : 'sm'); b.style.borderBottom = `3px solid ${hex((L.top || L.rock)[0])}`; return b; }));
 }
 function paletteRow(T, s) {
   T.row('PALETTE', ...Object.entries(PALETTES).map(([k, p]) => { const b = btn(k, () => { s.palette = k; T.render(); T.refresh(); }, s.palette === k ? 'sm on' : 'sm'); b.style.borderBottom = `3px solid ${hex(p.grass[0])}`; b.style.borderTop = `3px solid ${hex(p.rock[1])}`; return b; }));
@@ -932,7 +1008,8 @@ function lightingLua(L) {
 }
 export const CLICK_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].clicks && !TOOLS[k].terrain);
 export const SELECTION_TOOLS = Object.keys(TOOLS).filter(k => !TOOLS[k].clicks && !TOOLS[k].terrain);
-export const TERRAIN_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].terrain);
+const T_ORDER = ['terrain', 'sculpt', 'land', 'path', 'cave', 'scatter', 'decor', 'cap', 'cliff', 'grass']; // the TERRAIN box: CAP / CLIFF / GRASS right under DECOR
+export const TERRAIN_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].terrain).sort((a, b) => (T_ORDER.indexOf(a) + 1 || 99) - (T_ORDER.indexOf(b) + 1 || 99));
 
 // terrain helpers for the tools above
 function groundRow(T, s) {

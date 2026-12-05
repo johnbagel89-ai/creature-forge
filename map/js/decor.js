@@ -4,7 +4,7 @@
 // grow(): plant logic for SCATTER > GROW ECOSYSTEM (forests spread by seeding, undergrowth, shore reeds, lily pads, scree rocks, meadow flowers).
 import * as THREE from 'three';
 import * as M from './build.js';
-import { geometry, cfToMatrix } from './view.js';
+import { geometry, cfToMatrix, matrixToCF } from './view.js';
 import { scatterSpots, waterTop, cellH, heightAt } from './terrain.js';
 import { wetness, rng } from './terragen.js';
 
@@ -238,9 +238,30 @@ const MAKERS = { tree, bush, plant, rock, log, mushroom };
 // a Model at `at` (a Vector3 on the ground); r = random source (same seed = same shape)
 export function makeDecor(o, at, yaw = 0, r = rng(o.seed || 1), leaves, name) {
   const B = builder(o, r, at, yaw, leaves); MAKERS[o.kind](o, B);
-  const m = { c: 'Model', n: (name || o.kind).toLowerCase().replace(/(^|[^a-z0-9])([a-z0-9])/g, (_, x, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '') || 'Decor', a: { RoUltiDecor: name || o.kind }, k: B.parts };
+  const [k, ix] = handEdits(B.parts, o, at, yaw);
+  const m = { c: 'Model', n: (name || o.kind).toLowerCase().replace(/(^|[^a-z0-9])([a-z0-9])/g, (_, x, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '') || 'Decor', a: { RoUltiDecor: name || o.kind }, k };
   if (B.sk) Object.defineProperty(m, 'sk', { value: B.sk }); // the tree's skeleton (not saved with the model)
+  Object.defineProperty(m, 'ix', { value: ix }); Object.defineProperty(m, 'base', { value: B.parts.length }); // each part's hand-edit number (the editor picks parts by it); copies number from base
   return m;
+}
+// hand edits, for every maker: o.pe = { number: { d: [x, y, z] move, sc size, turn degrees about Y, Color, Material, del } }; o.pa = [number, ...] copies of parts (they take the next numbers)
+// moves are in the maker's own frame (turned with the copy). shortcut: numbers follow the build order, so with VARIETY > 0 an edit can land on another part of a different-shaped copy.
+function handEdits(parts, o, at, yaw) {
+  if (!o.pe && !o.pa) return [parts, parts.map((_, i) => i)];
+  const all = [...parts, ...(o.pa || []).map(i => parts[i] && structuredClone(parts[i]))], k = [], ix = [];
+  all.forEach((q, i) => {
+    const e = o.pe?.[i]; if (!q || e?.del) return;
+    if (e) {
+      const P = q.p, mx = cfToMatrix(P.CFrame), pos = V().setFromMatrixPosition(mx); mx.setPosition(0, 0, 0);
+      if (e.turn) mx.premultiply(new THREE.Matrix4().makeRotationY(e.turn * Math.PI / 180));
+      if (e.d) pos.add(V(...e.d).applyAxisAngle(UP, yaw));
+      if (e.sc && e.sc !== 1) { P.Size = P.Size.map(v => R2(Math.max(0.05, v * e.sc))); }
+      P.CFrame = matrixToCF(mx.setPosition(pos));
+      if (e.Color) P.Color = e.Color.slice(); if (e.Material) P.Material = e.Material;
+    }
+    k.push(q); ix.push(i);
+  });
+  return [k, ix];
 }
 
 // ---- saved makers (this browser): { name: recipe }
@@ -287,40 +308,49 @@ export function grow(d, eco, { r = Math.random, max = 900, gens = 4 } = {}) {
 // ---- the DECOR tool's turntable preview (its own little renderer)
 export class DecorPreview {
   constructor() {
-    this.cv = Object.assign(document.createElement('canvas'), { className: 'decorView', title: 'Drag to turn' });
+    this.cv = Object.assign(document.createElement('canvas'), { className: 'decorView', title: 'Drag = turn, wheel = zoom, right-drag / Shift-drag = pan, double-click = spin. Click a part to pick it, drag a picked part to move it' });
     this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true, alpha: true });
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1.6, 0.1, 500);
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a4030, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(5, 9, 4); this.scene.add(sun);
-    this.root = new THREE.Group(); this.scene.add(this.root); this.yaw = 0.6; this.spin = true;
+    this.root = new THREE.Group(); this.scene.add(this.root); this.yaw = 0.6; this.pitch = 0.33; this.spin = true;
     this.handles = new THREE.Group(); this.scene.add(this.handles); this.ray = new THREE.Raycaster();
     // a tree's joints are weight points: drag one to bend its branch (onDrag(id, point)), click one to pick it (onPick(id))
+    // parts: click one to pick it (onPart(number)), drag the picked one to move it (onPartDrag(number, offset), onDrop)
+    this.cv.oncontextmenu = e => e.preventDefault();
+    this.cv.onwheel = e => { e.preventDefault(); this.dist = clamp((this.dist || 20) * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 1, 400); this.joints(this.sk, this.sel); };
     this.cv.onpointerdown = e => {
-      this.spin = false; this.cv.setPointerCapture(e.pointerId); const x0 = e.clientX, y0 = this.yaw, h = this.hit(e);
-      if (h) {
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.cam.getWorldDirection(V()), h.point); let moved = false;
-        this.cv.onpointermove = m => { const p = V(); if (this.rayAt(m).ray.intersectPlane(plane, p)) { moved = true; this.onDrag?.(h.object.userData.bone, p); } };
-        this.cv.onpointerup = () => { this.cv.onpointermove = null; if (moved) this.onDrop?.(); else this.onPick?.(h.object.userData.bone); };
-        return;
+      this.spin = false; this.cv.setPointerCapture(e.pointerId); const x0 = e.clientX, y0 = e.clientY, yaw0 = this.yaw, pitch0 = this.pitch, f0 = (this.focus || V()).clone();
+      const end = fn => { this.cv.onpointerup = () => { this.cv.onpointermove = null; fn?.(); }; };
+      if (e.button === 2 || e.shiftKey) { // pan
+        const R = V().setFromMatrixColumn(this.cam.matrixWorld, 0), U = V().setFromMatrixColumn(this.cam.matrixWorld, 1), k = (this.dist || 20) / this.cv.clientHeight;
+        this.cv.onpointermove = m => { this.focus = f0.clone().addScaledVector(R, -(m.clientX - x0) * k).addScaledVector(U, (m.clientY - y0) * k); }; return end();
       }
-      this.cv.onpointermove = m => { this.yaw = y0 + (m.clientX - x0) * 0.01; };
-      this.cv.onpointerup = () => { this.cv.onpointermove = null; };
+      const h = this.hit(e), hp = !h && this.partHit(e);
+      const dragOn = (point, move, drop) => { const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.cam.getWorldDirection(V()), point); let moved = false;
+        this.cv.onpointermove = m => { const p = V(); if (this.rayAt(m).ray.intersectPlane(plane, p)) { moved = true; move(p); } }; end(() => drop(moved)); };
+      if (h) return dragOn(h.point, p => this.onDrag?.(h.object.userData.bone, p), moved => (moved ? this.onDrop?.() : this.onPick?.(h.object.userData.bone)));
+      if (hp && hp.object.userData.ix === this.part) return dragOn(hp.point, p => this.onPartDrag?.(this.part, p.clone().sub(hp.point)), moved => (moved ? this.onDrop?.() : this.onPart?.(null)));
+      let moved = false; // empty space or another part: turn the view; a click without a drag picks the part (or drops the pick)
+      this.cv.onpointermove = m => { if (Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) > 3) moved = true; this.yaw = yaw0 + (m.clientX - x0) * 0.01; this.pitch = clamp(pitch0 + (m.clientY - y0) * 0.008, -1.3, 1.45); };
+      end(() => { if (!moved && this.onPart) this.onPart(hp ? hp.object.userData.ix : null); });
     };
     this.cv.ondblclick = () => { this.spin = true; };
   }
   rayAt(e) { const r = this.cv.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), this.cam); return this.ray; }
   hit(e) { return this.handles.children.length ? this.rayAt(e).intersectObjects(this.handles.children, false)[0] : null; }
+  partHit(e) { return this.rayAt(e).intersectObjects(this.root.children, false)[0] || null; }
   joints(sk, sel) { // a dot on the end of every bone (orange = picked); drawn over the tree
-    this.handles.clear(); if (!sk) return;
+    this.sk = sk; this.sel = sel; this.handles.clear(); if (!sk) return;
     const J = joints(sk), s = Math.max(0.35, (this.dist || 20) * 0.018);
     for (const b of sk.bones) { const m = new THREE.Mesh(this.dot ||= new THREE.SphereGeometry(1, 12, 8), b.id === sel ? (this.selMat ||= new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false })) : (this.dotMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }))); m.scale.setScalar(s * (b.id === sel ? 1.35 : 1)); m.position.copy(J.get(b.id).b); m.renderOrder = 50; m.userData.bone = b.id; this.handles.add(m); }
   }
-  show(model, sk, sel) {
-    for (const m of [...this.root.children]) { m.material.dispose(); this.root.remove(m); }
-    const box = new THREE.Box3();
-    for (const p of model.k) {
-      const P = p.p, mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(P.Color[0] / 255, P.Color[1] / 255, P.Color[2] / 255, THREE.SRGBColorSpace), roughness: 0.85, flatShading: P.Shape === 'Block' });
+  show(model, sk, sel, part) {
+    for (const m of [...this.root.children]) { m.material.dispose(); this.root.remove(m); } // geometry is shared (view.js cache)
+    const box = new THREE.Box3(); this.part = part ?? null;
+    for (const [i, p] of model.k.entries()) {
+      const P = p.p, picked = model.ix?.[i] === this.part, mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(P.Color[0] / 255, P.Color[1] / 255, P.Color[2] / 255, THREE.SRGBColorSpace), roughness: 0.85, flatShading: P.Shape === 'Block', emissive: picked ? 0x7a4a10 : 0 });
       if (P.Material === 'Neon') mat.emissive = mat.color.clone().multiplyScalar(0.8); if (P.Material === 'Glass') { mat.transparent = true; mat.opacity = 0.6; }
-      const m = new THREE.Mesh(geometry(P.Shape, P.Size, 8), mat); m.matrixAutoUpdate = false; cfToMatrix(P.CFrame, m.matrix); this.root.add(m); m.updateMatrixWorld(); box.expandByObject(m);
+      const m = new THREE.Mesh(geometry(P.Shape, P.Size, 8), mat); m.userData.ix = model.ix?.[i] ?? i; m.matrixAutoUpdate = false; cfToMatrix(P.CFrame, m.matrix); this.root.add(m); m.updateMatrixWorld(); box.expandByObject(m);
     }
     const c = box.getCenter(V()), s = Math.max(4, box.getSize(V()).length());
     if (!this.keepView) { this.focus = c; this.dist = s * 1.25; } // while bending, the camera holds still
@@ -330,7 +360,8 @@ export class DecorPreview {
     if (!this.cv.isConnected) return false;
     const w = this.cv.clientWidth, h = this.cv.clientHeight; if (w && (this.cv.width !== w * devicePixelRatio || this.cv.height !== h * devicePixelRatio)) { this.r.setPixelRatio(devicePixelRatio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     if (this.spin) this.yaw += 0.008;
-    const f = this.focus || V(); this.cam.position.set(f.x + Math.sin(this.yaw) * this.dist, f.y + this.dist * 0.35, f.z + Math.cos(this.yaw) * this.dist); this.cam.lookAt(f);
+    const f = this.focus || V(), cp = Math.cos(this.pitch) * this.dist; this.cam.position.set(f.x + Math.sin(this.yaw) * cp, f.y + Math.sin(this.pitch) * this.dist, f.z + Math.cos(this.yaw) * cp); this.cam.lookAt(f);
+    const hs = this.dist * 0.011 * Math.max(0.6, 300 / Math.max(150, this.cv.clientHeight)); for (const m of this.handles.children) m.scale.setScalar(hs * (m.userData.bone === this.sel ? 1.35 : 1)); // same size on screen at any zoom
     this.r.render(this.scene, this.cam); return true;
   }
 }

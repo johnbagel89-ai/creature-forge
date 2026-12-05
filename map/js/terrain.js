@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import * as M from './build.js';
 import { terrainMaterial } from './materials.js';
+import { studioTerrain } from './studio.js';
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -50,11 +51,22 @@ export function caveBalls(d) {
 }
 export const cellH = (d, i, j) => { const n = d.N + 1, H = d.H; return (H[j * n + i] + H[j * n + i + 1] + H[(j + 1) * n + i] + H[(j + 1) * n + i + 1]) / 4; };
 export const blockH = (d, h) => d.Base + Math.max(d.Step, Math.round((h - d.Base) / d.Step) * d.Step);
-export const topH = (d, i, j) => (d.Style === 'blocky' ? blockH(d, cellH(d, i, j)) : cellH(d, i, j));
+// BLOXY: rock blocks with caps, built from the height map (studio.js studioTerrain); its settings live in d.Bloxy
+export const BLOXY_DEF = { cell: 16, step: 4, rot: 8, tilt: 2, cap: 'flush', thick: 1, inset: 1, messy: 0.5, layers: 1, cliff: 1, merge: 3, palette: 'MOSSY', water: true, core: 0.7, seed: 1 };
+export const bloxyOpts = d => ({ ...BLOXY_DEF, ...d.Bloxy });
+export function bloxyH(d, x, z) { // the top of the bloxy block over (x, z): the height at its block centre, snapped to the step
+  const o = bloxyOpts(d), C = o.cell, n = Math.max(1, Math.floor(d.N * 4 / C)), i = clamp(Math.floor((x - d.Ox) / C), 0, n - 1), j = clamp(Math.floor((z - d.Oz) / C), 0, n - 1);
+  const h = rawHeight(d, d.Ox + (i + 0.5) * C, d.Oz + (j + 0.5) * C); return d.Base + Math.max(o.step, Math.round((h - d.Base) / o.step) * o.step);
+}
+export const topH = (d, i, j) => (d.Style === 'blocky' ? blockH(d, cellH(d, i, j)) : d.Style === 'bloxy' ? bloxyH(d, d.Ox + i * 4 + 2, d.Oz + j * 4 + 2) : cellH(d, i, j));
 export function waterTop(d, c) { const w = d.W[c]; return Math.max(d.Sea ?? -Infinity, w ?? -Infinity); }
-export function heightAt(d, x, z) { // bilinear on the corners
+export function heightAt(d, x, z) { // the ground props stand on
+  if (d.Style === 'bloxy') return bloxyH(d, x, z);
+  if (d.Style === 'blocky') { const i = clamp(Math.floor((x - d.Ox) / 4), 0, d.N - 1), j = clamp(Math.floor((z - d.Oz) / 4), 0, d.N - 1); return topH(d, i, j); }
+  return rawHeight(d, x, z);
+}
+export function rawHeight(d, x, z) { // bilinear on the corners
   const gx = clamp((x - d.Ox) / 4, 0, d.N - 1e-6), gz = clamp((z - d.Oz) / 4, 0, d.N - 1e-6), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = d.N + 1, H = d.H;
-  if (d.Style === 'blocky') return topH(d, i, j);
   return lerp(lerp(H[j * n + i], H[j * n + i + 1], fx), lerp(H[(j + 1) * n + i], H[(j + 1) * n + i + 1], fx), fz);
 }
 export function slopeAt(d, i, j) { const n = d.N + 1, H = d.H, a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], e = H[(j + 1) * n + i + 1]; return Math.atan(Math.hypot((b + e - a - c) / 8, (c + e - a - b) / 8)) * 180 / Math.PI; }
@@ -368,7 +380,7 @@ export function terrainSelfTest() {
 }
 
 // ---- the 3D side: mesh, water, brush ring, live strokes
-const KEYS = ['H', 'M', 'W', 'Sea', 'Biome', 'Style', 'Step', 'Water', 'MatColors', 'Caves', 'Grass', 'Cap', 'Gen'];
+const KEYS = ['H', 'M', 'W', 'Sea', 'Biome', 'Style', 'Step', 'Water', 'MatColors', 'Caves', 'Grass', 'Cap', 'Gen', 'Bloxy'];
 export class Terrain {
   constructor(app) {
     this.app = app; this.doc = app.doc; this.view = app.view; this.work = null; this.sig = [];
@@ -379,14 +391,21 @@ export class Terrain {
   }
   node() { return this.doc.root.kids.find(k => k.cls === 'Terrain'); }
   get d() { return this.work || this.node()?.props; }
-  // STUDIO PARTS terrain in the map: the voxel Terrain is only its height map, so it hides (follows undo too)
-  studio() { return this.doc.root.kids.some(k => k.attrs?.RoUltiStudio); }
-  sync() { this.group.visible = !this.studio(); const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
+  sync() { const n = this.node(), p = n?.props, s = [n, p?.H, p?.M, p?.W, p?.Sea, p?.Style, p?.Step, p?.Water, p?.MatColors, p?.Caves, p?.Grass, p?.Cap, p?.Bloxy]; if (s.some((v, i) => v !== this.sig[i])) { this.sig = s; this.build(); } }
   clear() { for (const o of [...this.group.children]) { if (o.isGroup) o.traverse(x => x.isInstancedMesh && x.dispose()); else o.geometry?.dispose(); this.group.remove(o); } this.mesh = null; }
   build() {
     this.clear(); const d = this.d; this.view.grid.position.y = d ? d.Base - 4.05 : 0; if (!d) return; // the grid goes under the ground
     const N = d.N, n = N + 1, col = new Float32Array(n * n * 3);
-    if (d.Style === 'blocky') { // one instanced mesh per material, so each wears its own Roblox texture
+    if (d.Style === 'bloxy') { // the bloxy parts, drawn as one instanced mesh per material (water: the planes below; the export adds water parts)
+      const o = bloxyOpts(d), t = studioTerrain(d, { ...o, water: false, paint: true }, rng(o.seed)), M4 = new THREE.Matrix4(), S = new THREE.Matrix4(), C = new THREE.Color(), by = new Map();
+      for (const g of t.k) for (const { p } of g.k) (by.get(p.Material) || by.set(p.Material, []).get(p.Material)).push(p);
+      this.mesh = new THREE.Group(); this.parts = t.k.reduce((a, g) => a + g.k.length, 0);
+      for (const [mat, list] of by) {
+        const m = new THREE.InstancedMesh(BOX, terrainMaterial(mat, true), list.length);
+        list.forEach((p, k) => { const r = p.CFrame.r, q = p.CFrame.p; m.setMatrixAt(k, M4.set(r[0], r[1], r[2], q[0], r[3], r[4], r[5], q[1], r[6], r[7], r[8], q[2], 0, 0, 0, 1).multiply(S.makeScale(...p.Size))); m.setColorAt(k, C.setRGB(p.Color[0] / 255, p.Color[1] / 255, p.Color[2] / 255, THREE.SRGBColorSpace)); });
+        m.receiveShadow = m.castShadow = true; m.userData.terrain = true; this.mesh.add(m);
+      }
+    } else if (d.Style === 'blocky') { // one instanced mesh per material, so each wears its own Roblox texture
       const cap = d.Cap?.t || 0, M4 = new THREE.Matrix4(), C = new THREE.Color(), boxes = new Map();
       const side = mi(d.Cap?.side || 'Ground'), soft = ['Sand', 'Snow', 'Mud'].map(mi);
       const put = (x, z, y0, y1, mat, k) => { const rgb = matRGB(d, mat); (boxes.get(mat) || boxes.set(mat, []).get(mat)).push([x, z, y0, y1, rgb[0] / 255 * k, rgb[1] / 255 * k, rgb[2] / 255 * k]); };
@@ -421,7 +440,7 @@ export class Terrain {
     this.mesh.userData.terrain = true; this.group.add(this.mesh);
     const wp = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const t = waterTop(d, j * N + i); if (!(t > topH(d, i, j) - (d.Style === 'blocky' ? 0 : 1.5))) continue; // smooth: a little under the edge so shores meet
+      const t = waterTop(d, j * N + i); if (!(t > topH(d, i, j) - (d.Style === 'smooth' || !d.Style ? 1.5 : 0))) continue; // smooth: a little under the edge so shores meet
       const x = d.Ox + i * 4, z = d.Oz + j * 4, y = d.Style === 'blocky' ? blockH(d, t) : t;
       wp.push(x, y, z, x, y, z + 4, x + 4, y, z, x + 4, y, z, x, y, z + 4, x + 4, y, z + 4);
     }
@@ -453,7 +472,7 @@ export class Terrain {
     m.renderOrder = 6; m.raycast = () => {}; this.group.add(m);
   }
   // the point on the terrain under the mouse (null = off the terrain)
-  hit(e) { if (!this.mesh || !this.group.visible) return null; const h = this.view.ray(e.clientX, e.clientY).intersectObject(this.mesh, true)[0]; return h ? h.point.clone() : null; }
+  hit(e) { if (!this.mesh) return null; const h = this.view.ray(e.clientX, e.clientY).intersectObject(this.mesh, true)[0]; return h ? h.point.clone() : null; }
   showRing(p, r) {
     if (!p || !this.d) { this.ring.visible = false; return; }
     const pts = []; for (let a = 0; a < 48; a++) { const x = p.x + Math.cos(a / 48 * 6.283) * r, z = p.z + Math.sin(a / 48 * 6.283) * r; pts.push(V(x, heightAt(this.d, x, z) + 0.4, z)); }
@@ -480,6 +499,7 @@ export class Terrain {
   exportJSON() {
     const d = this.node()?.props; if (!d) return null;
     if (d.Style === 'blocky') return { c: 'Model', n: 'BlockyTerrain', a: { RoUltiTerrain: true }, k: blockyParts(d) };
+    if (d.Style === 'bloxy') { const o = bloxyOpts(d); return { c: 'Model', n: 'BloxyTerrain', a: { RoUltiTerrain: true }, k: studioTerrain(d, { ...o, paint: true }, rng(o.seed)).k }; }
     return { c: 'ModuleScript', n: 'RoUltiTerrain', raw: [`<ProtectedString name="Source"><![CDATA[${terrainLua(d)}]]></ProtectedString>`] };
   }
 }
