@@ -226,9 +226,9 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
   <div class="box" id="toolsBox"><div class="t">// TOOLS</div>
    <div id="modes"></div>
    <div class="row"><span class="cap">GIZMO</span><span id="gizmoRow" class="row"></span></div>
+   <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row" title="LOCAL: the gizmo follows the part's own turn. GLOBAL: it lines up with the world (X right, Y up, Z back). SIZE is always local."></span></div>
    <div class="row"><span class="cap">SNAP</span><span id="snapRow" class="row"></span></div>
    <details class="adv"><summary>ADVANCED OPTIONS</summary><div class="advIn">
-    <div class="row"><span class="cap">SPACE</span><span id="spaceRow" class="row"></span></div>
     <div class="row"><span class="cap">SNAP TO</span><span id="snapToRow" class="row"></span></div>
     <div class="row"><span class="cap">ROT SNAP</span><span id="rsnapRow" class="row"></span></div>
    </div></details>
@@ -2992,7 +2992,7 @@ const HELP = {
 };
 for (const [k, label] of MODES) { const b = document.createElement('button'); b.textContent = label; b.dataset.m = k; if (k === 'cut' || k === 'rings' || k === 'paint') b.className = 'sm'; b.onclick = () => setMode(k); $('modes').appendChild(b); }
 for (const [k, label] of [['translate', 'MOVE G'], ['rotate', 'ROTATE R'], ['scale', 'SIZE T']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.g = k; b.onclick = () => { S.gizmo = k; refreshLeft(); syncProxy(); }; $('gizmoRow').appendChild(b); }
-for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); }; $('spaceRow').appendChild(b); }
+for (const k of ['local', 'world']) { const b = document.createElement('button'); b.textContent = k === 'world' ? 'GLOBAL' : 'LOCAL'; b.dataset.s = k; b.onclick = () => { S.space = k; refreshLeft(); syncProxy(); say('Gizmo space: ' + b.textContent + (k === 'world' && S.gizmo === 'scale' ? ' (MOVE / ROTATE; SIZE stays local)' : '')); }; $('spaceRow').appendChild(b); }
 for (const v of [0, 0.05, 0.1, 0.25, 0.5]) { const b = document.createElement('button'); b.textContent = v ? String(v) : 'OFF'; b.dataset.v = v; b.onclick = () => { S.snap = v; refreshLeft(); syncProxy(); }; $('snapRow').appendChild(b); }
 for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => { S[k] = !S[k]; refreshLeft(); syncProxy(); say(label + ' snap ' + (S[k] ? 'ON' : 'OFF')); }; $('snapToRow').appendChild(b); }
 for (const v of [0, 5, 15, 45]) { const b = document.createElement('button'); b.textContent = v ? v + '°' : 'OFF'; b.dataset.v = v; b.onclick = () => { S.rsnap = v; refreshLeft(); syncProxy(); }; $('rsnapRow').appendChild(b); }
