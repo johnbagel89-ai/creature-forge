@@ -30,6 +30,11 @@
   <button id="bSend" title="Needs Studio Sync running (Tools\studio-sync\sync.py). Sends the map, copies the MAP LINE for Studio's command bar">SEND TO STUDIO</button>
   <button id="bExport" class="pri" title="Download the map as .rbxmx: drag the file into Roblox Studio">EXPORT .RBXMX</button>
 </div>
+<div id="buildbar">
+  <span class="lbl">BUILD</span><span class="grp" id="build"></span>
+  <span class="sep"></span>
+  <span class="lbl">ON SELECTION</span><span class="grp" id="buildSel"></span>
+</div>
 <div id="app">
   <aside class="side" id="left">
     <div class="box" id="explorerBox"><div class="t">// EXPLORER</div>
@@ -42,6 +47,7 @@
     <div id="stats"></div>
   </main>
   <aside class="side" id="right">
+    <div class="box" id="toolBox" hidden><div class="t" id="toolTitle"></div><div id="toolOpts"></div></div>
     <div class="box" id="propsBox"><div class="t">// PROPERTIES</div><div id="props"></div></div>
   </aside>
 </div>

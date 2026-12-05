@@ -4,6 +4,8 @@ import { View } from './view.js';
 import { Explorer, Properties } from './ui.js';
 import { writeRbxmx, readRbxmx } from './rbxmx.js';
 import * as store from './store.js';
+import { Tools, CLICK_TOOLS, SELECTION_TOOLS, toolTitle } from './tools.js';
+import { selfTest } from './build.js';
 
 const TEST = location.pathname.includes('-test');
 const $ = id => document.getElementById(id);
@@ -16,11 +18,12 @@ class App {
   constructor() {
     this.doc = new Doc(); this.sel = []; this.clip = null; this.name = 'RoUltiMap'; this.showHidden = false;
     this.view = new View($('view'), this);
+    this.tools = new Tools(this);
     this.explorer = new Explorer(this); this.props = new Properties(this);
     this.doc.on(info => this.changed(info));
     this.buildToolbar(); this.buildMenus(); this.bindKeys();
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; // debug + tests
+    window.__map = this; this.selfTest = selfTest; // debug + tests
   }
   async start() {
     const saved = await store.load(TEST).catch(() => null);
@@ -41,7 +44,7 @@ class App {
     if (add) { const s = new Set(this.sel); for (const id of ids) s.has(id) ? s.delete(id) : s.add(id); ids = [...s]; }
     this.sel = ids;
     if (!fromTree) for (const n of nodes) this.explorer.reveal(n);
-    this.view.refreshSelection(); this.renderPanels();
+    this.view.refreshSelection(); this.renderPanels(); this.tools.refresh();
   }
   clickSelect(node, add, alt) { const o = this.owner(node, alt); this.select(o ? [o] : [], add); }
   boxSelect(nodes, add) { const s = [...new Set(nodes.map(n => this.owner(n, false)))]; this.select(s, add); }
@@ -49,11 +52,12 @@ class App {
   // ---- doc changed
   changed(info) {
     if (info.removed.size) this.sel = this.sel.filter(id => !info.removed.has(id));
-    this.view.sync(info); this.renderPanels(info.tree);
+    this.view.sync(info); this.renderPanels(info.tree); this.tools.refresh();
     clearTimeout(this.saveT); this.saveT = setTimeout(() => this.autosave(), 1200);
   }
   renderPanels() { this.explorer.render(); this.props.render(); this.stats(); }
   stats() { let parts = 0; for (const n of this.doc.walk()) if (this.doc.isPart(n)) parts++; $('stats').textContent = `${parts} parts · ${this.sel.length} selected`; }
+  tick() { this.tools.tick(); } // every frame (measure labels follow the camera)
   status(t) { $('status').textContent = t; }
   async autosave() { try { await store.save(TEST, { name: this.name, root: this.doc.toJSON(this.doc.root) }); } catch (e) { this.status('Autosave failed: ' + e.message); } }
 
@@ -103,8 +107,12 @@ class App {
   selectAll() { this.select([...this.doc.root.kids]); }
   undo() { const l = this.doc.undo(); this.status(l ? 'Undo: ' + l : 'Nothing to undo'); }
   redo() { const l = this.doc.redo(); this.status(l ? 'Redo: ' + l : 'Nothing to redo'); }
-  setTool(t) { this.view.setMode(t); for (const b of $('tools').children) b.classList.toggle('on', b.dataset.t === t); }
-  setSnap(s) { this.view.grid_ = s; for (const b of $('snaps').children) b.classList.toggle('on', +b.dataset.s === s); }
+  setTool(t) {
+    const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t);
+    if (build) { this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
+    for (const b of document.querySelectorAll('#tools button, #build button, #buildSel button')) b.classList.toggle('on', b.dataset.t === t);
+  }
+  setSnap(s) { this.view.grid_ = s; for (const b of $('snaps').children) b.classList.toggle('on', +b.dataset.s === s); if (this.tools.name === 'sizes') this.tools.render(); }
 
   // ---- files
   download(name, text, type = 'application/xml') {
@@ -151,6 +159,7 @@ class App {
   buildToolbar() {
     const tools = [['select', 'SELECT', 'Ctrl+1 / Esc'], ['move', 'MOVE', 'G / Ctrl+2'], ['scale', 'SCALE', 'T / Ctrl+3'], ['rotate', 'ROTATE', 'R / Ctrl+4']];
     for (const [t, l, k] of tools) { const b = Object.assign(document.createElement('button'), { textContent: l, title: k, onclick: () => this.setTool(t) }); b.dataset.t = t; $('tools').append(b); }
+    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS]]) for (const t of list) { const b = Object.assign(document.createElement('button'), { textContent: toolTitle(t), onclick: () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)) }); b.dataset.t = t; $(grp).append(b); }
     for (const s of [0, 0.5, 1, 2, 4]) { const b = Object.assign(document.createElement('button'), { textContent: s ? s + '' : 'OFF', title: s ? `Move / size in ${s}-stud steps` : 'No snap', onclick: () => this.setSnap(s) }); b.dataset.s = s; $('snaps').append(b); }
     for (const k of [...Object.keys(INSERTS), 'MODEL', 'FOLDER']) $('inserts').append(Object.assign(document.createElement('button'), { textContent: k, onclick: () => this.insert(k) }));
     $('bExport').onclick = () => this.exportRbxmx(false);
@@ -165,7 +174,7 @@ class App {
       EDIT: [['Undo', () => this.undo(), 'Ctrl+Z'], ['Redo', () => this.redo(), 'Ctrl+Y'], '-', ['Copy', () => this.copy(), 'Ctrl+C'], ['Cut', () => this.copy(true), 'Ctrl+X'], ['Paste', () => this.paste(), 'Ctrl+V'],
         ['Duplicate', () => this.duplicate(), 'Ctrl+D'], ['Delete', () => this.del(), 'Del'], '-', ['Group as Model', () => this.group(), 'Ctrl+G'], ['Ungroup', () => this.ungroup(), 'Ctrl+U'], ['Select all', () => this.selectAll(), 'Ctrl+A']],
       VIEW: [['Focus selection', () => this.view.focus(this.selected()), 'F'], ['Grid on / off', () => { this.view.grid.visible = !this.view.grid.visible; }], ['Show see-through parts', () => { this.showHidden = !this.showHidden; this.view.sync({ added: new Set(), removed: new Set(), changed: new Set(this.doc.byId.keys()) }); }]],
-      HELP: [['Keys', () => alert('Right drag: look  ·  Middle drag: pan  ·  Wheel: zoom  ·  WASD Q E: fly (Shift = fast)\nClick: select (a part in a Model selects the Model; Alt = the part)  ·  Drag on empty space: box select  ·  Shift: add\nG move  ·  T scale  ·  R rotate  ·  Esc select tool  ·  F focus  ·  Double-click: focus\nCtrl+Z / Y  ·  Ctrl+C / X / V / D  ·  Del  ·  Ctrl+G group  ·  Ctrl+U ungroup  ·  Ctrl+E export  ·  Ctrl+S save project')],
+      HELP: [['Keys', () => alert('Right drag: look  ·  Middle drag: pan  ·  Wheel: zoom  ·  WASD Q E: fly (Shift = fast)\nClick: select (a part in a Model selects the Model; Alt = the part)  ·  Drag on empty space: box select  ·  Shift: add\nG move  ·  T scale  ·  R rotate  ·  Esc select tool  ·  F focus  ·  Double-click: focus\nCtrl+Z / Y  ·  Ctrl+C / X / V / D  ·  Del  ·  Ctrl+G group  ·  Ctrl+U ungroup  ·  Ctrl+E export  ·  Ctrl+S save project\n\nBUILD tools take your clicks in the view (right-click or Esc steps back). ON SELECTION tools preview in blue: Enter = APPLY.')],
         ['Getting it into Studio', () => alert('FILE > Export map .rbxmx downloads one file.\nIn Roblox Studio drag that file into the 3D view, or right-click Workspace > Insert from File.\nThe map arrives as one Folder named after the map. Tags and attributes come with it.')]],
     };
     let open = null;
@@ -195,7 +204,8 @@ class App {
         g: () => this.group(), u: () => this.ungroup(), a: () => this.selectAll(), e: () => this.exportRbxmx(false), s: () => this.saveProject(), o: () => $('fileIn').click(),
         1: () => this.setTool('select'), 2: () => this.setTool('move'), 3: () => this.setTool('scale'), 4: () => this.setTool('rotate') }[k]
         : { delete: () => this.del(), backspace: () => this.del(), f: () => this.view.focus(this.selected()), g: () => this.setTool('move'), t: () => this.setTool('scale'), r: () => this.setTool('rotate'),
-          escape: () => (this.view.mode === 'select' ? this.select([]) : this.setTool('select')) }[k];
+          enter: () => this.tools.apply(),
+          escape: () => (this.tools.cancel() ? 0 : this.view.mode === 'select' ? this.select([]) : this.setTool('select')) }[k];
       if (act) { e.preventDefault(); act(); }
     });
   }

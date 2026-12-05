@@ -98,8 +98,8 @@ export class Doc {
     }
   }
 
-  undo() { this._step(this.undoStack, this.redoStack, true); }
-  redo() { this._step(this.redoStack, this.undoStack, false); }
+  undo() { return this._step(this.undoStack, this.redoStack, true); }
+  redo() { return this._step(this.redoStack, this.undoStack, false); }
   _step(from, to, inverse) {
     const tx = from.pop(); if (!tx) return null;
     const info = { added: new Set(), removed: new Set(), changed: new Set(), tree: false };

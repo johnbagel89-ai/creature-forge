@@ -128,7 +128,7 @@ export class View {
     if (!m) { m = new THREE.Mesh(g, mat); m.userData.id = n.id; m.receiveShadow = true; this.meshes.set(n.id, m); this.world.add(m); }
     m.geometry = g; m.material = mat; m.castShadow = p.CastShadow && p.Transparency < 1;
     m.visible = p.Transparency < 1 || this.app.showHidden;
-    cfToMatrix(p.CFrame, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale);
+    cfToMatrix(p.CFrame, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); m.updateMatrixWorld(); // pickable before the next frame
     if (m.userData.edge) { m.userData.edge.geometry = edges(g); }
   }
 
@@ -144,7 +144,7 @@ export class View {
   }
   placeGizmo() {
     const parts = this.doc.partsUnder(this.app.selected()).filter(n => !n.props.Locked);
-    if (this.mode === 'select' || !parts.length) { this.tc.detach(); return; }
+    if (!['move', 'scale', 'rotate'].includes(this.mode) || !parts.length) { this.tc.detach(); return; }
     if (this.tc.dragging) return;
     this.pivot.scale.set(1, 1, 1);
     if (parts.length === 1) { cfToMatrix(parts[0].props.CFrame, this.pivot.matrix); this.pivot.matrix.decompose(this.pivot.position, this.pivot.quaternion, new THREE.Vector3()); }
@@ -154,6 +154,19 @@ export class View {
     this.tc.attach(this.pivot);
   }
   setMode(mode) { this.mode = mode; this.placeGizmo(); }
+  // Tool previews: see-through pieces ({ Shape, Size, CFrame, tint? }). Unit geometry scaled, so changing sizes add nothing to the cache.
+  ghost(list) {
+    if (!this.ghosts) { this.ghosts = new THREE.Group(); this.scene.add(this.ghosts); this.ghostMats = {}; this.ghostEdge = new THREE.LineBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.7 }); }
+    this.ghosts.clear();
+    const S = new THREE.Matrix4();
+    for (const q of list.slice(0, 900)) {
+      const t = q.tint ?? 0x6fa8ff, mat = this.ghostMats[t] ||= new THREE.MeshBasicMaterial({ color: t, transparent: true, opacity: 0.3, depthWrite: false });
+      const g = geometry(q.Shape, [1, 1, 1], 8), m = new THREE.Mesh(g, mat);
+      m.matrixAutoUpdate = false; cfToMatrix(q.CFrame, m.matrix).multiply(S.makeScale(...q.Size)); m.raycast = () => {};
+      if (list.length < 300) { const e = new THREE.LineSegments(edges(g), this.ghostEdge); e.raycast = () => {}; m.add(e); }
+      this.ghosts.add(m);
+    }
+  }
   bounds(parts) {
     const box = new THREE.Box3();
     for (const n of parts) { const m = this.meshes.get(n.id); if (m) box.expandByObject(m); }
@@ -241,11 +254,11 @@ export class View {
     cv.addEventListener('pointerdown', e => {
       cv.focus();
       if (e.button === 0 && this.tc.axis) return; // the gizmo has it
-      mode = e.button === 2 ? 'look' : e.button === 1 ? 'pan' : 'left';
+      mode = e.button === 2 ? 'look' : e.button === 1 ? 'pan' : this.app.tools.clicks ? 'tool' : 'left';
       sx = lx = e.clientX; sy = ly = e.clientY; cv.setPointerCapture(e.pointerId); e.preventDefault();
     });
     cv.addEventListener('pointermove', e => {
-      if (!mode) return;
+      if (!mode) { this.app.tools.hover(e); return; }
       const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
       if (mode === 'look') { this.yaw -= dx * 0.005; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.005)); this.applyLook(); }
       else if (mode === 'pan') { const k = 0.08; this.cam.position.add(new THREE.Vector3(-dx * k, dy * k, 0).applyQuaternion(this.cam.quaternion)); }
@@ -255,7 +268,10 @@ export class View {
       }
     });
     cv.addEventListener('pointerup', e => {
-      if (mode === 'left') { const h = this.pick(e.clientX, e.clientY); this.app.clickSelect(h ? h.node : null, e.shiftKey || e.ctrlKey, e.altKey); }
+      const still = Math.hypot(e.clientX - sx, e.clientY - sy) < 5;
+      if (mode === 'tool' && still) this.app.tools.click(e);
+      else if (mode === 'look' && still) this.app.tools.cancel();
+      else if (mode === 'left') { const h = this.pick(e.clientX, e.clientY); this.app.clickSelect(h ? h.node : null, e.shiftKey || e.ctrlKey, e.altKey); }
       else if (mode === 'box') { this.selBox.style.display = 'none'; this.boxSelect(sx, sy, e.clientX, e.clientY, e.shiftKey || e.ctrlKey); }
       mode = null;
     });

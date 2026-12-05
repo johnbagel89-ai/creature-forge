@@ -1,0 +1,490 @@
+// P1 building tools (UltiBuild ported to the web).
+// CLICK tools (WALL, TILE, WINDOWS, CUT, JOIN, PAINT, MEASURE) take the left click in the 3D view.
+// SELECTION tools (ROOF, BEVEL, REPEAT, MIRROR, SIZES) work on the current selection: blue ghosts preview, APPLY (or Enter) builds.
+// Every action is one undo step. Maths lives in build.js.
+import * as THREE from 'three';
+import { MATERIALS } from './materials.js';
+import { Doc } from './doc.js';
+import { cfToMatrix, matrixToCF } from './view.js';
+import * as M from './build.js';
+
+const $ = id => document.getElementById(id);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const shade = (c, k) => c.map(v => Math.round(Math.min(255, v * k)));
+const fmt = v => +(+v).toFixed(2);
+const RED = 0xff5a4e;
+const isBlock = n => n.props.Shape === 'Block' && n.cls !== 'MeshPart' && n.cls !== 'TrussPart';
+const inModelWith = (n, attr) => { for (let p = n.parent; p; p = p.parent) if (p.attrs?.[attr]) return true; return false; };
+const PALETTE = [[248, 248, 248], [163, 162, 165], [99, 95, 98], [27, 42, 53], [17, 17, 17], [196, 40, 28], [218, 133, 65], [245, 205, 48],
+  [75, 151, 75], [40, 127, 71], [13, 105, 172], [110, 153, 202], [107, 50, 124], [124, 92, 70], [204, 142, 105], [215, 197, 154]];
+const GLASS = { Color: [170, 205, 230], Material: 'Glass', Transparency: 0.6 };
+function btn(label, fn, cls = 'sm', title = '') { const b = Object.assign(document.createElement('button'), { textContent: label, className: cls, title }); b.onclick = fn; return b; }
+// Apply a THREE.Matrix4 to every part in a JSON tree (copies made by REPEAT / WINDOWS).
+function xform(j, mat) { if (j.p?.CFrame) j.p.CFrame = matrixToCF(mat.clone().multiply(cfToMatrix(j.p.CFrame))); (j.k || []).forEach(k => xform(k, mat)); return j; }
+const jsonParts = j => [...(j.p?.CFrame && j.p.Size ? [j.p] : []), ...(j.k || []).flatMap(jsonParts)];
+function mirrorJSON(j, o, m) { if (j.p?.CFrame && j.p.Size) Object.assign(j.p, M.mirrorPart(j.p, o, m)); (j.k || []).forEach(k => mirrorJSON(k, o, m)); return j; }
+
+const TOOLS = {
+  // ---------------- click tools
+  wall: {
+    title: 'WALL', clicks: true,
+    help: 'WALL: click a start point, then click again to place a wall. The next wall starts at its end. Right-click or Esc ends the chain. Ctrl = straight, Shift = off the grid.',
+    s: { h: 8, t: 1, look: { Color: [214, 214, 208], Material: 'SmoothPlastic' } },
+    ui(T, s) { T.chips('HEIGHT', s, 'h', [4, 8, 10, 12, 16], null, true); T.chips('THICK', s, 't', [0.5, 1, 2], null, true); T.look('LOOK', s.look); T.note('Corners join with seamless wedges. Walls go in the Walls folder.'); },
+    point(T, s, e) {
+      const st = T.st; let p;
+      if (st.y === undefined) { // first point: on the surface under the mouse (a wall side = that wall's base), else the ground
+        const h = T.pick(e);
+        const y = !h ? 0 : h.normal.y > 0.7 ? h.point.y : h.F.p.y - (Math.abs(h.F.X.y) * h.F.s[0] + Math.abs(h.F.Y.y) * h.F.s[1] + Math.abs(h.F.Z.y) * h.F.s[2]) / 2;
+        p = T.ground(e, y);
+      } else p = T.ground(e, st.y);
+      if (!p) return null;
+      T.snap(p, e);
+      if (e.ctrlKey && st.last) { if (Math.abs(p.x - st.last.x) > Math.abs(p.z - st.last.z)) p.z = st.last.z; else p.x = st.last.x; }
+      return p;
+    },
+    piece(a, b, s) {
+      const d = b.clone().sub(a); d.y = 0; const L = d.length(); if (L < 0.05) return null;
+      const X = d.divideScalar(L), Y = V(0, 1, 0);
+      return M.piece('Block', [L, s.h, s.t], M.cf(a.clone().add(b).multiplyScalar(0.5).setY(a.y + s.h / 2), X, Y, X.clone().cross(Y)));
+    },
+    hover(T, s, e) {
+      const p = this.point(T, s, e); if (!p) return;
+      const q = T.st.last && this.piece(T.st.last, p, s);
+      T.view.ghost([T.dot(p), ...(q ? [q] : [])]);
+      if (q) T.app.status(`WALL ${fmt(q.Size[0])} studs · click to place · right-click ends`);
+    },
+    click(T, s, e) {
+      const p = this.point(T, s, e); if (!p) return; const st = T.st;
+      if (!st.last) { Object.assign(st, { last: p, first: p.clone(), y: p.y, walls: [] }); return T.app.status('WALL: click the end point'); }
+      const q = this.piece(st.last, p, s); if (!q) return;
+      const closes = st.walls.length >= 2 && p.distanceTo(st.first) < 0.05, look = { Color: s.look.Color.slice(), Material: s.look.Material };
+      T.doc.run('Wall', () => {
+        const folder = T.folder('Walls'), prev = st.walls.length ? T.doc.get(st.walls.at(-1)) : null;
+        if (prev) { const A = M.frameOf(prev), Q = M.frameOfPiece(q); Q.q = q; if (Math.abs(A.X.dot(Q.X)) < 0.999) T.joinApply(M.joinPlan(A, A.X.clone(), Q, Q.X.clone().negate(), 'wedge'), look, folder); }
+        const node = T.addPart(folder, 'Wall', q, look); st.walls.push(node.id);
+        const first = closes && T.doc.get(st.walls[0]);
+        if (first) { const A = M.frameOf(node), F = M.frameOf(first); if (Math.abs(A.X.dot(F.X)) < 0.999) T.joinApply(M.joinPlan(A, A.X.clone(), F, F.X.clone().negate(), 'wedge'), look, folder); }
+      });
+      if (closes) { T.st = {}; T.view.ghost([]); T.app.status('Loop closed. Click to start a new wall'); } else st.last = p;
+    },
+    cancel(T) { if (!T.st.last) return false; T.st = {}; T.view.ghost([]); T.app.status('Chain ended. Click to start a new wall'); return true; },
+  },
+
+  tile: {
+    title: 'TILE', clicks: true,
+    help: 'TILE: hover a face of a block part (floor, wall, roof) and click to cover it with tiles.',
+    s: { size: 2, gap: 0.1, pattern: 'grid', look: { Color: [202, 203, 209], Material: 'CeramicTiles' } },
+    ui(T, s) { T.chips('SIZE', s, 'size', [1, 2, 4], null, true); T.chips('GAP', s, 'gap', [0, 0.1, 0.2], null, true); T.chips('PATTERN', s, 'pattern', ['grid', 'brick', 'checker'], ['GRID', 'BRICK', 'CHECKER']); T.look('LOOK', s.look); T.note('Tiles sit just above the face. CHECKER uses a darker second shade. Up to 3000 tiles a click.'); },
+    plan(T, s, e) {
+      const h = T.pick(e, n => !inModelWith(n, 'UltiBuildTiles')); if (!h) return null;
+      if (!isBlock(h.node)) return { err: 'Tiles go on block parts' };
+      const i = M.faceAxis(h.F, h.normal); if (i < 0) return { err: 'Hover a flat face' };
+      const ax = M.axesOf(h.F), sign = Math.sign(ax[i].dot(h.normal)), [ui, vi] = [0, 1, 2].filter(k => k !== i);
+      const U = h.F.s[ui], Vv = h.F.s[vi], base = h.F.p.clone().addScaledVector(ax[i], sign * (h.F.s[i] / 2 + 0.07));
+      const tiles = M.tileLayout(U, Vv, s.size, s.gap, s.pattern).map(([cu, cv, su, sv, sh]) => {
+        const size = []; size[i] = 0.1; size[ui] = su; size[vi] = sv;
+        return { q: M.piece('Block', size, M.cf(base.clone().addScaledVector(ax[ui], cu).addScaledVector(ax[vi], cv), h.F.X, h.F.Y, h.F.Z)), sh };
+      });
+      return { h, tiles, U, Vv };
+    },
+    hover(T, s, e) { const p = this.plan(T, s, e); T.view.ghost(p?.tiles ? p.tiles.slice(0, 600).map(t => t.q) : []); if (p) T.app.status(p.err || `${fmt(p.U)} x ${fmt(p.Vv)} STUDS // ${p.tiles.length} TILES · click to tile`); },
+    click(T, s, e) {
+      const p = this.plan(T, s, e); if (!p || p.err) return;
+      if (p.tiles.length > 3000) return T.app.status(`${p.tiles.length} tiles is too many: use bigger tiles (max 3000)`);
+      const dark = shade(s.look.Color, 0.82);
+      T.doc.run('Tiles', () => { const m = T.doc.add({ c: 'Model', n: 'Tiles', a: { UltiBuildTiles: true } }, p.h.node.parent); for (const t of p.tiles) T.addPart(m, 'Tile', t.q, { Color: t.sh ? dark : s.look.Color.slice(), Material: s.look.Material }); });
+      T.view.ghost([]); T.app.status(`${p.tiles.length} tiles placed`);
+    },
+  },
+
+  windows: {
+    title: 'WINDOWS', clicks: true,
+    help: 'WINDOWS: hover the side of a wall (a block part) and click. Holes are cut and windows set in them.',
+    s: { src: 'simple', w: 3, h: 4, cols: 0, rows: 0, spacing: 2, margin: 1, fit: false, flip: false, look: { Color: [55, 58, 64], Material: 'Metal' } },
+    ui(T, s) {
+      T.chips('WINDOW', s, 'src', ['simple', 'sel'], ['SIMPLE', 'FROM SELECTION']);
+      if (s.src === 'simple') { T.num('WIDTH', s, 'w', 0.5); T.num('HEIGHT', s, 'h', 0.5); T.look('FRAME', s.look); T.chips('SIZE', s, 'fit', [false, true], ['KEEP', 'FIT WALL']); }
+      else { T.buttons(['USE SELECTION', () => this.grab(T, s)]); T.note(s.tpl ? `Using ${s.tpl.name}: ${fmt(s.tpl.w)} x ${fmt(s.tpl.h)} studs. Its thin side goes into the wall.` : 'Select your window model, then press USE SELECTION.'); T.chips('FACING', s, 'flip', [false, true], ['AS MODELLED', 'FLIP']); }
+      T.chips('COLS', s, 'cols', [0, 1, 2, 3, 4], ['AUTO', '1', '2', '3', '4'], true); T.chips('ROWS', s, 'rows', [0, 1, 2, 3], ['AUTO', '1', '2', '3'], true);
+      T.num('SPACING', s, 'spacing', 0); T.num('MARGIN', s, 'margin', 0);
+    },
+    grab(T, s) { // template = the selection; its thinnest flat side is its depth (goes into the wall), up stays up
+      const top = T.doc.topmost(T.app.selected()), parts = T.doc.partsUnder(top); if (!parts.length) return T.app.status('Select your window model first');
+      const b = T.view.bounds(parts), c = b.getCenter(V()), z = b.getSize(V()), alongZ = z.z <= z.x;
+      const X = alongZ ? V(1, 0, 0) : V(0, 0, 1), Y = V(0, 1, 0), Z = X.clone().cross(Y);
+      s.tpl = { name: top[0].name, json: top.map(n => T.doc.toJSON(n)), inv: new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(c).invert(), w: alongZ ? z.x : z.z, h: z.y };
+      T.render(); T.app.status(`Window: ${s.tpl.name}. Now hover a wall`);
+    },
+    plan(T, s, e) {
+      const h = T.pick(e, n => !inModelWith(n, 'RoUltiWindows')); if (!h) return null;
+      if (!isBlock(h.node)) return { err: 'Hover a wall (a block part)' };
+      const i = M.faceAxis(h.F, h.normal); if (i < 0 || Math.abs(h.normal.y) > 0.5) return { err: 'Hover the SIDE of a wall' };
+      const simple = s.src === 'simple'; if (!simple && !s.tpl) return { err: 'Select your window model and press USE SELECTION' };
+      const ax = M.axesOf(h.F), [o1, o2] = [0, 1, 2].filter(k => k !== i), vi = Math.abs(ax[o1].y) > Math.abs(ax[o2].y) ? o1 : o2, ui = o1 === vi ? o2 : o1;
+      const g = M.windowGrid(h.F.s[ui], h.F.s[vi], simple ? s.w : s.tpl.w, simple ? s.h : s.tpl.h, s.cols, s.rows, s.spacing, s.margin, simple && s.fit);
+      if (!g) return { err: 'No window fits on this wall with these settings' };
+      const D = h.F.s[i], up = ax[vi].clone().multiplyScalar(Math.sign(ax[vi].y) || 1);
+      let right = ax[ui].clone(); if (right.clone().cross(up).dot(h.normal) < 0) right.negate(); // window front faces out of the hovered side
+      const holes = g.cells.map(([x, y]) => { const lo = [], hi = []; lo[ui] = x - g.w / 2; hi[ui] = x + g.w / 2; lo[vi] = y - g.h / 2; hi[vi] = y + g.h / 2; lo[i] = -D / 2 - 1; hi[i] = D / 2 + 1; return { lo, hi }; });
+      const centres = g.cells.map(([x, y]) => h.F.p.clone().addScaledVector(ax[ui], x).addScaledVector(ax[vi], y));
+      return { h, g, D, up, right, holes, centres, simple };
+    },
+    windowsOf(s, p) { // simple windows: a frame of 4 bars + a glass pane, as pieces with their look
+      const out = [], b = Math.min(0.4, p.g.w / 4, p.g.h / 4), N = p.right.clone().cross(p.up);
+      for (const c of p.centres) {
+        const F = { p: c, X: p.right, Y: p.up, Z: N }, w = p.g.w, h = p.g.h, D = p.D;
+        for (const sy of [-1, 1]) out.push({ ...M.place(F, M.box([w, b, D], V(0, sy * (h / 2 - b / 2), 0))), look: 'frame' });
+        for (const sx of [-1, 1]) out.push({ ...M.place(F, M.box([b, h - 2 * b, D], V(sx * (w / 2 - b / 2), 0, 0))), look: 'frame' });
+        out.push({ ...M.place(F, M.box([w - 2 * b, h - 2 * b, 0.2], V())), look: 'glass' });
+      }
+      return out;
+    },
+    tplMats(s, p) { return p.centres.map(c => { let X = p.right.clone(), Z = X.clone().cross(p.up); if (s.flip) { X.negate(); Z.negate(); } return new THREE.Matrix4().makeBasis(X, p.up, Z).setPosition(c).multiply(s.tpl.inv); }); },
+    hover(T, s, e) {
+      const p = this.plan(T, s, e); if (!p || p.err) { T.view.ghost([]); if (p) T.app.status(p.err); return; }
+      const holes = p.holes.map(hb => ({ ...M.place(p.h.F, M.box(hb.hi.map((v, k) => v - hb.lo[k]), V(...hb.lo.map((v, k) => (v + hb.hi[k]) / 2)))), tint: RED }));
+      const wins = p.simple ? this.windowsOf(s, p) : this.tplMats(s, p).flatMap(mat => s.tpl.json.flatMap(jsonParts).map(q => ({ Shape: q.Shape || 'Block', Size: q.Size, CFrame: matrixToCF(mat.clone().multiply(cfToMatrix(q.CFrame))) })));
+      T.view.ghost([...holes, ...wins]); T.app.status(`${p.g.cols} x ${p.g.rows} WINDOWS · click to cut them in`);
+    },
+    click(T, s, e) {
+      const p = this.plan(T, s, e); if (!p || p.err) return;
+      T.doc.run('Windows', () => {
+        T.replace(p.h.node, M.cutPieces(p.h.F, p.holes));
+        const m = T.doc.add({ c: 'Model', n: 'Windows', a: { RoUltiWindows: true } }, p.h.node.parent);
+        if (p.simple) for (const q of this.windowsOf(s, p)) T.addPart(m, q.look === 'glass' ? 'Glass' : 'Frame', q, q.look === 'glass' ? GLASS : s.look);
+        else for (const mat of this.tplMats(s, p)) for (const j of s.tpl.json) T.doc.add(xform(Doc.reid(structuredClone(j)), mat), m);
+      });
+      T.view.ghost([]); T.app.status(`${p.centres.length} windows cut in. Undo = Ctrl+Z`);
+    },
+  },
+
+  cut: {
+    title: 'CUT', clicks: true,
+    help: 'CUT: click the HOLE part first (it shows red), then click block parts to cut the hole out of them.',
+    s: { after: 'keep' },
+    ui(T, s) { const H = T.st.hole && T.doc.get(T.st.hole); T.note(H ? `HOLE: ${H.name}. Click parts to cut.` : 'Click the part that is the hole.'); T.chips('HOLE AFTER', s, 'after', ['keep', 'delete'], ['KEEP', 'DELETE']); T.buttons(['NEW HOLE', () => { T.st.hole = null; T.render(); this.show(T); }]); },
+    open(T) { const sel = T.doc.partsUnder(T.app.selected()); if (sel.length === 1) T.st.hole = sel[0].id; },
+    show(T, extra = []) { const H = T.st.hole && T.doc.get(T.st.hole); T.view.ghost([...(H ? [{ ...M.piece(H.props.Shape, H.props.Size, H.props.CFrame), tint: RED }] : []), ...extra]); },
+    hover(T) { this.show(T); },
+    click(T, s, e) {
+      const H = T.st.hole && T.doc.get(T.st.hole), h = T.pick(e, n => n !== H); if (!h) return;
+      if (!H) { T.st.hole = h.node.id; T.render(); this.show(T); return T.app.status(`Hole: ${h.node.name}. Now click parts to cut`); }
+      if (!isBlock(h.node)) return T.app.status('CUT works on block parts');
+      const hb = M.holeBox(h.F, M.frameOf(H)); if (!hb) return T.app.status('The hole is turned against that part: line them up first');
+      const ps = M.cutPieces(h.F, [hb]);
+      if (ps.length === 1 && ps[0].Size.every((v, k) => Math.abs(v - h.F.s[k]) < 1e-3)) return T.app.status('The hole does not touch that part');
+      T.doc.run('Cut', () => { if (ps.length) T.replace(h.node, ps); else T.doc.remove(h.node); if (s.after === 'delete') T.doc.remove(H); });
+      if (s.after === 'delete') { T.st.hole = null; T.render(); }
+      this.show(T); T.app.status(`Cut: ${ps.length} pieces left`);
+    },
+  },
+
+  join: {
+    title: 'JOIN', clicks: true,
+    help: 'JOIN: click a face of a block part, then a face of another. Facing faces close the gap; a corner joins seamlessly.',
+    s: { mode: 'wedge' },
+    ui(T, s) { T.chips('CORNER', s, 'mode', ['wedge', 'outer'], ['SEAMLESS WEDGE', 'OUTER']); T.note('SEAMLESS: both parts stop at the inside corner and wedges fill the outside. OUTER: both stretch to the outside corner.'); },
+    hover(T, s, e) {
+      const A = T.st.a && T.doc.get(T.st.a.id), h = T.pick(e);
+      T.view.ghost([...(A ? [{ ...M.piece('Block', A.props.Size, A.props.CFrame), tint: RED }] : []), ...(h && h.node !== A ? [M.piece(h.node.props.Shape, h.node.props.Size, h.node.props.CFrame)] : [])]);
+    },
+    click(T, s, e) {
+      const h = T.pick(e); if (!h) return;
+      if (!isBlock(h.node) || M.faceAxis(h.F, h.normal) < 0) return T.app.status('Pick a flat face of a block part');
+      const A = T.st.a && T.doc.get(T.st.a.id);
+      if (!A) { T.st.a = { id: h.node.id, n: h.normal.clone() }; return T.app.status('Now click a face on the other part'); }
+      const plan = M.joinPlan(M.frameOf(A), T.st.a.n, h.F, h.normal, s.mode); if (plan.err) return T.app.status(plan.err);
+      T.doc.run('Join', () => T.joinApply(plan, T.styleOf(A), A.parent));
+      T.st.a = null; T.app.status(`Joined (${plan.kind}). Click a face to join again`);
+    },
+    cancel(T) { if (!T.st.a) return false; T.st.a = null; T.view.ghost([]); T.app.status('JOIN: click a face'); return true; },
+  },
+
+  paint: {
+    title: 'PAINT', clicks: true,
+    help: 'PAINT: click parts to paint them. Alt+click copies a part\'s look. APPLY paints the selection.',
+    s: { what: 'both', look: { Color: [163, 162, 165], Material: 'Plastic' } },
+    ui(T, s) {
+      T.row('PALETTE', ...PALETTE.map(c => { const b = btn('', () => { s.look.Color = c.slice(); T.render(); }, 'sw', hex(c)); b.style.background = hex(c); if (hex(c) === hex(s.look.Color)) b.classList.add('on'); return b; }));
+      T.look('LOOK', s.look); T.chips('PAINT', s, 'what', ['both', 'color', 'material'], ['BOTH', 'COLOUR', 'MATERIAL']);
+      T.buttons(['APPLY TO SELECTION', () => this.apply(T, s), 'sm pri'], ['SELECT SAME LOOK', () => this.same(T, s)]);
+    },
+    paint(T, s, parts) {
+      if (!parts.length) return T.app.status('Nothing to paint');
+      T.doc.run('Paint', () => { for (const n of parts) { if (s.what !== 'material') T.doc.set(n, 'p:Color', s.look.Color.slice()); if (s.what !== 'color') T.doc.set(n, 'p:Material', s.look.Material); } });
+      T.app.status(`Painted ${parts.length} part${parts.length > 1 ? 's' : ''}`);
+    },
+    click(T, s, e) {
+      const h = T.pick(e); if (!h) return;
+      if (e.altKey) { s.look.Color = h.node.props.Color.slice(); s.look.Material = h.node.props.Material; T.render(); return T.app.status('Look copied'); }
+      this.paint(T, s, [h.node]);
+    },
+    apply(T, s) { this.paint(T, s, T.doc.partsUnder(T.app.selected())); },
+    same(T, s) { const c = hex(s.look.Color), out = [...T.doc.walk()].filter(n => T.doc.isPart(n) && hex(n.props.Color) === c && n.props.Material === s.look.Material); T.app.select(out); T.app.status(`${out.length} parts with this look`); },
+  },
+
+  measure: {
+    title: 'MEASURE', clicks: true,
+    help: 'MEASURE: click a point, then another. Points snap to corners, edge middles and face centres. Nothing is added to the map.',
+    s: { snap: true },
+    ui(T, s) { T.chips('SNAP', s, 'snap', [true, false], ['ON', 'OFF']); T.buttons(['CLEAR', () => T.clearMeasures()]); T.note('Measurements stay until CLEAR.'); },
+    point(T, s, e) {
+      const h = T.pick(e); if (!h) { const g = T.ground(e, 0); return g && T.snap(g, e); }
+      if (!s.snap) return h.point.clone();
+      const r = T.view.el.getBoundingClientRect(); let best = null, bd = 14;
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) {
+        if (!a && !b && !c) continue;
+        const w = M.toWorld(h.F, V(a * h.F.s[0] / 2, b * h.F.s[1] / 2, c * h.F.s[2] / 2)), v = w.clone().project(T.view.cam);
+        const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - e.clientX, r.top + (1 - v.y) / 2 * r.height - e.clientY);
+        if (d < bd) { bd = d; best = w; }
+      }
+      return best || h.point.clone();
+    },
+    hover(T, s, e) {
+      const p = this.point(T, s, e); if (!p) return;
+      T.view.ghost([T.dot(p)]);
+      if (T.st.a) { T.line(T.st.a, p); const d = p.clone().sub(T.st.a); T.app.status(`${fmt(d.length())} studs · X ${fmt(d.x)} Y ${fmt(d.y)} Z ${fmt(d.z)}`); }
+    },
+    click(T, s, e) {
+      const p = this.point(T, s, e); if (!p) return;
+      if (!T.st.a) { T.st.a = p; return; }
+      T.addMeasure(T.st.a, p); T.st.a = null; T.line(null);
+    },
+    cancel(T) { if (!T.st.a) return false; T.st.a = null; T.line(null); return true; },
+    close(T) { T.line(null); },
+  },
+
+  // ---------------- selection tools
+  roof: {
+    title: 'ROOF',
+    help: 'ROOF: select the part (or parts) to roof over, pick a type, APPLY (or Enter).',
+    s: { kind: 'gable', angle: 30, over: 1, thick: 1, look: { Color: [117, 64, 52], Material: 'RoofShingles' } },
+    ui(T, s) {
+      T.chips('TYPE', s, 'kind', ['gable', 'hip', 'shed', 'flat'], ['GABLE', 'HIP', 'SHED', 'FLAT']);
+      if (s.kind === 'flat') T.chips('THICK', s, 'thick', [0.5, 1, 2], null, true); else T.chips('ANGLE', s, 'angle', [20, 30, 45, 60], null, true);
+      T.chips('OVERHANG', s, 'over', [0, 0.5, 1, 2], null, true); T.look('LOOK', s.look); T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
+      T.note('One selected part: the roof follows its turn. Several: it covers their box. The ridge runs along the long side.');
+    },
+    footprint(T) {
+      const parts = T.doc.partsUnder(T.app.selected()); if (!parts.length) return null;
+      if (parts.length === 1) return M.frameOf(parts[0]);
+      const b = T.view.bounds(parts); return { p: b.getCenter(V()), X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1), s: b.getSize(V()).toArray() };
+    },
+    pieces(T, s) { const F = this.footprint(T); return F && M.roofPieces(F, s.kind, s.angle, s.over, s.thick); },
+    preview(T, s) { const ps = this.pieces(T, s); T.view.ghost(ps || []); if (!ps) T.app.status('ROOF: select the part (or parts) to roof over'); },
+    apply(T, s) {
+      const ps = this.pieces(T, s); if (!ps) return T.app.status('Select the part (or parts) to roof over');
+      T.doc.run('Roof', () => { const m = T.doc.add({ c: 'Model', n: 'Roof' }, T.doc.root); for (const q of ps) T.addPart(m, 'Roof', q, s.look); });
+      T.app.status(`${s.kind.toUpperCase()} roof added (${ps.length} parts)`);
+    },
+  },
+
+  bevel: {
+    title: 'BEVEL',
+    help: 'BEVEL: select block parts, set the bevel, APPLY (or Enter). Each part becomes a Model of plain parts.',
+    s: { w: 0.5, segs: 1, edges: 'vertical' },
+    ui(T, s) {
+      T.chips('EDGES', s, 'edges', ['vertical', 'top'], ['UPRIGHT 4', 'TOP 4']); T.chips('WIDTH', s, 'w', [0.25, 0.5, 1, 2], null, true);
+      T.chips('SEGMENTS', s, 'segs', [1, 2, 3, 4, 6], ['CHAMFER', '2', '3', '4', '6']); T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
+      T.note('UPRIGHT = the 4 edges along the part\'s own Y (pillars, wall ends). TOP = the 4 edges round the top face (tables, ledges).');
+    },
+    parts(T) { return T.doc.partsUnder(T.app.selected()).filter(isBlock); },
+    preview(T, s) { const ps = this.parts(T); T.view.ghost(ps.flatMap(n => M.bevelPieces(M.frameOf(n), s.w, s.segs, s.edges))); if (!ps.length) T.app.status('BEVEL: select block parts'); },
+    apply(T, s) {
+      const parts = this.parts(T); if (!parts.length) return T.app.status('Select block parts to bevel');
+      const made = [];
+      T.doc.run('Bevel', () => { for (const n of parts) { const ps = M.bevelPieces(M.frameOf(n), s.w, s.segs, s.edges), m = T.doc.add({ c: 'Model', n: n.name }, n.parent, n.parent.kids.indexOf(n)); T.doc.move(n, m); T.replace(n, ps); made.push(m); } });
+      T.app.select(made); T.app.status(`Bevelled ${parts.length} part${parts.length > 1 ? 's' : ''}`);
+    },
+  },
+
+  repeat: {
+    title: 'REPEAT',
+    help: 'REPEAT: select what to copy, set the pattern, APPLY (or Enter). Blue boxes show the copies.',
+    s: { mode: 'line', count: 3, axis: 'X', flip: false, gap: 0, rows: 0, axis2: 'Z', angle: 360, radius: 0 },
+    ui(T, s) {
+      T.chips('MODE', s, 'mode', ['line', 'ring'], ['LINE / GRID', 'RING']); T.num('COPIES', s, 'count', 1, 1);
+      if (s.mode === 'line') { T.chips('AXIS', s, 'axis', ['X', 'Y', 'Z']); T.chips('DIRECTION', s, 'flip', [false, true], ['+', '-']); T.num('GAP', s, 'gap', -1e9); T.num('ROWS', s, 'rows', 0, 1); if (s.rows) T.chips('ROW AXIS', s, 'axis2', ['X', 'Y', 'Z'].filter(a => a !== s.axis)); }
+      else { T.chips('ANGLE', s, 'angle', [90, 180, 360], null, true); T.num('RADIUS', s, 'radius', 0); T.note('Turns round the up axis. RADIUS 0 = spin in place; more = the centre sits that far in -X. 360 = spread evenly round.'); }
+      T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
+    },
+    mats(T, s) {
+      const top = T.doc.topmost(T.app.selected()), parts = T.doc.partsUnder(top); if (!parts.length) return null;
+      const b = T.view.bounds(parts), size = b.getSize(V()), c = b.getCenter(V()), out = [], k = { X: 0, Y: 1, Z: 2 };
+      if (s.mode === 'line') {
+        const ax2 = s.axis2 === s.axis ? ['X', 'Y', 'Z'].find(a => a !== s.axis) : s.axis2;
+        const d1 = V().setComponent(k[s.axis], s.flip ? -1 : 1), d2 = V().setComponent(k[ax2], 1), st1 = size.getComponent(k[s.axis]) + s.gap, st2 = size.getComponent(k[ax2]) + s.gap;
+        for (let j = 0; j <= s.rows; j++) for (let i = 0; i <= s.count; i++) if (i || j) { const t = d1.clone().multiplyScalar(i * st1).addScaledVector(d2, j * st2); out.push(new THREE.Matrix4().makeTranslation(t.x, t.y, t.z)); }
+      } else {
+        const C = c.clone().add(V(-s.radius, 0, 0)), step = (s.angle >= 360 ? 360 / (s.count + 1) : s.angle / s.count) * Math.PI / 180;
+        for (let i = 1; i <= s.count; i++) out.push(new THREE.Matrix4().makeTranslation(C.x, C.y, C.z).multiply(new THREE.Matrix4().makeRotationY(i * step)).multiply(new THREE.Matrix4().makeTranslation(-C.x, -C.y, -C.z)));
+      }
+      return { top, parts, mats: out };
+    },
+    preview(T, s) {
+      const r = this.mats(T, s); if (!r) { T.view.ghost([]); return T.app.status('REPEAT: select what to copy'); }
+      T.view.ghost(r.mats.flatMap(mat => r.parts.map(n => ({ Shape: n.props.Shape, Size: n.props.Size, CFrame: matrixToCF(mat.clone().multiply(cfToMatrix(n.props.CFrame))) }))));
+    },
+    apply(T, s) {
+      const r = this.mats(T, s); if (!r) return T.app.status('Select what to copy');
+      const added = [];
+      T.doc.run('Repeat', () => { for (const mat of r.mats) for (const n of r.top) added.push(T.doc.add(xform(Doc.reid(T.doc.toJSON(n)), mat), n.parent)); });
+      T.app.select(added); T.app.status(`${added.length} copies made (now selected)`);
+    },
+  },
+
+  mirror: {
+    title: 'MIRROR',
+    help: 'MIRROR: select what to mirror, pick the axis and the mirror line, APPLY (or Enter).',
+    s: { axis: 'X', at: 'edge' },
+    ui(T, s) {
+      T.chips('AXIS', s, 'axis', ['X', 'Z', 'XZ']); T.chips('MIRROR LINE', s, 'at', ['edge', 'centre', 'world'], ['EDGE +', 'CENTRE', 'WORLD 0']);
+      T.buttons(['APPLY', () => this.apply(T, s), 'sm pri']);
+      T.note('EDGE + = the copy appears touching the + side. CENTRE = flipped in place. XZ = 3 copies (a 4-way build).');
+    },
+    planes(T, s) {
+      const top = T.doc.topmost(T.app.selected()), parts = T.doc.partsUnder(top); if (!parts.length) return null;
+      const b = T.view.bounds(parts), c = b.getCenter(V()), pl = a => { const m = a === 'X' ? V(1, 0, 0) : V(0, 0, 1), o = s.at === 'world' ? V() : s.at === 'centre' ? c.clone() : c.clone().setComponent(a === 'X' ? 0 : 2, a === 'X' ? b.max.x : b.max.z); return [o, m]; };
+      const sets = s.axis === 'XZ' ? [[pl('X')], [pl('Z')], [pl('X'), pl('Z')]] : [[pl(s.axis)]];
+      return { top, parts, sets };
+    },
+    preview(T, s) {
+      const r = this.planes(T, s); if (!r) { T.view.ghost([]); return T.app.status('MIRROR: select what to mirror'); }
+      T.view.ghost(r.sets.flatMap(set => r.parts.map(n => { let p = { ...n.props }; for (const [o, m] of set) p = { ...p, ...M.mirrorPart(p, o, m) }; return { Shape: p.Shape, Size: p.Size, CFrame: p.CFrame }; })));
+    },
+    apply(T, s) {
+      const r = this.planes(T, s); if (!r) return T.app.status('Select what to mirror');
+      const added = [];
+      T.doc.run('Mirror', () => { for (const set of r.sets) for (const n of r.top) { const j = Doc.reid(T.doc.toJSON(n)); for (const [o, m] of set) mirrorJSON(j, o, m); added.push(T.doc.add(j, n.parent)); } });
+      T.app.select(added); T.app.status(`${added.length} mirrored ${added.length > 1 ? 'copies' : 'copy'} (now selected). MeshParts are turned, not truly mirrored`);
+    },
+  },
+
+  sizes: {
+    title: 'SIZES',
+    help: 'SIZES: finds parts whose size is off the SNAP step. Parts thinner than half a step are left alone on purpose.',
+    s: {},
+    ui(T) {
+      T.note(`Step: ${T.step()} studs (the SNAP setting; OFF = 1).`);
+      T.buttons(['CHECK SELECTION', () => this.check(T, false)], ['CHECK ALL', () => this.check(T, true)]);
+      T.buttons(['FIX SELECTED', () => this.fix(T), 'sm pri']);
+    },
+    off(T, parts) { const st = T.step(); return parts.filter(n => n.props.Size.some(d => d >= st / 2 - 1e-6 && Math.abs(d / st - Math.round(d / st)) > 1e-3)); },
+    check(T, all) {
+      const parts = all ? [...T.doc.walk()].filter(n => T.doc.isPart(n)) : T.doc.partsUnder(T.app.selected()), bad = this.off(T, parts);
+      T.app.select(bad); T.app.status(`${bad.length} of ${parts.length} parts are off the ${T.step()}-stud step${bad.length ? ' (now selected: FIX SELECTED rounds them)' : ''}`);
+    },
+    fix(T) {
+      const st = T.step(), bad = this.off(T, T.doc.partsUnder(T.app.selected())); if (!bad.length) return T.app.status('Nothing to fix in the selection');
+      T.doc.run('Fix sizes', () => { for (const n of bad) T.doc.set(n, 'p:Size', n.props.Size.map(d => (d < st / 2 ? d : Math.max(st, Math.round(d / st) * st)))); });
+      T.app.status(`Fixed ${bad.length} part${bad.length > 1 ? 's' : ''} (sizes rounded about their centre)`);
+    },
+  },
+};
+export const CLICK_TOOLS = Object.keys(TOOLS).filter(k => TOOLS[k].clicks);
+export const SELECTION_TOOLS = Object.keys(TOOLS).filter(k => !TOOLS[k].clicks);
+export const toolTitle = k => TOOLS[k].title;
+
+export class Tools {
+  constructor(app) {
+    this.app = app; this.doc = app.doc; this.view = app.view; this.name = null; this.st = {};
+    this.s = Object.fromEntries(Object.entries(TOOLS).map(([k, t]) => [k, structuredClone(t.s)]));
+    this.box = $('toolBox'); this.opts = $('toolOpts'); this.meas = [];
+  }
+  get t() { return TOOLS[this.name]; }
+  get clicks() { return !!this.t?.clicks; }
+  get cur() { return this.s[this.name]; }
+  open(name) {
+    this.close(); this.name = name; this.st = {};
+    this.t.open?.(this);
+    this.box.hidden = false; $('toolTitle').textContent = '// ' + this.t.title;
+    this.render(); this.refresh(); if (this.t.clicks || !this.t.preview) this.app.status(this.t.help);
+  }
+  close() { if (!this.name) return; this.t.close?.(this); this.view.ghost([]); this.name = null; this.st = {}; this.box.hidden = true; }
+  render() { this.opts.replaceChildren(); this.t.ui(this, this.cur); }
+  refresh() { if (this.name) this.t.preview?.(this, this.cur); }
+  hover(e) { this.t?.hover?.(this, this.cur, e); }
+  click(e) { this.t?.click?.(this, this.cur, e); }
+  cancel() { return !!this.t?.cancel?.(this, this.cur); }
+  apply() { this.t?.apply?.(this, this.cur); }
+  step() { return this.view.grid_ || 1; }
+
+  // ---- option rows
+  row(label, ...els) {
+    const r = document.createElement('div'); r.className = 'prow';
+    const l = document.createElement('label'); l.textContent = label; const v = document.createElement('div'); v.className = 'tv'; v.append(...els);
+    r.append(l, v); this.opts.append(r); return v;
+  }
+  numInput(s, key, min = 0, step = 0.5) {
+    const i = Object.assign(document.createElement('input'), { type: 'number', value: s[key], min, step, className: 'tnum' });
+    i.onchange = () => { const v = +i.value; if (i.value !== '' && Number.isFinite(v) && v >= min) { s[key] = v; this.render(); this.refresh(); } else i.value = s[key]; };
+    return i;
+  }
+  num(label, s, key, min = 0, step = 0.5) { this.row(label, this.numInput(s, key, min, step)); }
+  chips(label, s, key, values, names, custom) {
+    const els = values.map((v, i) => { const b = btn(names ? names[i] : String(v), () => { s[key] = v; this.render(); this.refresh(); }); if (s[key] === v) b.classList.add('on'); return b; });
+    if (custom) els.push(this.numInput(s, key, 0, 0.1));
+    this.row(label, ...els);
+  }
+  look(label, look) {
+    const c = Object.assign(document.createElement('input'), { type: 'color', value: hex(look.Color), title: 'Colour' });
+    c.oninput = () => { look.Color = rgb(c.value); this.refresh(); };
+    const m = document.createElement('select'); m.title = 'Material'; for (const k of MATERIALS) m.add(new Option(k, k, false, k === look.Material));
+    m.onchange = () => { look.Material = m.value; this.refresh(); };
+    const pick = btn('PICK', () => { const p = this.doc.partsUnder(this.app.selected())[0]; if (!p) return this.app.status('Select a part to copy its look'); look.Color = p.props.Color.slice(); look.Material = p.props.Material; this.render(); this.refresh(); }, 'sm', 'Copy colour + material from the selected part');
+    this.row(label, c, m, pick);
+  }
+  buttons(...list) { this.row('', ...list.map(([l, fn, cls]) => btn(l, fn, cls || 'sm'))); }
+  note(text) { const d = document.createElement('div'); d.className = 'tnote'; d.textContent = text; this.opts.append(d); }
+
+  // ---- 3D helpers
+  pick(e, ok = () => true) {
+    const hits = this.view.ray(e.clientX, e.clientY).intersectObjects(this.view.pickable.filter(m => m.visible), false);
+    for (const h of hits) {
+      const n = this.doc.get(h.object.userData.id); if (!n || n.props.Locked || !ok(n)) continue;
+      const F = M.frameOf(n), l = h.face?.normal || V(0, 1, 0);
+      return { node: n, F, point: h.point.clone(), normal: V().addScaledVector(F.X, l.x).addScaledVector(F.Y, l.y).addScaledVector(F.Z, l.z).normalize() };
+    }
+    return null;
+  }
+  ground(e, y = 0) { const p = V(); return this.view.ray(e.clientX, e.clientY).ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -y), p) ? p : null; }
+  snap(p, e) { const s = this.view.grid_; if (s && !e.shiftKey) { p.x = Math.round(p.x / s) * s; p.z = Math.round(p.z / s) * s; } return p; }
+  dot(p) { return { ...M.piece('Ball', [0.6, 0.6, 0.6], M.cf(p, V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))), tint: 0xffffff }; }
+  line(a, b) { // the rubber-band line of a measure in progress
+    if (this.rub) { this.view.scene.remove(this.rub); this.rub = null; }
+    if (a) { this.rub = this.mkLine(a, b); this.view.scene.add(this.rub); }
+  }
+  mkLine(a, b) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: 0xffe28a, depthTest: false })); l.renderOrder = 20; l.raycast = () => {}; return l; }
+  addMeasure(a, b) {
+    const d = b.clone().sub(a), line = this.mkLine(a, b), lab = document.createElement('div');
+    lab.className = 'mlabel'; lab.textContent = `${fmt(d.length())} · X ${fmt(d.x)} Y ${fmt(d.y)} Z ${fmt(d.z)}`;
+    this.view.scene.add(line); this.view.el.append(lab); this.meas.push({ mid: a.clone().add(b).multiplyScalar(0.5), line, lab });
+    this.app.status(`Measured ${fmt(d.length())} studs`);
+  }
+  clearMeasures() { for (const m of this.meas) { this.view.scene.remove(m.line); m.lab.remove(); } this.meas = []; }
+  tick() {
+    if (!this.meas.length) return;
+    const r = this.view.el.getBoundingClientRect();
+    for (const m of this.meas) { const v = m.mid.clone().project(this.view.cam); m.lab.style.display = v.z > 1 ? 'none' : ''; m.lab.style.left = (v.x + 1) / 2 * r.width + 'px'; m.lab.style.top = (1 - v.y) / 2 * r.height + 'px'; }
+  }
+
+  // ---- doc helpers (call inside doc.run)
+  folder(name) { return this.doc.root.kids.find(k => k.cls === 'Folder' && k.name === name) || this.doc.add({ c: 'Folder', n: name }, this.doc.root); }
+  addPart(parent, name, q, style = {}, index) { const { look, tint, ...piece } = q; return this.doc.add({ c: 'Part', n: name, p: { ...structuredClone(style), ...piece } }, parent, index); }
+  styleOf(n) { const { Size, CFrame, Shape, ...rest } = n.props; return structuredClone(rest); }
+  // n becomes pieces[0]; the other pieces are added next to it with n's look.
+  replace(n, pieces) {
+    const [first, ...rest] = pieces, st = this.styleOf(n); let i = n.parent.kids.indexOf(n);
+    this.doc.set(n, 'p:Shape', first.Shape); this.doc.set(n, 'p:Size', first.Size); this.doc.set(n, 'p:CFrame', first.CFrame);
+    return [n, ...rest.map(q => this.addPart(n.parent, n.name, q, st, ++i))];
+  }
+  // Apply a joinPlan: resize parts (a frame with .q is a piece not added yet: it is changed in place), add the corner wedges.
+  joinApply(plan, style, parent) {
+    if (plan.err) return;
+    for (const r of plan.resize) { if (r.F.q) Object.assign(r.F.q, { Size: r.Size, CFrame: r.CFrame }); else { this.doc.set(r.F.n, 'p:Size', r.Size); this.doc.set(r.F.n, 'p:CFrame', r.CFrame); } }
+    for (const q of plan.wedges) this.addPart(parent, 'JoinWedge', q, style);
+  }
+}
