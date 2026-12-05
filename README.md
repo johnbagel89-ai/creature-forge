@@ -1,4 +1,12 @@
-# Creature Forge
+# RoUlti (site) + Creature Forge
+
+The site is **RoUlti**: a browser asset maker for Roblox, by hand. `index.html` at the root is the RoUlti home page (live 3D blockout hero, forge cards). Forges:
+- **Creature Forge**: `creature/index.html` (URL `<site>/creature/`). Live.
+- **Asset Forge**, **Map Forge**: greyed-out "SOON" cards on the home page. Not built. Each new forge goes in its own folder (`asset/`, `map/`) and its card becomes a link.
+
+The Creature Forge top-left brand ("RoUlti / Creature Forge") links back home. Saves did not move: localStorage is per site, not per folder.
+
+## Creature Forge
 
 Browser 3D creature blockout tool (three.js 0.147 from jsdelivr). Same idea as UltiBuild's CREATURE window, without Studio's part limits: real bevels (chamfer or round), lofted blocks with rings, bent horns, chains for necks / tails / legs, and repeat copies for spines, teeth and claws.
 
@@ -6,10 +14,10 @@ Used for: Ice Rescue creature silhouettes (Wyrm and Deer starters built from `Ic
 
 ## Run
 
-- Live site (what people use): https://johnbagel89-ai.github.io/creature-forge/ (repo `creature-forge`, git remote `origin`).
-- Test site: https://johnbagel89-ai.github.io/creature-forge-test/ (repo `creature-forge-test`, git remote `test`). New changes go here first: `git push test main`. When they are good, `git push origin main` puts them live. The test site keeps its own browser save (shows TEST BUILD).
+- Live site (what people use): https://johnbagel89-ai.github.io/creature-forge/ (RoUlti home; Creature Forge at `.../creature-forge/creature/`; repo `creature-forge`, git remote `origin`).
+- Test site: https://johnbagel89-ai.github.io/creature-forge-test/ (Creature Forge at `.../creature/`; repo `creature-forge-test`, git remote `test`). New changes go here first: `git push test main`. When they are good, `git push origin main` puts them live. The test site keeps its own browser save (shows TEST BUILD on both pages).
 - Also published as a private artifact "Creature Forge" (link in the Tools CLAUDE.md index).
-- Local: `python -m http.server 8790 --bind 127.0.0.1` in this folder, then open http://127.0.0.1:8790/. Needs internet for the three.js scripts.
+- Local: `python -m http.server 8790 --bind 127.0.0.1` in this folder, then open http://127.0.0.1:8790/ (home) or http://127.0.0.1:8790/creature/. Needs internet for the three.js scripts.
 
 ## Use
 
