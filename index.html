@@ -38,14 +38,15 @@ a.row:hover i,a.row:focus-visible i,.row.sel i{visibility:visible}
   <div class="lbl">FORGES</div>
   <a class="row sel" href="creature/"><i>▶</i>CREATURE FORGE <span>READY</span></a>
   <div class="row off" aria-disabled="true"><i>▶</i>ASSET FORGE <span>SOON</span></div>
-  <div class="row off" aria-disabled="true"><i>▶</i>MAP FORGE <span>SOON</span></div>
+  <div class="row off" id="mapRow" aria-disabled="true"><i>▶</i>MAP FORGE <span>SOON</span></div>
   <a class="row big" href="creature/"><i style="visibility:visible">▶</i>OPEN CREATURE FORGE</a>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script>
 // Test site tag: same rule as Creature Forge ('-test' in the path).
-if (location.pathname.includes('-test')) { document.title += ' (TEST)'; document.getElementById('meta').insertAdjacentHTML('beforeend', '<br><span class="x">// TEST BUILD</span>'); }
+if (location.pathname.includes('-test')) { document.title += ' (TEST)'; document.getElementById('meta').insertAdjacentHTML('beforeend', '<br><span class="x">// TEST BUILD</span>');
+  document.getElementById('mapRow').outerHTML = '<a class="row" href="map/"><i>▶</i>MAP FORGE <span>TEST</span></a>'; } // Map Forge opens on the test site only until it goes live
 
 // Background: a blocky creature turning slowly on the grid, in Creature Forge's navy fog. Skipped if three.js did not load.
 (function () {

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Forge · RoUlti</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<nav id="menubar">
+  <a class="brand" href="../" title="Back to RoUlti home"><i>RoUlti /</i> Map Forge</a>
+  <span id="menus"></span>
+  <div id="status">Loading…</div>
+</nav>
+<div id="toolbar">
+  <span class="grp" id="tools"></span>
+  <span class="sep"></span>
+  <span class="lbl">SNAP</span><span class="grp" id="snaps"></span>
+  <span class="sep"></span>
+  <span class="lbl">INSERT</span><span class="grp" id="inserts"></span>
+  <span class="sep"></span>
+  <button id="bSend" title="Needs Studio Sync running (Tools\studio-sync\sync.py). Sends the map, copies the MAP LINE for Studio's command bar">SEND TO STUDIO</button>
+  <button id="bExport" class="pri" title="Download the map as .rbxmx: drag the file into Roblox Studio">EXPORT .RBXMX</button>
+</div>
+<div id="app">
+  <aside class="side" id="left">
+    <div class="box" id="explorerBox"><div class="t">// EXPLORER</div>
+      <input id="search" type="text" placeholder="SEARCH">
+      <div id="tree" tabindex="0"></div>
+    </div>
+  </aside>
+  <main id="view">
+    <div id="hint">Right drag = look · middle drag = pan · wheel = zoom · WASD Q E = fly (Shift faster) · F = focus</div>
+    <div id="stats"></div>
+  </main>
+  <aside class="side" id="right">
+    <div class="box" id="propsBox"><div class="t">// PROPERTIES</div><div id="props"></div></div>
+  </aside>
+</div>
+<input id="fileIn" type="file" accept=".rbxmx,.roulti,.json" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
