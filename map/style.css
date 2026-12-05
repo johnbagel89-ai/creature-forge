@@ -2,8 +2,8 @@
 [hidden]{display:none!important}
 #menubar .brand b.test{color:var(--red);font:700 11px "Roboto Mono",monospace;margin-left:6px}
 #modes button[data-t]{grid-column:span 3}
-#inserts button,#build button,#buildSel button{padding:0 7px}
-#build button .ic,#buildSel button .ic,#inserts button .ic{margin-right:4px}
+#inserts button,#build button,#buildSel button,#terrainTools button{padding:0 7px}
+#build button .ic,#buildSel button .ic,#terrainTools button .ic,#inserts button .ic{margin-right:4px}
 /* explorer (Creature Forge's parts list look) */
 #explorerBox{flex:1 0 auto}
 #tree{max-height:38vh;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;background:var(--ink);padding:3px;border:1px solid var(--faint);outline:none;user-select:none}

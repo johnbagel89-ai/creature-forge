@@ -5,7 +5,8 @@ import { View } from './view.js';
 import { Explorer, Properties } from './ui.js';
 import { writeRbxmx, readRbxmx } from './rbxmx.js';
 import * as store from './store.js';
-import { Tools, CLICK_TOOLS, SELECTION_TOOLS, toolTitle } from './tools.js';
+import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle } from './tools.js';
+import { Terrain, terrainSelfTest } from './terrain.js';
 import { selfTest } from './build.js';
 import { Paint, paintSelfTest, GFOLDER } from './paint.js';
 import * as K from '../../shared/forge-ui.js';
@@ -27,6 +28,7 @@ class App {
   constructor() {
     this.doc = new Doc(); this.sel = []; this.clip = null; this.name = 'RoUltiMap'; this.showHidden = false;
     this.view = new View($('view'), this);
+    this.terrain = new Terrain(this);
     this.tools = new Tools(this);
     this.explorer = new Explorer(this); this.props = new Properties(this);
     this.doc.on(info => this.changed(info));
@@ -39,7 +41,7 @@ class App {
     if (K.UI.noVbar) $('vbar').style.display = 'none';
     this.renderVbar(); this.bindKeys();
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest()].join(' / '); // debug + tests
+    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest()].join(' / '); // debug + tests
   }
   async start() {
     const saved = await store.load(TEST).catch(() => null);
@@ -69,7 +71,7 @@ class App {
   // ---- doc changed
   changed(info) {
     if (info.removed.size) this.sel = this.sel.filter(id => !info.removed.has(id));
-    this.view.sync(info); this.renderPanels(info.tree); this.tools.refresh();
+    this.view.sync(info); this.terrain.sync(); this.renderPanels(info.tree); this.tools.refresh();
     clearTimeout(this.saveT); this.saveT = setTimeout(() => this.autosave(), 1200);
   }
   renderPanels() { this.explorer.render(); this.props.render(); this.stats(); this.renderQbar(); this.paint.refresh(true); }
@@ -140,9 +142,9 @@ class App {
   undo() { const l = this.doc.undo(); this.status(l ? 'Undo: ' + l : 'Nothing to undo'); }
   redo() { const l = this.doc.redo(); this.status(l ? 'Redo: ' + l : 'Nothing to redo'); }
   setTool(t) {
-    const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t);
+    const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t) || TERRAIN_TOOLS.includes(t);
     if (build) { this.editOff(); this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
-    for (const b of document.querySelectorAll('#modes button[data-t], #build button, #buildSel button')) b.classList.toggle('on', b.dataset.t === t);
+    for (const b of document.querySelectorAll('#modes button[data-t], #build button, #buildSel button, #terrainTools button')) b.classList.toggle('on', b.dataset.t === t);
   }
   // ADVANCED EDIT (Tab): points on the selected parts
   toggleEdit() {
@@ -163,7 +165,7 @@ class App {
   }
   exportRbxmx(selectionOnly) {
     let items;
-    if (selectionOnly) { items = this.doc.topmost(this.selected()).map(n => this.doc.toJSON(n)); if (!items.length) return this.status('Select something to export'); }
+    if (selectionOnly) { items = this.doc.topmost(this.selected()).map(n => this.exportNode(n)); if (!items.length) return this.status('Select something to export'); }
     else items = this.mapItems();
     const xml = writeRbxmx(items); this.download(`${this.name}${selectionOnly ? '_selection' : ''}.rbxmx`, xml);
     this.status('Exported. In Studio: drag the .rbxmx file into the 3D view (or right-click Workspace > Insert from File)');
@@ -183,8 +185,10 @@ class App {
   // the map Folder + UltiBuild's global materials folder beside it (Studio keeps it in Workspace, where UltiBuild looks)
   mapItems() {
     const kids = this.doc.root.kids, g = kids.find(n => n.name === GFOLDER);
-    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.doc.toJSON(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
+    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
   }
+  // the Terrain node is not a Roblox instance here: SMOOTH = ModuleScript RoUltiTerrain (writes voxels), BLOCKY = Parts
+  exportNode(n) { return n.cls === 'Terrain' ? this.terrain.exportJSON() : this.doc.toJSON(n); }
   importRbxmx(text, fileName = 'import') {
     let items; try { items = readRbxmx(text); } catch (e) { return this.status(e.message); }
     const added = [];
@@ -221,7 +225,7 @@ class App {
     };
     $('toolRows').append(this.rows.space, this.rows.snap, this.rows.rsnap);
     for (const k of [...Object.keys(INSERTS), 'MODEL', 'FOLDER']) $('inserts').append(mk(k, () => this.insert(k), { ic: INSERTS[k]?.[2] || k.toLowerCase() }));
-    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS]]) for (const t of list) $(grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: K.iconKey(toolTitle(t)) }));
+    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS], ['terrainTools', TERRAIN_TOOLS]]) for (const t of list) $(grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: K.iconKey(toolTitle(t)) }));
     const on = (id, fn) => { $(id).onclick = fn; };
     on('bNew', () => this.newMap()); on('bOpen', () => $('fileIn').click()); on('bImport', () => $('fileIn').click()); on('bSave', () => this.saveProject());
     on('bExport', () => this.exportRbxmx(false)); on('bExportSel', () => this.exportRbxmx(true)); on('bSend', () => this.sendToStudio());

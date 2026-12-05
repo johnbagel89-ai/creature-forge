@@ -394,18 +394,22 @@ export class View {
       if (e.button === 0 && this.tc.axis) return; // the gizmo has it
       mode = e.button === 2 ? 'look' : e.button === 1 ? 'pan' : this.app.tools.clicks ? 'tool' : 'left';
       sx = lx = e.clientX; sy = ly = e.clientY; cv.setPointerCapture(e.pointerId); e.preventDefault();
+      if (mode === 'tool' && this.app.tools.drags && !this.app.paint?.picking) { mode = 'brush'; this.app.tools.down(e); }
     });
     cv.addEventListener('pointermove', e => {
       if (!mode) { this.app.tools.hover(e); return; }
       const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
-      if (mode === 'look') { this.yaw -= dx * 0.005; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.005)); this.applyLook(); }
+      if (mode === 'brush') this.app.tools.drag(e);
+      else if (mode === 'look') { this.yaw -= dx * 0.005; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.005)); this.applyLook(); }
       else if (mode === 'pan') { const k = 0.08; this.cam.position.add(new THREE.Vector3(-dx * k, dy * k, 0).applyQuaternion(this.cam.quaternion)); }
       else if (mode === 'left' || mode === 'box') {
         if (mode === 'left' && Math.hypot(e.clientX - sx, e.clientY - sy) > 5) mode = 'box';
         if (mode === 'box') { const r = this.el.getBoundingClientRect(); Object.assign(this.selBox.style, { display: 'block', left: Math.min(sx, e.clientX) - r.left + 'px', top: Math.min(sy, e.clientY) - r.top + 'px', width: Math.abs(e.clientX - sx) + 'px', height: Math.abs(e.clientY - sy) + 'px' }); }
       }
     });
+    cv.addEventListener('pointercancel', e => { if (mode === 'brush') this.app.tools.up(e); mode = null; });
     cv.addEventListener('pointerup', e => {
+      if (mode === 'brush') { mode = null; return this.app.tools.up(e); }
       const still = Math.hypot(e.clientX - sx, e.clientY - sy) < 5;
       if (still && this.app.paint?.picking && (mode === 'left' || mode === 'tool')) { const h = this.pick(e.clientX, e.clientY); this.app.paint.pickFrom(h?.node); }
       else if (mode === 'tool' && still) this.app.tools.click(e);
