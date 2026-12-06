@@ -81,3 +81,13 @@ input.pNum{width:52px;height:22px}
 .decorModes button{width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--panel) 88%,transparent)}
 .decorModes button.on{background:var(--accent)}.decorModes .ic{width:18px;height:18px;margin:0}
 .ttip{font-size:11px;line-height:1.35;color:var(--light);background:color-mix(in srgb,var(--accent) 14%,transparent);border-left:3px solid var(--accent);padding:5px 7px;border-radius:4px;margin-bottom:4px}
+
+/* LIBRARY cards */
+.libGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-height: 330px; overflow: auto; margin: 4px 0; }
+.libCard { display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 3px; height: auto; min-height: 0; text-align: left; overflow: hidden; }
+.libCard img, .libCard svg { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: rgba(0, 0, 0, .25); }
+.libCard b, .libCard i { font-size: 9px; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.libCard i { opacity: .65; font-size: 8px; }
+.libCard.on { outline: 1px solid var(--accent); }
+.libInfo { border-top: 1px solid var(--faint); margin-top: 4px; padding-top: 4px; }
+.libInfo input[type=text], #libIn > .row select { max-width: 150px; }

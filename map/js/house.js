@@ -1,0 +1,302 @@
+// P4 HOUSE BUILDER (Bloxburg / Sims style): ROOM draws floor + walls on the grid (rooms that touch share walls), DOOR / WINDOW cut into
+// walls, STAIRS go up one storey and cut the floor above, HOUSE = floors, cutaway views, auto roof, trims, room looks, furniture ideas.
+// Tree: Folder Houses > Model House (RoUltiHouse, Base, Storey) > Model "Floor N" (Level, FloorY) > Model room (HouseRoom, Rect) > parts.
+import * as THREE from 'three';
+import * as M from './build.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const fmt = v => +(+v).toFixed(2);
+const RED = 0xff5a4e;
+export const ROOM_TYPES = { // floor look, wall look
+  LIVING: [[150, 110, 75, 'WoodPlanks'], [226, 220, 206, 'Plaster']], KITCHEN: [[222, 222, 216, 'CeramicTiles'], [236, 232, 220, 'Plaster']],
+  BEDROOM: [[168, 150, 140, 'Carpet'], [205, 215, 226, 'Plaster']], BATH: [[235, 240, 245, 'CeramicTiles'], [225, 238, 240, 'CeramicTiles']],
+  SHOP: [[190, 190, 185, 'Concrete'], [232, 232, 226, 'SmoothPlastic']], STORAGE: [[140, 140, 135, 'Concrete'], [170, 165, 155, 'Brick']], HALL: [[160, 120, 85, 'WoodPlanks'], [226, 220, 206, 'Plaster']],
+};
+const lookOf = a => ({ Color: a.slice(0, 3), Material: a[3] });
+const up = (n, attr) => { for (let p = n; p; p = p.parent) if (p.attrs?.[attr] !== undefined) return p; return null; };
+export const houseOf = n => up(n, 'RoUltiHouse'), roomOf = n => up(n, 'HouseRoom'), levelNode = n => up(n, 'Level');
+const rectOf = r => String(r.attrs.Rect).split(',').map(Number);
+
+// shared house state (the HOUSE box): current floor, storey height, cutaway view
+export const HOUSE_DEF = { level: 1, storey: 12, walls: 'up', floors: 'all', inside: false };
+const houses = T => (T.doc.root.kids.find(k => k.cls === 'Folder' && k.name === 'Houses')?.kids || []).filter(h => h.attrs.RoUltiHouse);
+const rooms = (T, h) => [...T.doc.walk(h)].filter(n => n.attrs.HouseRoom);
+function houseAt(T, x, z, pad = 1) { // the house whose rooms are under (or touch) x, z
+  for (const h of houses(T)) for (const r of rooms(T, h)) { const [x0, z0, x1, z1] = rectOf(r); if (x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad) return h; }
+  return null;
+}
+const wallsOn = (T, h, L) => (h ? [...T.doc.walk(h)].filter(n => n.attrs.HouseWall && levelNode(n)?.attrs.Level === L) : []);
+
+// one side of a room: the stretch of line not already covered by a wall of the same floor (rooms that touch share it)
+function freeSpans(T, walls, axis, line, a, b) {
+  let spans = [[a, b]];
+  for (const w of walls) {
+    const F = M.frameOf(w), along = axis === 'x' ? Math.abs(F.X.x) > 0.99 : Math.abs(F.X.z) > 0.99; if (!along) continue;
+    if (Math.abs((axis === 'x' ? F.p.z : F.p.x) - line) > 0.01) continue;
+    const c = axis === 'x' ? F.p.x : F.p.z, lo = c - F.s[0] / 2, hi = c + F.s[0] / 2;
+    spans = spans.flatMap(([s, e]) => (hi <= s || lo >= e ? [[s, e]] : [[s, Math.max(s, lo)], [Math.min(e, hi), e]]).filter(([s2, e2]) => e2 - s2 > 0.05));
+  }
+  return spans;
+}
+// floor slab + the walls a new room needs (pieces: { Shape, Size, CFrame })
+export function roomPieces(T, s, H, rect, y, house) {
+  const [x0, z0, x1, z1] = rect, t = s.thick, hh = H.storey, walls = wallsOn(T, house, H.level), out = { floor: M.piece('Block', [x1 - x0, 1, z1 - z0], M.cf(V((x0 + x1) / 2, y - 0.5, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))), walls: [] };
+  const side = (axis, line, a, b) => { for (const [s0, e0] of freeSpans(T, walls, axis, line, a, b)) {
+    const c = (s0 + e0) / 2, X = axis === 'x' ? V(1, 0, 0) : V(0, 0, 1);
+    out.walls.push(M.piece('Block', [e0 - s0, hh, t], M.cf(axis === 'x' ? V(c, y + hh / 2, line) : V(line, y + hh / 2, c), X, V(0, 1, 0), X.clone().cross(V(0, 1, 0)))));
+  } };
+  side('x', z0, x0 - t / 2, x1 + t / 2); side('x', z1, x0 - t / 2, x1 + t / 2); side('z', x0, z0 + t / 2, z1 - t / 2); side('z', x1, z0 + t / 2, z1 - t / 2);
+  if (s.ceiling) out.ceiling = M.piece('Block', [x1 - x0, 0.5, z1 - z0], M.cf(V((x0 + x1) / 2, y + hh - 0.25, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)));
+  return out;
+}
+function levelModel(T, house, L, y) {
+  return house.kids.find(k => k.attrs.Level === L) || T.doc.add({ c: 'Model', n: 'Floor ' + L, a: { Level: L, FloorY: y } }, house, house.kids.filter(k => (k.attrs.Level || 0) < L).length);
+}
+// a part cut into pieces keeps its attributes (HouseWall, ...) on every piece
+function replaceKeep(T, n, pieces) { const a = { ...n.attrs }, out = T.replace(n, pieces); for (const p of out) for (const [k, v] of Object.entries(a)) T.doc.set(p, 'a:' + k, v); return out; }
+
+// ---- cutaway (view only, never exported): called by View.updateNode for every part
+export function cutaway(H, n, m) {
+  if (H.walls === 'up' && H.floors === 'all' && !H.inside) return;
+  const lv = levelNode(n), roof = up(n, 'HouseRoof'); if (!lv && !roof) return;
+  const L = lv?.attrs.Level, down = H.walls === 'down';
+  if (roof) { if (H.inside || down || H.floors !== 'all') m.visible = false; return; }
+  if ((H.floors === 'below' && L > H.level) || (H.floors === 'only' && L !== H.level)) { m.visible = false; return; }
+  if (n.attrs.HouseCeil && (H.inside || down)) { m.visible = false; return; }
+  if (!down) return;
+  if (up(n, 'HouseOpening') || n.attrs.HouseCrown) { m.visible = false; return; }
+  if (n.attrs.HouseWall) { // walls down: a 1-stud stub at the foot; wall pieces above doors vanish
+    const h = n.props.Size[1], bottom = n.props.CFrame.p[1] - h / 2;
+    if (bottom > (lv.attrs.FloorY ?? bottom) + 0.1) { m.visible = false; return; }
+    if (h > 1) { m.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -(h - 1) / 2, 0)).multiply(new THREE.Matrix4().makeScale(1, 1 / h, 1)); m.matrix.decompose(m.position, m.quaternion, m.scale); m.updateMatrixWorld(); }
+  }
+}
+
+// ---- DOOR / WINDOW: one opening where you click on a wall side
+function opening(kind) {
+  const door = kind === 'door';
+  return {
+    title: door ? 'DOOR' : 'WINDOW', clicks: true, house: true,
+    help: door ? 'DOOR: click the side of a wall: a door-sized hole from the floor up, a frame and a door (or an open arch). Shift = off the grid.'
+      : 'WINDOW: click the side of a wall: one window, its bottom at SILL height. Shift = off the grid. (WINDOWS fills a whole wall.)',
+    s: door ? { w: 4, h: 7, style: 'door', look: { Color: [120, 82, 52], Material: 'Wood' }, trim: { Color: [238, 236, 230], Material: 'SmoothPlastic' } }
+      : { w: 4, h: 4, sill: 3, look: { Color: [238, 236, 230], Material: 'SmoothPlastic' } },
+    ui(T, s) {
+      T.chips('WIDTH', s, 'w', door ? [3, 4, 6, 8] : [2, 3, 4, 6], null, true); T.chips('HEIGHT', s, 'h', door ? [6, 7, 8, 10] : [2, 3, 4, 6], null, true);
+      if (door) { T.chips('STYLE', s, 'style', ['door', 'double', 'open'], ['DOOR', 'DOUBLE', 'OPEN ARCH']); if (s.style !== 'open') T.look('DOOR', s.look); T.look('FRAME', s.trim); }
+      else { T.chips('SILL', s, 'sill', [1, 2, 3, 4], null, true); T.look('FRAME', s.look); }
+      T.note('The hole snaps along the wall (SNAP size). Walls made by ROOM keep their wall tag on the cut pieces, so cutaway views still work.');
+    },
+    plan(T, s, e) {
+      const h = T.pick(e, n => !up(n, 'HouseOpening')); if (!h) return null;
+      if (h.node.props.Shape !== 'Block' || h.node.cls === 'MeshPart') return { err: 'Click the side of a wall (a block part)' };
+      const i = M.faceAxis(h.F, h.normal); if (i < 0 || Math.abs(h.normal.y) > 0.5) return { err: 'Click the SIDE of a wall' };
+      const ax = M.axesOf(h.F), [o1, o2] = [0, 1, 2].filter(k => k !== i), vi = Math.abs(ax[o1].y) > Math.abs(ax[o2].y) ? o1 : o2, ui = o1 === vi ? o2 : o1;
+      const L = h.F.s[ui], Hh = h.F.s[vi], sg = Math.sign(ax[vi].y) || 1, g = e.shiftKey ? 0 : T.step();
+      let a = h.point.clone().sub(h.F.p).dot(ax[ui]); if (g) a = Math.round(a / g) * g;
+      if (L < s.w + 0.2) return { err: `The wall is ${fmt(L)} studs: too short for a ${s.w}-stud ${kind}` };
+      a = Math.max(-L / 2 + s.w / 2, Math.min(L / 2 - s.w / 2, a));
+      const b0 = door ? 0 : s.sill, b1 = b0 + s.h; if (b1 > Hh - 0.3) return { err: `Too tall for this wall (${fmt(Hh)} studs)` };
+      const lo = [], hi = []; lo[ui] = a - s.w / 2; hi[ui] = a + s.w / 2; lo[i] = -h.F.s[i] / 2 - 1; hi[i] = h.F.s[i] / 2 + 1;
+      const u0 = door ? -1 : b0; if (sg > 0) { lo[vi] = -Hh / 2 + u0; hi[vi] = -Hh / 2 + b1; } else { lo[vi] = Hh / 2 - b1; hi[vi] = Hh / 2 - u0; }
+      const upV = ax[vi].clone().multiplyScalar(sg), c = h.F.p.clone().addScaledVector(ax[ui], a).addScaledVector(upV, -Hh / 2 + b0 + s.h / 2);
+      let right = ax[ui].clone(); if (right.clone().cross(upV).dot(h.normal) < 0) right.negate();
+      return { h, hole: { lo, hi }, F: { p: c, X: right, Y: upV, Z: right.clone().cross(upV) }, D: h.F.s[i] };
+    },
+    pieces(s, p) { // [piece, look key, name]
+      const F = p.F, w = s.w, h = s.h, D = p.D, b = 0.3, out = [];
+      out.push([M.place(F, M.box([w + 2 * b, b, D + 0.2], V(0, h / 2 + b / 2, 0))), 'trim', 'Frame']);
+      for (const sx of [-1, 1]) out.push([M.place(F, M.box([b, h + (door ? 0 : 2 * b), D + 0.2], V(sx * (w / 2 + b / 2), 0, 0))), 'trim', 'Frame']);
+      if (!door) { out.push([M.place(F, M.box([w + 2 * b, b, D + 0.4], V(0, -h / 2 - b / 2, 0))), 'trim', 'Sill']); out.push([M.place(F, M.box([w, h, 0.2], V())), 'glass', 'Glass']); return out; }
+      if (s.style === 'door') out.push([M.place(F, M.box([w, h, 0.3], V())), 'look', 'Door']);
+      if (s.style === 'double') for (const sx of [-1, 1]) out.push([M.place(F, M.box([w / 2 - 0.05, h, 0.3], V(sx * w / 4, 0, 0))), 'look', 'Door']);
+      return out;
+    },
+    hover(T, s, e) {
+      const p = this.plan(T, s, e); if (!p || p.err) { T.view.ghost([]); if (p) T.app.status(p.err); return; }
+      T.view.ghost([{ ...M.place(p.h.F, M.box(p.hole.hi.map((v, k) => v - p.hole.lo[k]), V(...p.hole.lo.map((v, k) => (v + p.hole.hi[k]) / 2)))), tint: RED }, ...this.pieces(s, p).map(([q]) => q)]);
+      T.app.status(`${this.title} ${s.w} x ${s.h} · click to cut it in`);
+    },
+    click(T, s, e) {
+      const p = this.plan(T, s, e); if (!p || p.err) return;
+      const looks = { look: s.look, trim: door ? s.trim : s.look, glass: { Color: [170, 205, 230], Material: 'Glass', Transparency: 0.6 } };
+      T.doc.run(this.title, () => {
+        replaceKeep(T, p.h.node, M.cutPieces(p.h.F, [p.hole]));
+        const m = T.doc.add({ c: 'Model', n: door ? 'Door' : 'Window', a: { HouseOpening: kind } }, p.h.node.parent);
+        for (const [q, k, name] of this.pieces(s, p)) T.addPart(m, name, q, looks[k]);
+      });
+      T.view.ghost([]); T.app.status(`${this.title} added. Undo = Ctrl+Z`);
+    },
+  };
+}
+
+// ---- HOUSE box rows shared by the tools
+function floorRow(T) { const H = T.app.house; T.chips('FLOOR', H, 'level', [1, 2, 3, 4], ['1', '2', '3', '4']); T.chips('STOREY', H, 'storey', [10, 12, 14, 16], null, true); }
+function syncView(T) { const k = JSON.stringify(T.app.house); if (k !== T.app.houseKey) { T.app.houseKey = k; T.app.view.resyncAll(); } } // cutaway settings changed: redraw
+
+export const HOUSE_TOOLS = {
+  room: {
+    title: 'ROOM', clicks: true, house: true,
+    help: 'ROOM: click one corner, then the opposite one: a floor and walls go up one storey. Rooms that touch share walls. Pick the FLOOR first. Shift = off the grid.',
+    s: { type: 'LIVING', thick: 1, grid: 2, ceiling: false },
+    preview: syncView,
+    ui(T, s) {
+      T.chips('TYPE', s, 'type', Object.keys(ROOM_TYPES)); floorRow(T);
+      T.chips('GRID', s, 'grid', [1, 2, 4], null, true); T.chips('WALL THICK', s, 'thick', [0.5, 1, 2], null, true); T.chips('CEILING', s, 'ceiling', [false, true], ['NO', 'YES']);
+      T.note('TYPE sets the floor + wall look (change it later in HOUSE > ROOM LOOK) and what furniture HOUSE suggests. Floor 2+ needs a floor 1 room under it.');
+    },
+    point(T, s, e) {
+      const H = T.app.house, st = T.st; let y = st.y;
+      if (y === undefined) {
+        const h = T.pick(e), tp = T.app.terrain.hit(e), g0 = h?.point || tp || T.ground(e, 0); if (!g0) return null;
+        const hs = houseAt(T, g0.x, g0.z, 2);
+        if (hs) y = hs.attrs.Base + (H.level - 1) * H.storey; else if (H.level > 1) return { err: 'Floor ' + H.level + ': start over a floor 1 room (or pick FLOOR 1)' }; else y = h && h.normal.y > 0.7 ? h.point.y : tp ? tp.y : 0;
+      }
+      const p = T.ground(e, y); if (!p) return null;
+      const g = e.shiftKey ? 0 : s.grid; if (g) { p.x = Math.round(p.x / g) * g; p.z = Math.round(p.z / g) * g; }
+      return { p, y };
+    },
+    rect(a, b) { const r = [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)]; return r[2] - r[0] >= 2 && r[3] - r[1] >= 2 ? r.map(fmt) : null; },
+    hover(T, s, e) {
+      const q = this.point(T, s, e); if (!q || q.err) { T.view.ghost([]); if (q?.err) T.app.status(q.err); return; }
+      const a = T.st.a; if (!a) return T.view.ghost([T.dot(q.p)]);
+      const r = this.rect(a, q.p); if (!r) return T.view.ghost([T.dot(a), T.dot(q.p)]);
+      const P = roomPieces(T, s, T.app.house, r, T.st.y, houseAt(T, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1) || houseAt(T, a.x, a.z, 1));
+      T.view.ghost([{ ...P.floor, tint: 0x9fe08a }, ...P.walls, ...(P.ceiling ? [P.ceiling] : [])]);
+      T.app.status(`ROOM ${fmt(r[2] - r[0])} x ${fmt(r[3] - r[1])} studs · ${P.walls.length} new walls · click to build`);
+    },
+    click(T, s, e) {
+      const q = this.point(T, s, e); if (!q) return; if (q.err) return T.app.status(q.err);
+      if (!T.st.a) { T.st.a = q.p; T.st.y = q.y; return T.app.status('ROOM: click the opposite corner'); }
+      const r = this.rect(T.st.a, q.p); if (!r) return T.app.status('Too small: at least 2 x 2 studs');
+      const H = T.app.house, [fl, wl] = ROOM_TYPES[s.type], y = T.st.y; let room;
+      T.doc.run('Room', () => {
+        let h = houseAt(T, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1) || houseAt(T, T.st.a.x, T.st.a.z, 1);
+        if (!h) h = T.doc.add({ c: 'Model', n: 'House', a: { RoUltiHouse: true, Base: y - (H.level - 1) * H.storey, Storey: H.storey } }, T.folder('Houses'));
+        const P = roomPieces(T, s, H, r, y, h), lv = levelModel(T, h, H.level, y);
+        room = T.doc.add({ c: 'Model', n: s.type[0] + s.type.slice(1).toLowerCase(), a: { HouseRoom: s.type, Rect: r.join(',') } }, lv);
+        T.doc.set(T.addPart(room, 'Floor', P.floor, lookOf(fl)), 'a:HouseFloor', true);
+        for (const w of P.walls) T.doc.set(T.addPart(room, 'Wall', w, lookOf(wl)), 'a:HouseWall', true);
+        if (P.ceiling) T.doc.set(T.addPart(room, 'Ceiling', P.ceiling, { Color: [240, 240, 236], Material: 'Plaster' }), 'a:HouseCeil', true);
+      });
+      T.st = {}; T.view.ghost([]); T.app.status(`${room.name} built. Click for the next room, or DOOR / WINDOW / STAIRS`);
+    },
+    cancel(T) { if (!T.st.a) return false; T.st = {}; T.view.ghost([]); T.app.status('ROOM: click the first corner'); return true; },
+  },
+  door: opening('door'),
+  hwindow: opening('window'),
+  stairs: {
+    title: 'STAIRS', clicks: true, place: true, house: true,
+    help: 'STAIRS: click a floor: straight stairs up one storey (R turns them 15°, use 90° steps in houses). The floor above gets a hole.',
+    s: { w: 4, run: 1.5, look: { Color: [150, 110, 75], Material: 'WoodPlanks' } },
+    preview: syncView,
+    ui(T, s) { floorRow(T); T.chips('WIDTH', s, 'w', [3, 4, 6], null, true); T.chips('STEP DEPTH', s, 'run', [1, 1.5, 2], null, true); T.look('LOOK', s.look); T.placeRow(); },
+    plan(T, s, e) {
+      const h = T.pick(e), p = h && h.normal.y > 0.7 ? h.point.clone() : T.app.terrain.hit(e) || T.ground(e, 0); if (!p) return null;
+      if (!e.shiftKey) { p.x = Math.round(p.x); p.z = Math.round(p.z); }
+      const H = T.app.house, n = Math.max(2, Math.round(H.storey)), rise = H.storey / n, X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
+      const steps = Array.from({ length: n }, (_, i) => ({ c: 'Part', n: 'Step', p: M.piece('Block', [s.w, rise * (i + 1), s.run], M.cf(p.clone().add(V(0, rise * (i + 1) / 2, s.run * (i + 0.5))), X, Y, Z)) }));
+      const hole = { c: 'Part', n: 'Hole', p: M.piece('Block', [s.w + 0.4, 3, s.run * n], M.cf(p.clone().add(V(0, H.storey - 0.5, s.run * n / 2)), X, Y, Z)) };
+      T.placed([...steps, hole], p); return { steps, hole, node: h?.node, top: p.y + H.storey };
+    },
+    hover(T, s, e) { const P = this.plan(T, s, e); T.view.ghost(P ? [...P.steps.map(q => q.p), { ...P.hole.p, tint: RED }] : []); },
+    click(T, s, e) {
+      const P = this.plan(T, s, e); if (!P) return; const HF = M.frameOfPiece(P.hole.p); let cut = 0;
+      const slabs = [...T.doc.walk()].filter(n => n.attrs.HouseFloor && Math.abs(n.props.CFrame.p[1] + n.props.Size[1] / 2 - P.top) < 0.05);
+      T.doc.run('Stairs', () => {
+        const parent = P.node && (roomOf(P.node) || levelNode(P.node)) || T.folder('Props'), m = T.doc.add({ c: 'Model', n: 'Stairs', a: { HouseStairs: true } }, parent);
+        for (const q of P.steps) T.addPart(m, 'Step', q.p, s.look);
+        for (const n of slabs) { const F = M.frameOf(n), hb = M.holeBox(F, HF); if (!hb) continue; const ps = M.cutPieces(F, [hb]); if (ps.length === 1 && ps[0].Size.every((v, k) => Math.abs(v - F.s[k]) < 1e-3)) continue; if (ps.length) replaceKeep(T, n, ps); else T.doc.remove(n); cut++; }
+      });
+      T.view.ghost([]); T.app.status(`Stairs added${cut ? `, hole cut in ${cut} floor${cut > 1 ? 's' : ''} above` : ' (no floor above yet: build the room upstairs, then place stairs again or CUT)'}`);
+    },
+    close(T) { T.view.ghost([]); },
+  },
+  house: {
+    title: 'HOUSE', house: true,
+    help: 'HOUSE: floors and cutaway views, AUTO ROOF, trims, room looks and furniture ideas for the selected house or rooms (none selected = every house).',
+    s: { kind: 'gable', angle: 30, over: 1, wall: { Color: [226, 220, 206], Material: 'Plaster' }, floor: { Color: [150, 110, 75], Material: 'WoodPlanks' }, trim: { Color: [238, 236, 230], Material: 'SmoothPlastic' } },
+    targets(T) { // { houses, rooms } from the selection
+      const sel = T.app.selected(); let rs = [], hs = [];
+      for (const n of sel) { const r = roomOf(n); if (r) rs.push(r); else if (n.attrs.Level !== undefined || n.attrs.RoUltiHouse || n.name === 'Houses') rs.push(...[...T.doc.walk(n)].filter(k => k.attrs.HouseRoom)); }
+      if (!sel.length) rs = houses(T).flatMap(h => rooms(T, h));
+      rs = [...new Set(rs)]; hs = [...new Set(rs.map(houseOf).filter(Boolean))]; return { rooms: rs, houses: hs };
+    },
+    ui(T, s) {
+      const H = T.app.house, tg = this.targets(T), ch = (label, key, vals, names) => { T.chips(label, H, key, vals, names); };
+      T.note(tg.houses.length ? `${tg.houses.length} house${tg.houses.length > 1 ? 's' : ''}, ${tg.rooms.length} room${tg.rooms.length > 1 ? 's' : ''} ${T.app.sel.length ? 'selected' : '(all)'}.` : 'No house yet: use ROOM.');
+      floorRow(T);
+      ch('WALLS', 'walls', ['up', 'down'], ['UP', 'DOWN (cutaway)']); ch('SHOW', 'floors', ['all', 'below', 'only'], ['ALL FLOORS', 'THIS + BELOW', 'THIS FLOOR']); ch('VIEW', 'inside', [false, true], ['EXTERIOR', 'INTERIOR']);
+      T.note('Cutaway views only change the view, never the export.');
+      T.fold('ROOF', () => {
+        T.chips('TYPE', s, 'kind', ['gable', 'hip', 'shed', 'flat'], ['GABLE', 'HIP', 'SHED', 'FLAT']); if (s.kind !== 'flat') T.chips('ANGLE', s, 'angle', [20, 30, 45], null, true); T.chips('OVERHANG', s, 'over', [0, 1, 2], null, true);
+        T.buttons(['AUTO ROOF', () => this.roof(T, s), 'sm pri']); T.note('Roofs the top floor of each house (replaces its old auto roof).');
+      }, true);
+      T.fold('TRIMS', () => { T.look('TRIM', s.trim); T.buttons(['BASEBOARDS', () => this.trims(T, s, false)], ['CROWN', () => this.trims(T, s, true)], ['CLEAR', () => this.clearTrims(T)]); T.note('Strips along the inside of the walls; doors leave gaps.'); });
+      T.fold('ROOM LOOK', () => { T.look('WALLS', s.wall); T.look('FLOOR', s.floor); T.buttons(['PAINT WALLS', () => this.paint(T, 'HouseWall', s.wall)], ['PAINT FLOORS', () => this.paint(T, 'HouseFloor', s.floor)], ['BY TYPE', () => this.byType(T)]); });
+      T.fold('FURNITURE', () => this.furniture(T), true);
+    },
+    preview: syncView,
+    roof(T, s) {
+      const { houses: hs } = this.targets(T); if (!hs.length) return T.app.status('No house: build rooms first');
+      let n = 0;
+      T.doc.run('Auto roof', () => {
+        for (const h of hs) {
+          for (const r of h.kids.filter(k => k.attrs.HouseRoof)) T.doc.remove(r);
+          const top = Math.max(...rooms(T, h).map(r => levelNode(r).attrs.Level)), lv = h.kids.find(k => k.attrs.Level === top), rs = rooms(T, lv);
+          const R = rs.map(rectOf).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), y = lv.attrs.FloorY, st = h.attrs.Storey || T.app.house.storey, t = 0.5;
+          const F = { p: V((R[0] + R[2]) / 2, y + st / 2, (R[1] + R[3]) / 2), X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1), s: [R[2] - R[0] + 2 * t, st, R[3] - R[1] + 2 * t] };
+          const m = T.doc.add({ c: 'Model', n: 'Roof', a: { HouseRoof: true } }, h); for (const q of M.roofPieces(F, s.kind, s.angle, s.over, 1)) { T.addPart(m, 'Roof', q, { Color: [117, 64, 52], Material: 'RoofShingles' }); n++; }
+        }
+      });
+      T.app.status(`Auto roof: ${n} parts on ${hs.length} house${hs.length > 1 ? 's' : ''}`);
+    },
+    trims(T, s, crown) {
+      const { rooms: rs } = this.targets(T); if (!rs.length) return T.app.status('No rooms: build rooms first'); let n = 0;
+      T.doc.run(crown ? 'Crown' : 'Baseboards', () => {
+        for (const r of rs) {
+          const [x0, z0, x1, z1] = rectOf(r), lv = levelNode(r), y = lv.attrs.FloorY, st = houseOf(r).attrs.Storey || T.app.house.storey;
+          const walls = wallsOn(T, houseOf(r), lv.attrs.Level), sh = 0.6, th = 0.2; let m = null;
+          for (const w of walls) {
+            const F = M.frameOf(w), bot = F.p.y - F.s[1] / 2, topY = F.p.y + F.s[1] / 2, t = F.s[2];
+            if (crown ? topY < y + st - 0.05 : bot > y + 0.05) continue;
+            const alongX = Math.abs(F.X.x) > 0.99, line = alongX ? F.p.z : F.p.x;
+            const sides = alongX ? [[z0, 1], [z1, -1]] : [[x0, 1], [x1, -1]], [lo, hi] = alongX ? [x0 + t / 2, x1 - t / 2] : [z0 + t / 2, z1 - t / 2];
+            for (const [ln, dir] of sides) {
+              if (Math.abs(line - ln) > 0.01) continue;
+              const c = alongX ? F.p.x : F.p.z, a = Math.max(lo, c - F.s[0] / 2), b = Math.min(hi, c + F.s[0] / 2); if (b - a < 0.2) continue;
+              const off = ln + dir * (t / 2 + th / 2), yy = crown ? y + st - sh / 2 : y + sh / 2, X = alongX ? V(1, 0, 0) : V(0, 0, 1);
+              m ||= T.doc.add({ c: 'Model', n: crown ? 'Crown' : 'Baseboards', a: { HouseTrim: true } }, r);
+              T.doc.set(T.addPart(m, crown ? 'Crown' : 'Baseboard', M.piece('Block', [b - a, sh, th], M.cf(alongX ? V((a + b) / 2, yy, off) : V(off, yy, (a + b) / 2), X, V(0, 1, 0), X.clone().cross(V(0, 1, 0)))), s.trim), crown ? 'a:HouseCrown' : 'a:HouseBase', true); n++;
+            }
+          }
+        }
+      });
+      T.app.status(`${n} ${crown ? 'crown' : 'baseboard'} strips`);
+    },
+    clearTrims(T) { const tr = this.targets(T).rooms.flatMap(r => r.kids.filter(k => k.attrs.HouseTrim)); if (!tr.length) return T.app.status('No trims'); T.doc.run('Clear trims', () => tr.forEach(k => T.doc.remove(k))); T.app.status(`Removed ${tr.length} trim sets`); },
+    paint(T, attr, look) {
+      const ps = this.targets(T).rooms.flatMap(r => [...T.doc.walk(r)].filter(n => n.attrs[attr])); if (!ps.length) return T.app.status('No rooms: build rooms first');
+      T.doc.run('Room look', () => ps.forEach(n => { T.doc.set(n, 'p:Color', look.Color.slice()); T.doc.set(n, 'p:Material', look.Material); })); T.app.status(`Painted ${ps.length} parts`);
+    },
+    byType(T) {
+      const rs = this.targets(T).rooms; let n = 0;
+      T.doc.run('Room look by type', () => { for (const r of rs) { const [fl, wl] = ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING; for (const p of T.doc.walk(r)) { const L = p.attrs.HouseWall ? wl : p.attrs.HouseFloor ? fl : null; if (L) { T.doc.set(p, 'p:Color', L.slice(0, 3)); T.doc.set(p, 'p:Material', L[3]); n++; } } } });
+      T.app.status(`${n} parts painted by room type`);
+    },
+    furniture(T) { // library models tagged for the selected rooms' types (or furniture in general)
+      const types = [...new Set(this.targets(T).rooms.map(r => r.attrs.HouseRoom))], lib = T.app.library;
+      const list = lib.items.filter(i => (types.length && T.app.sel.length ? types.includes(i.tags.room) : i.tags.kind === 'furniture' || i.tags.room)).slice(0, 16);
+      T.note(types.length && T.app.sel.length ? `For ${types.join(', ')}:` : 'Select a room for ideas that fit it. All furniture:');
+      if (!list.length) return T.note('Nothing in the LIBRARY yet: IMPORT or SAVE SELECTION there (tag ROOM sets the room).');
+      T.buttons(...list.map(i => [i.name.slice(0, 14), () => lib.pick(i)]));
+    },
+  },
+};
+
+export function houseSelfTest() {
+  const walls = [{ props: { Size: [10, 12, 1], CFrame: { p: [5, 6, 0], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] } } }];
+  const sp = freeSpans(null, walls, 'x', 0, -2, 14); console.assert(sp.length === 2 && sp[0][1] === 0 && sp[1][0] === 10, 'shared wall spans ' + JSON.stringify(sp));
+  console.assert(freeSpans(null, walls, 'x', 4, -2, 14).length === 1, 'other line untouched');
+  return 'house selfTest ok';
+}

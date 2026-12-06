@@ -73,6 +73,7 @@ function itemXml(j, out, ind) {
     const c = p.CFrame, R = c.r;
     P(`<CoordinateFrame name="CFrame"><X>${num(c.p[0])}</X><Y>${num(c.p[1])}</Y><Z>${num(c.p[2])}</Z>` +
       ['R00', 'R01', 'R02', 'R10', 'R11', 'R12', 'R20', 'R21', 'R22'].map((k, i) => `<${k}>${num(R[i])}</${k}>`).join('') + '</CoordinateFrame>');
+    if (j.c === 'MeshPart' && p.MeshId && !(j.raw || []).some(x => x.includes('name="MeshId"'))) P(`<Content name="MeshId"><url>${esc(p.MeshId)}</url></Content>`); // LIBRARY MeshId map (shortcut: not checked in Studio yet)
   }
   const hasRawAttrs = (j.raw || []).some(x => x.includes('name="AttributesSerialize"'));
   if (!hasRawAttrs) P(`<BinaryString name="AttributesSerialize">${writeAttrs(j.a || {})}</BinaryString>`);

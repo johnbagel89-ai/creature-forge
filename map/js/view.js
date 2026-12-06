@@ -162,6 +162,7 @@ export class View {
     m.geometry = g; m.material = mat; m.castShadow = p.CastShadow && p.Transparency < 1;
     m.visible = p.Transparency < 1 || this.app.showHidden;
     cfToMatrix(p.CFrame, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); m.updateMatrixWorld(); // pickable before the next frame
+    this.app.cutaway?.(n, m);
     if (m.userData.edge) { m.userData.edge.geometry = edges(g); }
   }
 

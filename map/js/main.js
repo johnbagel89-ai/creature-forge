@@ -5,7 +5,9 @@ import { View } from './view.js';
 import { Explorer, Properties } from './ui.js';
 import { writeRbxmx, readRbxmx } from './rbxmx.js';
 import * as store from './store.js';
-import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle, toolHelp } from './tools.js';
+import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle, toolHelp, toolFlag } from './tools.js';
+import { Library, librarySelfTest } from './library.js';
+import { HOUSE_DEF, cutaway, houseSelfTest } from './house.js';
 import { Terrain, terrainSelfTest } from './terrain.js';
 import { genSelfTest } from './terragen.js';
 import { decorSelfTest } from './decor.js';
@@ -19,8 +21,8 @@ const $ = id => document.getElementById(id);
 
 // HOTBAR categories (game-style build bar): tool keys in each; a tool in none goes to BUILD / SHAPE / LAND by its kind
 const HOT = [['BUILD', 'wall', ['wall', 'tile', 'windows', 'roof', 'cut', 'join', 'paint', 'measure']], ['SHAPE', 'bevel', ['bevel', 'repeat', 'mirror', 'sizes', 'roughen', 'optimize']], ['ADD', 'add', []],
-  ['LAND', 'world', ['terrain', 'sculpt', 'land', 'path', 'cave']], ['NATURE', 'tree', ['decor', 'scatter', 'grass', 'cap']], ['ROCKS', 'cube', ['rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'cliff']], ['SKY + WATER', 'vfx', ['water', 'light']]];
-const HOT_IC = { rocks: 'cube', pillars: 'block', slabs: 'tile', boulders: 'ball', pebbles: 'scatter', cliff: 'roof', grass: 'feather', cap: 'shape', light: 'vfx', water: 'fin', optimize: 'shield', roughen: 'mutate', decor: 'tree', terrain: 'world', sculpt: 'pencil', land: 'shape', path: 'chain', cave: 'eye', scatter: 'scatter', sizes: 'size' }; // hotbar icons where the title has none
+  ['LAND', 'world', ['terrain', 'sculpt', 'land', 'path', 'cave']], ['NATURE', 'tree', ['decor', 'scatter', 'grass', 'cap']], ['ROCKS', 'cube', ['rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'cliff']], ['SKY + WATER', 'vfx', ['water', 'light']], ['HOUSE', 'wall', ['room', 'door', 'hwindow', 'stairs', 'house']]];
+const HOT_IC = { rocks: 'cube', pillars: 'block', slabs: 'tile', boulders: 'ball', pebbles: 'scatter', cliff: 'roof', grass: 'feather', cap: 'shape', light: 'vfx', water: 'fin', optimize: 'shield', roughen: 'mutate', decor: 'tree', terrain: 'world', sculpt: 'pencil', land: 'shape', path: 'chain', cave: 'eye', scatter: 'scatter', sizes: 'size', room: 'tile', door: 'panes', hwindow: 'windows', stairs: 'repeat', house: 'roof' }; // hotbar icons where the title has none
 const INSERTS = { // label -> [Shape, Size, icon]
   BLOCK: ['Block', [4, 1, 2], 'cube'], WEDGE: ['Wedge', [4, 1, 2], 'wedge'], CORNER: ['CornerWedge', [2, 2, 2], 'corner'], CYLINDER: ['Cylinder', [2, 2, 2], 'cylinder'], BALL: ['Ball', [2, 2, 2], 'ball'],
 };
@@ -34,9 +36,11 @@ const KEYS = [['1 - 9', 'HOTBAR: pick a slot of the open category'], ['` (back-t
 class App {
   constructor() {
     this.doc = new Doc(); this.sel = []; this.clip = null; this.name = 'RoUltiMap'; this.showHidden = false;
+    this.house = { ...HOUSE_DEF }; this.cutaway = (n, m) => cutaway(this.house, n, m); // HOUSE cutaway views (view only)
     this.view = new View($('view'), this);
     this.terrain = new Terrain(this);
     this.tools = new Tools(this);
+    this.library = new Library(this, TEST);
     this.explorer = new Explorer(this); this.props = new Properties(this);
     this.doc.on(info => this.changed(info));
     this.buildPanels();
@@ -48,9 +52,10 @@ class App {
     if (K.UI.noVbar) $('vbar').style.display = 'none';
     this.renderVbar(); this.bindKeys();
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest(), studioSelfTest()].join(' / '); // debug + tests
+    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest(), studioSelfTest(), librarySelfTest(), houseSelfTest()].join(' / '); // debug + tests
   }
   async start() {
+    this.library.load();
     const saved = await store.load(TEST).catch(() => null);
     if (saved?.root) { this.name = saved.name || this.name; this.doc.load(saved.root); this.status('Restored your last map'); this.view.focus([]); }
     else { this.renderPanels(); this.status('Ready. INSERT a part, or FILE > OPEN a .rbxmx'); }
@@ -157,7 +162,7 @@ class App {
     const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t) || TERRAIN_TOOLS.includes(t);
     if (build) { this.editOff(); this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
     this.hotbar?.show(t);
-    for (const b of document.querySelectorAll('#modes button[data-t], #sbar button[data-t], #build button, #buildSel button, #terrainTools button')) b.classList.toggle('on', b.dataset.t === t);
+    for (const b of document.querySelectorAll('#modes button[data-t], #sbar button[data-t], #build button, #buildSel button, #terrainTools button, #houseTools button')) b.classList.toggle('on', b.dataset.t === t);
   }
   // ADVANCED EDIT (Tab): points on the selected parts
   toggleEdit() {
@@ -244,12 +249,12 @@ class App {
     $('toolRows').append(this.rows.space, this.rows.snap, this.rows.rsnap);
     for (const k of [...Object.keys(INSERTS), 'MODEL', 'FOLDER']) $('inserts').append(mk(k, () => this.insert(k), { ic: INSERTS[k]?.[2] || k.toLowerCase() }));
     // game-style organizing: workspace tabs on the left dock + the hotbar at the bottom of the view (the boxes below stay too)
-    K.dockTabs($('left'), [['BUILD', 'wall', ['insertBox', 'buildBox'], 'Parts, build tools'], ['WORLD', 'world', ['terrainBox'], 'Terrain, nature, rocks, water'], ['PAINT', 'paint', ['paintBox'], 'Colour, materials, swatches, palettes'], ['FILE', 'file', ['fileBox'], 'Open, save, export, Studio']]);
+    K.dockTabs($('left'), [['BUILD', 'wall', ['insertBox', 'buildBox'], 'Parts, build tools'], ['WORLD', 'world', ['terrainBox'], 'Terrain, nature, rocks, water'], ['PAINT', 'paint', ['paintBox'], 'Colour, materials, swatches, palettes'], ['HOUSE', 'wall', ['houseBox'], 'Rooms, doors, windows, stairs, roof, cutaways'], ['LIBRARY', 'model', ['libBox'], 'Saved models: import, search, place'], ['FILE', 'file', ['fileBox'], 'Open, save, export, Studio']]);
     const seen = new Set(HOT.flatMap(c => c[2])), cats = HOT.map(([n, ic, list]) => [n, ic, list.slice()]);
-    for (const t of [...CLICK_TOOLS, ...SELECTION_TOOLS, ...TERRAIN_TOOLS]) if (!seen.has(t)) cats[TERRAIN_TOOLS.includes(t) ? 3 : SELECTION_TOOLS.includes(t) ? 1 : 0][2].push(t);
+    for (const t of [...CLICK_TOOLS, ...SELECTION_TOOLS, ...TERRAIN_TOOLS]) if (!seen.has(t) && !toolFlag(t, 'hidden')) cats[TERRAIN_TOOLS.includes(t) ? 3 : SELECTION_TOOLS.includes(t) ? 1 : 0][2].push(t);
     const slots = cats.map(([n, ic, list]) => [n, ic, n === 'ADD' ? [...Object.keys(INSERTS), 'MODEL', 'FOLDER'].map(k => ['ins:' + k, k, INSERTS[k]?.[2] || k.toLowerCase(), 'Insert a ' + k.toLowerCase() + ' where the view looks']) : list.filter(t => toolTitle && [...CLICK_TOOLS, ...SELECTION_TOOLS, ...TERRAIN_TOOLS].includes(t)).map(t => [t, toolTitle(t), HOT_IC[t] || K.iconKey(toolTitle(t)) || 'tools', toolHelp(t)])]);
     this.hotbar = K.hotbar($('view'), slots, { pick: k => (k.startsWith('ins:') ? this.insert(k.slice(4)) : this.tools.name === k ? this.setTool('select') : this.setTool(k)), on: k => this.tools?.name === k }); if (K.UI.noHot) $('hotbar').style.display = 'none';
-    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS], ['terrainTools', TERRAIN_TOOLS]]) for (const t of list) $(grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: HOT_IC[t] || K.iconKey(toolTitle(t)) }));
+    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS], ['terrainTools', TERRAIN_TOOLS]]) for (const t of list) if (!toolFlag(t, 'hidden')) $(toolFlag(t, 'house') ? 'houseTools' : grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: HOT_IC[t] || K.iconKey(toolTitle(t)) }));
     const on = (id, fn) => { $(id).onclick = fn; };
     on('bNew', () => this.newMap()); on('bOpen', () => $('fileIn').click()); on('bImport', () => $('fileIn').click()); on('bSave', () => this.saveProject());
     on('bExport', () => this.exportRbxmx(false)); on('bExportSel', () => this.exportRbxmx(true)); on('bSend', () => this.sendToStudio());
@@ -257,6 +262,7 @@ class App {
     on('bEAll', () => this.view.editPick(true)); on('bENone', () => this.view.editPick(false)); on('bEExit', () => this.editOff());
     $('mapName').onchange = e => this.setName(e.target.value); $('mapName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); };
     $('fileIn').onchange = e => { const f = e.target.files[0]; if (f) this.openFile(f); e.target.value = ''; };
+    $('libFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) this.library.importFiles(fs); };
     this.setTool('select'); this.setSnap(1);
   }
   setSnap(s) { this.view.grid_ = s; this.rows?.snap.refresh(); if (this.tools.name === 'sizes') this.tools.render(); }
@@ -275,6 +281,7 @@ class App {
     return {
       FILE: () => [it('New map', () => this.newMap()), it('Open project / import .rbxmx…', () => $('fileIn').click(), 'Ctrl+O'), it('Save project (.roulti)', () => this.saveProject(), 'Ctrl+S'), SEP,
         it('Export map .rbxmx', () => this.exportRbxmx(false), 'Ctrl+E'), it('Export selection .rbxmx', () => this.exportRbxmx(true)), it('Send to Studio (Studio Sync)', () => this.sendToStudio()), SEP,
+        it('Import into the library (.rbxmx, .glb, .obj, .fbx)…', () => $('libFile').click()), it('Save selection to the library', () => this.library.saveSelection()), it('Back up the library', () => this.library.backup()), SEP,
         it('Map name…', () => this.setName(prompt('Map name (the exported Folder gets this name)', this.name)))],
       EDIT: () => [it('Undo', () => this.undo(), 'Ctrl+Z'), it('Redo', () => this.redo(), 'Ctrl+Y'), SEP, it('Copy', () => this.copy(), 'Ctrl+C'), it('Cut', () => this.copy(true), 'Ctrl+X'), it('Paste', () => this.paste(), 'Ctrl+V'),
         it('Duplicate', () => this.duplicate(), 'Ctrl+D'), it('Delete', () => this.del(), 'Del'), SEP, it('Group as Model', () => this.group(), 'Ctrl+G'), it('Ungroup', () => this.ungroup(), 'Ctrl+U'), it('Select all', () => this.selectAll(), 'Ctrl+A'), SEP,
