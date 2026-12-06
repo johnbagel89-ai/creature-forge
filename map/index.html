@@ -33,6 +33,11 @@
    <div id="modes"></div>
    <div id="toolRows"></div>
   </div>
+  <div class="box hide" id="toolBox" data-pane="// TOOL OPTIONS"><div class="t"><span id="toolTitle">// TOOL</span></div><div id="toolOpts"></div></div>
+  <div class="box hide" id="editBox" data-pane="// ADVANCED EDIT"><div class="t">// ADVANCED EDIT</div>
+   <div class="row"><button id="bEAll">ALL</button><button id="bENone">NONE</button><button id="bEExit" class="pri">DONE (Tab)</button></div>
+   <div class="note">Each picked part shows 26 points: corners, edge middles, face middles. Click a point = pick (orange), Shift + click = more, drag empty space = box pick. MOVE the points with the gizmo: a face or corner point stretches the part from that side, a middle point slides it. Snap counts.</div>
+  </div>
   <div class="box" id="insertBox"><div class="t">// INSERT</div><div id="inserts" class="row"></div>
    <div class="note">New parts land where the middle of the view looks. Into the selected Model / Folder.</div></div>
   <div class="box" id="buildBox"><div class="t">// BUILD</div>
@@ -41,18 +46,13 @@
   </div>
   <div class="box" id="terrainBox"><div class="t">// TERRAIN</div><div id="terrainTools" class="row"></div>
    <div class="note">TERRAIN makes the ground (or GENERATE a biome). Then drag SCULPT brushes, click LAND shapes, click PATH points, drag SCATTER props.</div></div>
-  <div class="box hide" id="toolBox" data-pane="// TOOL OPTIONS"><div class="t"><span id="toolTitle">// TOOL</span></div><div id="toolOpts"></div></div>
-  <div class="box hide" id="editBox" data-pane="// ADVANCED EDIT"><div class="t">// ADVANCED EDIT</div>
-   <div class="row"><button id="bEAll">ALL</button><button id="bENone">NONE</button><button id="bEExit" class="pri">DONE (Tab)</button></div>
-   <div class="note">Each picked part shows 26 points: corners, edge middles, face middles. Click a point = pick (orange), Shift + click = more, drag empty space = box pick. MOVE the points with the gizmo: a face or corner point stretches the part from that side, a middle point slides it. Snap counts.</div>
-  </div>
   <div class="box" id="paintBox"><div class="t">// COLOR + MATERIAL</div><div id="paintIn"></div></div>
  </aside></div>
  <div id="center"><div class="dock" id="dockT"></div>
  <main id="view">
   <div id="vbar"></div><div id="sbar"></div><div id="qbar"></div>
   <div id="stats"></div>
-  <div id="hint">Right drag = look · middle drag = pan · wheel = zoom · WASD Q E = fly (Shift faster) · F = focus · Z = shading · Tab = ADVANCED EDIT</div>
+  <div id="hint">Right drag = look · middle drag = pan · wheel = zoom · WASD Q E = fly (Shift faster) · F = focus · Z = shading · Tab = ADVANCED EDIT · 1-9 = hotbar, ` = next category</div>
  </main><div class="dock" id="dockB"></div></div>
  <div class="dock" id="dockR"><aside class="side col" id="right" style="width:316px">
   <div class="box" id="explorerBox"><div class="t">// EXPLORER</div>

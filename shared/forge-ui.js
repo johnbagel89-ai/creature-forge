@@ -99,8 +99,9 @@ export function adv(host) { // an ADVANCED OPTIONS fold inside a box; returns wh
   host.appendChild(d); initAdv(d, boxKey(host.closest('.box'))); return d.lastChild;
 }
 export function section(host, title, open) { const b = document.createElement('div'); b.className = 'box'; b.innerHTML = `<div class="t">// ${esc(title)}</div>`; host.appendChild(b); initBox(b); if (open) b.classList.remove('closed'); return b; }
-export function showPane(b) { const dk = b.closest('.dock'); b.classList.remove('gone', 'hide'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
+export function showPane(b) { tabIn(b); const dk = b.closest('.dock'); b.classList.remove('gone', 'hide'); if (dk) $('app').classList.remove('no' + dk.id.slice(4)); if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
 export function flash(el) { // open every folded box around el, scroll to it, make it flash (the quick bar's jump)
+  tabIn(el.closest('.box'));
   for (let b = el.closest('.box'); b; b = b.parentElement.closest('.box')) { if (b.dataset.pane) showPane(b); else if (b.classList.contains('closed')) toggleBox(b.querySelector(':scope > .t')); }
   const d = el.closest('details'); if (d) d.open = true;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
@@ -435,6 +436,42 @@ export function quickBar(el) {
 }
 
 // ---------------------------------------------------------------- SETUP: call once the page's boxes are in place (and the 3D view, for onTheme)
+// ---------------------------------------------------------------- WORKSPACE TABS (game-style): tabs on top of a dock; each tab shows only its boxes
+// tabs: [[label, icon, [box ids]]]; ALL comes first. A box in no tab always shows (tool options, explorer...). The tab is remembered.
+let TABS = null, setTab = null;
+function tabIn(b) { if (b?.classList.contains('tabOut') && TABS) setTab(TABS.find(t => t[2].includes(b.id))?.[0] || 'ALL'); } // a box asked for: its tab opens
+export function dockTabs(host, tabs) {
+  const bar = document.createElement('div'); bar.id = 'dtabs'; host.prepend(bar); TABS = tabs;
+  const all = [['ALL', 'panes', null, 'Every panel'], ...tabs], listed = new Set(tabs.flatMap(t => t[2]));
+  setTab = name => {
+    const t = all.find(x => x[0] === name) || all[0]; UI.dtab = t[0]; saveUI();
+    for (const id of listed) $(id)?.classList.toggle('tabOut', !!t[2] && !t[2].includes(id));
+    for (const b of bar.children) b.classList.toggle('on', b.dataset.t === t[0]);
+  };
+  for (const [l, ic, , tip] of all) { const b = document.createElement('button'); b.dataset.t = l; b.innerHTML = icon(ic) + '<span>' + esc(l) + '</span>'; b.title = tip || l; b.onclick = () => setTab(l); bar.append(b); }
+  setTab(UI.dtab || 'ALL'); return setTab;
+}
+// ---------------------------------------------------------------- HOTBAR (game-style build bar at the bottom of the view)
+// cats: [[name, icon, [[key, label, icon, tip]]]]. o.pick(key) runs a slot, o.on(key) = is it the active one. Keys: 1-9 = a slot of the open
+// category (hb.key(n)), ` = next category (hb.next()). hb.show(key) opens the category holding key. Returns { draw, key, next, show }.
+export function hotbar(host, cats, o) {
+  const el = document.createElement('div'); el.id = 'hotbar'; host.append(el);
+  let cur = cats.some(c => c[0] === UI.hcat) ? UI.hcat : cats[0][0];
+  const cat = () => cats.find(c => c[0] === cur), go = n => { cur = n; UI.hcat = n; saveUI(); draw(); };
+  function draw() {
+    el.innerHTML = ''; const tabs = document.createElement('div'), slots = document.createElement('div'); tabs.className = 'hbTabs'; slots.className = 'hbSlots';
+    for (const [n, ic, list] of cats) { const b = document.createElement('button'); b.innerHTML = icon(ic) + '<span>' + esc(n) + '</span>'; b.className = n === cur ? 'on' : ''; if (list.some(x => o.on(x[0]))) b.classList.add('live'); b.title = n + ' (` = next category)'; b.onclick = () => go(n); tabs.append(b); }
+    cat()[2].forEach(([k, l, ic, tip], i) => { const b = document.createElement('button'); b.className = 'slot' + (o.on(k) ? ' on' : ''); b.innerHTML = (i < 9 ? `<i>${i + 1}</i>` : '') + icon(ic) + '<span>' + esc(l) + '</span>'; b.title = (tip || l) + (i < 9 ? `  [${i + 1}]` : ''); b.onclick = () => o.pick(k); slots.append(b); });
+    el.append(slots, tabs);
+  }
+  draw();
+  return {
+    draw, key(n) { const s = cat()[2][n - 1]; if (!s) return false; o.pick(s[0]); return true; },
+    next() { const i = cats.findIndex(c => c[0] === cur); go(cats[(i + 1) % cats.length][0]); say('HOTBAR: ' + cur); },
+    show(k) { const c = cats.find(c => c[2].some(x => x[0] === k)); if (c && c[0] !== cur) { cur = c[0]; UI.hcat = cur; } draw(); },
+  };
+}
+
 export function setup(o) {
   LS = o.key; say = o.say || say; SHUT = new Set(o.shut || []); CONTEXT = new Set(o.context || []); onTheme = o.onTheme || onTheme; onColour = o.onColour || onColour; // onColour(open): the colour popup opened / closed
   try { Object.assign(UI, JSON.parse(localStorage.getItem(LS + 'UI')) || {}); } catch (e) {}

@@ -1125,6 +1125,7 @@ function clearProps(T, kind) {
   T.app.status(`${gone.length} props removed`);
 }
 export const toolTitle = k => TOOLS[k].title;
+export const toolHelp = k => TOOLS[k].help || TOOLS[k].title;
 
 export class Tools {
   constructor(app) {
@@ -1172,7 +1173,7 @@ export class Tools {
     this.app.status(`PLACE: turn ${P.yaw}°, height ${P.dy > 0 ? '+' : ''}${P.dy} studs`); this.render(); this.refresh(); if (this.view.lastMove) this.hover(this.view.lastMove);
     return true;
   }
-  render() { this.opts.replaceChildren(); this.t.ui(this, this.cur); }
+  render() { this.opts.replaceChildren(); const tip = document.createElement('div'); tip.className = 'ttip'; tip.textContent = this.t.help.replace(/^[A-Z +]+: /, ''); this.opts.append(tip); this.t.ui(this, this.cur); }
   refresh() { if (this.name) this.t.preview?.(this, this.cur); }
   hover(e) { this.t?.hover?.(this, this.cur, e); }
   click(e) { this.t?.click?.(this, this.cur, e); }

@@ -134,3 +134,27 @@ button .ic{display:inline-block;vertical-align:-2px;margin-right:5px}
  .side{overflow:visible}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* WORKSPACE TABS: game-style tabs on top of the left dock (each shows only its boxes) */
+.tabOut{display:none!important}
+#dtabs{display:flex;flex-wrap:wrap;gap:4px;padding:6px;position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--faint)}
+#dtabs button{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 4px;min-height:0;font-size:9.5px;letter-spacing:.06em;border-radius:8px}
+#dtabs button .ic{width:18px;height:18px;margin:0}
+#dtabs button.on{background:var(--accent);color:var(--ink)}
+#dtabs button:hover:not(.on){transform:translateY(-1px)}
+/* HOTBAR: game-style build bar at the bottom of the view */
+#hotbar{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:5px;max-width:calc(100% - 120px);pointer-events:none}
+#hotbar>div{pointer-events:auto;display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#hotbar .hbTabs button{min-height:0;padding:3px 9px;font-size:10px;border-radius:12px;display:flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+#hotbar .hbTabs button .ic{width:13px;height:13px;margin:0}
+#hotbar .hbTabs button.on{background:var(--accent);color:var(--ink)}
+#hotbar .hbTabs button.live:not(.on){box-shadow:inset 0 -2px 0 var(--accent)}
+#hotbar .hbSlots{background:color-mix(in srgb,var(--ink) 70%,transparent);padding:5px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#hotbar .slot{position:relative;width:58px;height:58px;min-height:0;padding:4px 2px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:9px;font-size:8.5px;line-height:1.05;background:var(--panel);border:2px solid transparent;transition:transform .12s}
+#hotbar .slot .ic{width:22px;height:22px;margin:0}
+#hotbar .slot span{max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hotbar .slot i{position:absolute;top:2px;left:4px;font-style:normal;font-size:9px;opacity:.55}
+#hotbar .slot:hover{transform:translateY(-4px) scale(1.06)}
+#hotbar .slot.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,var(--panel))}
+#hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* one line: the hotbar sits above it (all keys: ? ) */
+#hotbar .hbSlots{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+#hotbar .slot{flex:none}

@@ -5,7 +5,7 @@ import { View } from './view.js';
 import { Explorer, Properties } from './ui.js';
 import { writeRbxmx, readRbxmx } from './rbxmx.js';
 import * as store from './store.js';
-import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle } from './tools.js';
+import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle, toolHelp } from './tools.js';
 import { Terrain, terrainSelfTest } from './terrain.js';
 import { genSelfTest } from './terragen.js';
 import { decorSelfTest } from './decor.js';
@@ -17,12 +17,16 @@ import * as K from '../../shared/forge-ui.js';
 const TEST = location.pathname.includes('-test');
 const $ = id => document.getElementById(id);
 
+// HOTBAR categories (game-style build bar): tool keys in each; a tool in none goes to BUILD / SHAPE / LAND by its kind
+const HOT = [['BUILD', 'wall', ['wall', 'tile', 'windows', 'roof', 'cut', 'join', 'paint', 'measure']], ['SHAPE', 'bevel', ['bevel', 'repeat', 'mirror', 'sizes', 'roughen', 'optimize']], ['ADD', 'add', []],
+  ['LAND', 'world', ['terrain', 'sculpt', 'land', 'path', 'cave']], ['NATURE', 'tree', ['decor', 'scatter', 'grass', 'cap']], ['ROCKS', 'cube', ['rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'cliff']], ['SKY + WATER', 'vfx', ['water', 'light']]];
+const HOT_IC = { rocks: 'cube', pillars: 'block', slabs: 'tile', boulders: 'ball', pebbles: 'scatter', cliff: 'roof', grass: 'feather', cap: 'shape', light: 'vfx', water: 'fin', optimize: 'shield', roughen: 'mutate', decor: 'tree', terrain: 'world', sculpt: 'pencil', land: 'shape', path: 'chain', cave: 'eye', scatter: 'scatter', sizes: 'size' }; // hotbar icons where the title has none
 const INSERTS = { // label -> [Shape, Size, icon]
   BLOCK: ['Block', [4, 1, 2], 'cube'], WEDGE: ['Wedge', [4, 1, 2], 'wedge'], CORNER: ['CornerWedge', [2, 2, 2], 'corner'], CYLINDER: ['Cylinder', [2, 2, 2], 'cylinder'], BALL: ['Ball', [2, 2, 2], 'ball'],
 };
 const MODES = [['select', 'SELECT', 'Esc / Ctrl+1: click parts, drag empty space = box select'], ['move', 'MOVE', 'G / Ctrl+2'], ['rotate', 'TURN', 'R / Ctrl+4: drag a ring, Shift = no snap'], ['scale', 'SIZE', 'T / Ctrl+3: the grabbed end moves (Ctrl = both ends), Shift = no snap']];
 const SHADES = [['render', 'RENDERED'], ['wire', 'WIREFRAME'], ['solid', 'SOLID'], ['sil', 'SILHOUETTE']]; // pie order: top, left, right, bottom
-const KEYS = [['Tab', 'ADVANCED EDIT on / off (points on the selected parts)'], ['Z (hold)', 'shading wheel: RENDERED / WIREFRAME / SOLID / SILHOUETTE'], ['G / R / T', 'gizmo MOVE / TURN / SIZE'], ['Esc', 'step back: tool, points, selection'],
+const KEYS = [['1 - 9', 'HOTBAR: pick a slot of the open category'], ['` (back-tick)', 'HOTBAR: next category'], ['R / [ / ] (placing)', 'turn 15° / lower / raise what you place'], ['Tab', 'ADVANCED EDIT on / off (points on the selected parts)'], ['Z (hold)', 'shading wheel: RENDERED / WIREFRAME / SOLID / SILHOUETTE'], ['G / R / T', 'gizmo MOVE / TURN / SIZE'], ['Esc', 'step back: tool, points, selection'],
   ['Shift (while dragging)', 'no snap'], ['Ctrl (SIZE drag)', 'both ends move'], ['Right drag', 'look around'], ['Middle drag', 'pan'], ['Wheel', 'zoom to the pointer'], ['W A S D Q E', 'fly (Shift = fast)'], ['F / double-click', 'focus'],
   ['Click', 'select (a part in a Model selects the Model; Alt = the part)'], ['Shift / Ctrl + click', 'add to the selection'], ['Ctrl+Z / Ctrl+Y', 'undo / redo'], ['Ctrl+C / X / V / D', 'copy / cut / paste / duplicate'], ['Del', 'delete'],
   ['Ctrl+G / Ctrl+U', 'group as Model / ungroup'], ['Ctrl+A', 'select all'], ['Ctrl+E', 'export .rbxmx'], ['Ctrl+S', 'save project'], ['Ctrl+O', 'open'], ['Enter', 'APPLY the tool on the selection'], ['?', 'this sheet']];
@@ -152,6 +156,7 @@ class App {
   setTool(t) {
     const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t) || TERRAIN_TOOLS.includes(t);
     if (build) { this.editOff(); this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
+    this.hotbar?.show(t);
     for (const b of document.querySelectorAll('#modes button[data-t], #sbar button[data-t], #build button, #buildSel button, #terrainTools button')) b.classList.toggle('on', b.dataset.t === t);
   }
   // ADVANCED EDIT (Tab): points on the selected parts
@@ -238,7 +243,13 @@ class App {
     };
     $('toolRows').append(this.rows.space, this.rows.snap, this.rows.rsnap);
     for (const k of [...Object.keys(INSERTS), 'MODEL', 'FOLDER']) $('inserts').append(mk(k, () => this.insert(k), { ic: INSERTS[k]?.[2] || k.toLowerCase() }));
-    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS], ['terrainTools', TERRAIN_TOOLS]]) for (const t of list) $(grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: K.iconKey(toolTitle(t)) }));
+    // game-style organizing: workspace tabs on the left dock + the hotbar at the bottom of the view (the boxes below stay too)
+    K.dockTabs($('left'), [['BUILD', 'wall', ['insertBox', 'buildBox'], 'Parts, build tools'], ['WORLD', 'world', ['terrainBox'], 'Terrain, nature, rocks, water'], ['PAINT', 'paint', ['paintBox'], 'Colour, materials, swatches, palettes'], ['FILE', 'file', ['fileBox'], 'Open, save, export, Studio']]);
+    const seen = new Set(HOT.flatMap(c => c[2])), cats = HOT.map(([n, ic, list]) => [n, ic, list.slice()]);
+    for (const t of [...CLICK_TOOLS, ...SELECTION_TOOLS, ...TERRAIN_TOOLS]) if (!seen.has(t)) cats[TERRAIN_TOOLS.includes(t) ? 3 : SELECTION_TOOLS.includes(t) ? 1 : 0][2].push(t);
+    const slots = cats.map(([n, ic, list]) => [n, ic, n === 'ADD' ? [...Object.keys(INSERTS), 'MODEL', 'FOLDER'].map(k => ['ins:' + k, k, INSERTS[k]?.[2] || k.toLowerCase(), 'Insert a ' + k.toLowerCase() + ' where the view looks']) : list.filter(t => toolTitle && [...CLICK_TOOLS, ...SELECTION_TOOLS, ...TERRAIN_TOOLS].includes(t)).map(t => [t, toolTitle(t), HOT_IC[t] || K.iconKey(toolTitle(t)) || 'tools', toolHelp(t)])]);
+    this.hotbar = K.hotbar($('view'), slots, { pick: k => (k.startsWith('ins:') ? this.insert(k.slice(4)) : this.tools.name === k ? this.setTool('select') : this.setTool(k)), on: k => this.tools?.name === k }); if (K.UI.noHot) $('hotbar').style.display = 'none';
+    for (const [grp, list] of [['build', CLICK_TOOLS], ['buildSel', SELECTION_TOOLS], ['terrainTools', TERRAIN_TOOLS]]) for (const t of list) $(grp).append(mk(toolTitle(t), () => (this.tools.name === t ? this.setTool('select') : this.setTool(t)), { t, ic: HOT_IC[t] || K.iconKey(toolTitle(t)) }));
     const on = (id, fn) => { $(id).onclick = fn; };
     on('bNew', () => this.newMap()); on('bOpen', () => $('fileIn').click()); on('bImport', () => $('fileIn').click()); on('bSave', () => this.saveProject());
     on('bExport', () => this.exportRbxmx(false)); on('bExportSel', () => this.exportRbxmx(true)); on('bSend', () => this.sendToStudio());
@@ -272,6 +283,7 @@ class App {
         it('Grid', () => this.toggleGrid(), '', () => this.view.gridOn !== false),
         it('Show see-through parts', () => { this.showHidden = !this.showHidden; this.view.resyncAll(); }, '', () => this.showHidden), SEP,
         it('View buttons (top left)', () => { K.UI.noVbar = !K.UI.noVbar; $('vbar').style.display = K.UI.noVbar ? 'none' : ''; K.saveUI(); }, '', () => !K.UI.noVbar),
+        it('Hotbar (bottom)', () => { K.UI.noHot = !K.UI.noHot; $('hotbar').style.display = K.UI.noHot ? 'none' : ''; K.saveUI(); }, '`', () => !K.UI.noHot),
         it('Quick bar (icons over the selection)', () => { K.UI.noQbar = !K.UI.noQbar; K.saveUI(); this.renderQbar(); }, '', () => !K.UI.noQbar)],
       WINDOW: () => K.windowItems(),
       PREFERENCES: () => [it('Theme…', () => K.toggleTheme()), SEP, { l: 'Snap', sub: () => K.rowItems(this.rows.snap) }, { l: 'Rotate snap', sub: () => K.rowItems(this.rows.rsnap) }, { l: 'Gizmo space', sub: () => K.rowItems(this.rows.space) }],
@@ -284,6 +296,8 @@ class App {
       if (e.target.matches?.('input,select,textarea')) return;
       const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
       if (this.tools.key(e)) { e.preventDefault(); return; }
+      if (!c && !e.altKey && /^[1-9]$/.test(e.key) && this.hotbar.key(+e.key)) { e.preventDefault(); return; } // hotbar slots
+      if (!c && e.key === '`') { e.preventDefault(); this.hotbar.next(); return; }
       const act = c ? { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), c: () => this.copy(), x: () => this.copy(true), v: () => this.paste(), d: () => this.duplicate(),
         g: () => this.group(), u: () => this.ungroup(), a: () => this.selectAll(), e: () => this.exportRbxmx(false), s: () => this.saveProject(), o: () => $('fileIn').click(),
         1: () => this.setTool('select'), 2: () => this.setTool('move'), 3: () => this.setTool('scale'), 4: () => this.setTool('rotate') }[k]

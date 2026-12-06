@@ -181,7 +181,7 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
    <div id="layerList"></div>
    <div id="layerProps"></div>
   </div>
-  <div class="box"><div class="t">// REFERENCE IMAGE</div>
+  <div class="box" id="refBox"><div class="t">// REFERENCE IMAGE</div>
    <div class="row"><span class="cap">VIEW</span><span id="refViewRow" class="row"></span></div>
    <div class="row"><button id="bRefLoad">LOAD IMAGE</button><button id="bRefClear" class="warn">CLEAR</button></div>
    <input type="file" id="fRef" accept="image/*" class="hide"><input type="file" id="fDecal" accept="image/*" class="hide">
@@ -3159,6 +3159,9 @@ function themeView(c) { // the theme in the 3D view: background + grid lines
 }
 K.setup({ key: LS, say, shut: SHUT, context: ['// PART CREATOR', '// ADD', '// PAINT', '// LOOP CUT'], onTheme: themeView, onColour: on => { S.picking = on; rebuild(); } }); // selection tint hides while picking a colour
 if (!UI.layout) for (const c of ['noL', 'noR']) if (UI[c]) $('app').classList.add(c); // a dock hidden before layouts were saved
+// game-style workspace tabs on the left dock (TOOLS always shows; ALL = every panel)
+K.dockTabs($('left'), [['BUILD', 'creature', ['creBox', 'addBox', 'cutBox', 'editBox'], 'Creature, add parts, loop cut, points'], ['LOOK', 'paint', ['paintBox', 'colBox', 'patBox', 'vfxBox'], 'Paint, colours + variants, patterns, VFX'],
+  ['MOVE', 'poses', ['poseBox'], 'Poses + animation'], ['CHECK', 'compare', ['cmpBox', 'refBox', 'histBox'], 'Compare, reference image, history'], ['FILE', 'file', ['fileBox'], 'Open, save, export']]);
 
 // ---------------------------------------------------------------- SHADING (hold Z): RENDERED / SOLID / WIREFRAME / SILHOUETTE
 const SHADES = [['render', 'Rendered'], ['solid', 'Solid'], ['wire', 'Wireframe'], ['sil', 'Silhouette']];
