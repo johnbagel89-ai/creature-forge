@@ -9,6 +9,7 @@ import { MATERIALS, threeMaterial, texStuds } from './materials.js';
 import { geometry } from './view.js';
 import * as K from '../../shared/forge-ui.js';
 import { setCustomPalettes } from './studio.js';
+import { HTEX_NAMES, htexBase, htexPNG } from './housetex.js';
 
 export const GFOLDER = 'UltiBuild_GlobalMaterials', GTAG = 'UltiBuildGlobal_', GATTR = 'UltiBuildGlobal';
 const ALL = { color: true, material: true, transparency: true, reflectance: true, castShadow: true };
@@ -104,7 +105,7 @@ export class Paint {
   link(parts, g) { this.unlink(parts); const id = g.attrs.Id, lk = this.globalLook(g); for (const n of parts) { this.doc.set(n, 'a:' + GATTR, id); this.doc.set(n, 'tags', [...n.tags, GTAG + id]); this.write(n, lk, ALL); } }
   write(n, lk, f) {
     const d = this.doc;
-    if (f.color) d.set(n, 'p:Color', lk.Color.slice()); if (f.material) d.set(n, 'p:Material', lk.Material);
+    if (f.color) d.set(n, 'p:Color', lk.Color.slice()); if (f.material) { d.set(n, 'p:Material', lk.Material); d.set(n, 'p:MaterialVariant', undefined); }
     if (f.transparency) d.set(n, 'p:Transparency', lk.Transparency); if (f.reflectance) d.set(n, 'p:Reflectance', lk.Reflectance); if (f.castShadow) d.set(n, 'p:CastShadow', lk.CastShadow);
   }
   // json for a new part made by a tool: global link or shade variety from its LOOK row
@@ -123,6 +124,11 @@ export class Paint {
     const parts = this.targets(); for (const n of parts) this.write(n, lk, f);
     if (!g) this.unlink(parts); // painted by hand: no longer follows its global
     return parts;
+  }
+  variant(v) {
+    const ps = this.doc.partsUnder(this.app.selected()); if (!ps.length) return this.app.status('Select parts to texture');
+    this.doc.run(v ? 'Texture ' + v : 'No texture', () => { for (const n of ps) { if (v) this.doc.set(n, 'p:Material', htexBase(v)); this.doc.set(n, 'p:MaterialVariant', v || undefined); } });
+    this.app.status(v ? `${v} on ${ps.length} parts` : 'Texture removed');
   }
   paint(f, label, force) {
     this.refresh(true);
@@ -223,6 +229,10 @@ export class Paint {
     mb.append(el('div', 'note', 'T = TRANSPARENCY   R = REFLECTANCE'));
     const shB = btn('CASTS SHADOW', () => { S.CastShadow = !S.CastShadow; this.paint({ castShadow: true }, 'Cast shadow ' + (S.CastShadow ? 'on' : 'off')); }, '');
     mb.append(row('SHADOW', shB)); L(() => shB.classList.toggle('on', S.CastShadow));
+    // HOUSE TEXTURES: Bloxburg-style surfaces = Roblox MaterialVariants (the part keeps its colour; the material becomes the variant's base)
+    const hb = K.section(host, 'HOUSE TEXTURES'), hg = el('div', 'pMats');
+    hg.append(...HTEX_NAMES.map(v => { const c = el('button', 'pMat'), img = el('img'); img.src = htexPNG(v, 'color'); img.alt = ''; c.append(img, el('span', null, v.toUpperCase())); c.title = `${v}: MaterialVariant on ${htexBase(v)}`; c.onclick = () => this.variant(v); return c; }));
+    hb.append(hg, row(null, btn('NO TEXTURE', () => this.variant(null), 'sm', 'Back to the plain Roblox material')), el('div', 'note', 'Exports as MaterialVariants (folder RoUltiMaterials; SEND TO STUDIO puts them in MaterialService). Upload the pictures in Studio: HOUSE > TEXTURES PNG.'));
 
     // MORE: shade variety, select by look, replace everywhere, gradient
     const more = K.section(host, 'MORE'), V = this.vary;

@@ -6,13 +6,14 @@ import * as THREE from 'three';
 import { MATERIALS } from './materials.js';
 import { Doc } from './doc.js';
 import { cfToMatrix, matrixToCF, LIGHT_DEF } from './view.js';
+import { FX_DEF, FX_PRESETS } from './postfx.js';
 import * as M from './build.js';
 import { setBoxIcon, iconKey, showPane, icon } from '../../shared/forge-ui.js';
 import { TMATS, TMAT_NAMES, BIOMES, SHAPES, SCATTER_KINDS, WATER, newData, brush, ramp, stamp, autoPaint, heightmap, carve, scatterSpots, prop, heightAt, BLOXY_DEF, bloxyOpts } from './terrain.js';
 import { GEN, PRESETS, BASES, MASKS, EDGES, presetKind, runGen, surprise, paintLayers, wetness, leavesOf, rng } from './terragen.js';
 import { PALETTES, CAPS, rockCluster, waterLayers, zNudge, part as studioPart, capPlate, cliffStack, CLIFF_DEF, mossStroke, MOSS_MAX, SPAM, SPAM_DEF, hiddenParts } from './studio.js';
 import { LIB_TOOLS } from './library.js';
-import { HOUSE_TOOLS } from './house.js';
+import { HOUSE_TOOLS, dragBuild } from './house.js';
 import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
@@ -43,9 +44,9 @@ const BLOXY_PRESETS = { // name -> height-map preset + part settings
 };
 const TOOLS = {
   // ---------------- click tools
-  wall: {
+  wall: dragBuild({
     title: 'WALL', clicks: true,
-    help: 'WALL: click a start point, then click again to place a wall. The next wall starts at its end. Right-click or Esc ends the chain. Ctrl = straight, Shift = off the grid.',
+    help: 'WALL: drag to draw a wall (or click a start, click the end). The next wall starts at its end. Right-click or Esc ends the chain. Ctrl = straight, Shift = off the grid.',
     s: { h: 8, t: 1, look: { Color: [214, 214, 208], Material: 'SmoothPlastic' } },
     ui(T, s) { T.chips('HEIGHT', s, 'h', [4, 8, 10, 12, 16], null, true); T.chips('THICK', s, 't', [0.5, 1, 2], null, true); T.look('LOOK', s.look); T.note('Corners join with seamless wedges. Walls go in the Walls folder.'); },
     point(T, s, e) {
@@ -86,7 +87,7 @@ const TOOLS = {
       if (closes) { T.st = {}; T.view.ghost([]); T.app.status('Loop closed. Click to start a new wall'); } else st.last = p;
     },
     cancel(T) { if (!T.st.last) return false; T.st = {}; T.view.ghost([]); T.app.status('Chain ended. Click to start a new wall'); return true; },
-  },
+  }, 'last'),
 
   tile: {
     title: 'TILE', clicks: true,
@@ -847,7 +848,7 @@ const TOOLS = {
   },
   light: {
     title: 'LIGHT', terrain: true,
-    help: 'LIGHT: move the sun to see the Roblox textures (bumps, shine). Viewer only; COPY LIGHTING LINE sets Studio to match.',
+    help: 'LIGHT: sun, sky, fog + SHADERS (ReShade-style: occlusion, bloom, colour grade, vignette, depth of field). COPY LIGHTING LINE sets Studio to match.',
     s: {},
     preview(T) { T.view.applyLight(); },
     ui(T) {
@@ -862,8 +863,26 @@ const TOOLS = {
       T.fold('ADVANCED OPTIONS', () => {
         T.slider('SUN', L, 'sun', 0, 2, 0.05); T.slider('AMBIENT', L, 'amb', 0, 2, 0.05); T.slider('SHINE', L, 'env', 0, 1.5, 0.05); T.slider('EXPOSURE', L, 'exp', 0.4, 2, 0.05);
       });
-      T.buttons(['COPY LIGHTING LINE', () => { navigator.clipboard.writeText(lightingLua(L)).then(() => T.app.status('Copied: paste it in the Studio command bar, press Enter'), () => T.app.status('Copy failed')); }, 'sm pri']);
+      this.shaders(T);
+      T.buttons(['COPY LIGHTING LINE', () => { navigator.clipboard.writeText(lightingLua(L) + ' ' + T.view.fx.lua(a => `Color3.fromRGB(${a.join(', ')})`)).then(() => T.app.status('Copied: paste it in the Studio command bar, press Enter'), () => T.app.status('Copy failed')); }, 'sm pri']);
       T.note('Textures: Roblox\'s own material packs. Low sun (TIME 7 or 17) shows the bumps best. SKY swaps the editor background for the sky colour.');
+    },
+    // SHADERS: ReShade-style stack. Roblox gets Bloom / ColorCorrection / DepthOfField / SunRays; occlusion, vibrance, split tone, vignette, sharpen, grain stay editor-only
+    shaders(T) {
+      const F = T.view.fx, s = F.s, set = o => { Object.assign(s, o); F.apply(); T.render(); };
+      const pre = Object.keys(FX_PRESETS).map(k => btn(k, () => set({ ...FX_DEF, ...FX_PRESETS[k] }), 'sm'));
+      T.row('SHADERS', ...pre);
+      T.chips('EFFECTS', s, 'on', [false, true], ['OFF', 'ON']);
+      if (!s.on) return T.note('SHADERS: pick a look above, or ON to tune every effect like ReShade.');
+      const sl = (label, key, lo, hi, st) => { const r = T.slider(label, s, key, lo, hi, st); r.querySelectorAll('input').forEach(i => i.addEventListener('input', () => F.apply())); return r; };
+      T.fold('LIGHT + SHADOW', () => { sl('OCCLUSION', 'ao', 0, 1.5, 0.05); sl('BLOOM', 'bloom', 0, 2, 0.05); sl('BLOOM SIZE', 'bloomSize', 0, 1, 0.05); sl('BLOOM FROM', 'bloomThresh', 0, 1, 0.05); sl('SUN RAYS', 'rays', 0, 1, 0.05); }, true);
+      T.fold('COLOUR', () => {
+        sl('BRIGHTNESS', 'bright', -0.3, 0.3, 0.01); sl('CONTRAST', 'contrast', -0.5, 0.5, 0.01); sl('SATURATION', 'sat', -1, 1, 0.01); sl('VIBRANCE', 'vibrance', -1, 1, 0.01);
+        sl('WARMTH', 'temp', -1, 1, 0.01); sl('TINT', 'tint', -1, 1, 0.01);
+        T.row('SPLIT TONE', T.color(s.shadow, v => set({ shadow: v })), T.color(s.high, v => set({ high: v }))); sl('SPLIT', 'split', 0, 1, 0.01);
+      }, true);
+      T.fold('LENS', () => { sl('VIGNETTE', 'vignette', 0, 1, 0.01); sl('SHARPEN', 'sharpen', 0, 1, 0.01); sl('GRAIN', 'grain', 0, 1, 0.01); sl('COLOUR FRINGE', 'ca', 0, 1, 0.01); sl('DEPTH BLUR', 'dof', 0, 1, 0.01); sl('FOCUS AT', 'focus', 5, 300, 1); });
+      T.note('Studio gets BLOOM, BRIGHTNESS / CONTRAST / SATURATION / WARMTH (ColorCorrection), DEPTH BLUR and SUN RAYS. OCCLUSION, VIBRANCE, SPLIT TONE, VIGNETTE, SHARPEN, GRAIN, FRINGE are only for the editor and screenshots.');
     },
   },
 };

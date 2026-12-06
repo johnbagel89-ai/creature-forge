@@ -3,16 +3,18 @@
 // Tree: Folder Houses > Model House (RoUltiHouse, Base, Storey) > Model "Floor N" (Level, FloorY) > Model room (HouseRoom, Rect) > parts.
 import * as THREE from 'three';
 import * as M from './build.js';
+import { HTEX_NAMES, htexBase, htexPNG } from './housetex.js';
+import { zip } from '../../shared/forge-ui.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const fmt = v => +(+v).toFixed(2);
 const RED = 0xff5a4e;
-export const ROOM_TYPES = { // floor look, wall look
-  LIVING: [[150, 110, 75, 'WoodPlanks'], [226, 220, 206, 'Plaster']], KITCHEN: [[222, 222, 216, 'CeramicTiles'], [236, 232, 220, 'Plaster']],
-  BEDROOM: [[168, 150, 140, 'Carpet'], [205, 215, 226, 'Plaster']], BATH: [[235, 240, 245, 'CeramicTiles'], [225, 238, 240, 'CeramicTiles']],
-  SHOP: [[190, 190, 185, 'Concrete'], [232, 232, 226, 'SmoothPlastic']], STORAGE: [[140, 140, 135, 'Concrete'], [170, 165, 155, 'Brick']], HALL: [[160, 120, 85, 'WoodPlanks'], [226, 220, 206, 'Plaster']],
+export const ROOM_TYPES = { // floor look, wall look: [r, g, b, Material, HOUSE texture (MaterialVariant) or none]
+  LIVING: [[150, 110, 75, 'WoodPlanks', 'WidePlank'], [226, 220, 206, 'Plaster']], KITCHEN: [[222, 222, 216, 'CeramicTiles', 'Checker'], [236, 232, 220, 'Plaster']],
+  BEDROOM: [[168, 150, 140, 'Carpet'], [205, 215, 226, 'Plaster']], BATH: [[235, 240, 245, 'CeramicTiles', 'HexTile'], [225, 238, 240, 'CeramicTiles', 'SubwayTile']],
+  SHOP: [[190, 190, 185, 'Concrete'], [232, 232, 226, 'SmoothPlastic']], STORAGE: [[140, 140, 135, 'Concrete'], [170, 165, 155, 'Brick']], HALL: [[160, 120, 85, 'WoodPlanks', 'Herringbone'], [226, 220, 206, 'Plaster', 'Wainscot']],
 };
-const lookOf = a => ({ Color: a.slice(0, 3), Material: a[3] });
+const lookOf = a => ({ Color: a.slice(0, 3), Material: a[4] ? htexBase(a[4]) : a[3], ...(a[4] ? { MaterialVariant: a[4] } : {}) });
 const up = (n, attr) => { for (let p = n; p; p = p.parent) if (p.attrs?.[attr] !== undefined) return p; return null; };
 export const houseOf = n => up(n, 'RoUltiHouse'), roomOf = n => up(n, 'HouseRoom'), levelNode = n => up(n, 'Level');
 const rectOf = r => String(r.attrs.Rect).split(',').map(Number);
@@ -130,12 +132,24 @@ function opening(kind) {
   };
 }
 
+// Bloxburg-style building: press, drag, release = one piece (click, click still works). key = the tool's start point in T.st.
+// After a drag, pressing away from the chain end starts a new chain.
+export function dragBuild(t, key) {
+  t.down = function (T, s, e) {
+    if (T.st[key] && T.st.dragged) { const q = this.point(T, s, e), p = q?.p || q; if (p?.isVector3 && p.distanceTo(T.st[key]) > 1.5) { T.st = {}; T.view.ghost([]); } }
+    const fresh = !T.st[key], dragged = T.st.dragged; if (fresh) this.click(T, s, e); Object.assign(T.st, { down: [e.clientX, e.clientY], fresh, dragged });
+  };
+  t.drag = function (T, s, e) { this.hover(T, s, e); };
+  t.up = function (T, s, e) { const d = T.st.down, moved = !!d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6; if (T.st.fresh && !moved) return; this.click(T, s, e); if (moved) T.st.dragged = true; };
+  return t;
+}
+
 // ---- HOUSE box rows shared by the tools
 function floorRow(T) { const H = T.app.house; T.chips('FLOOR', H, 'level', [1, 2, 3, 4], ['1', '2', '3', '4']); T.chips('STOREY', H, 'storey', [10, 12, 14, 16], null, true); }
 function syncView(T) { const k = JSON.stringify(T.app.house); if (k !== T.app.houseKey) { T.app.houseKey = k; T.app.view.resyncAll(); } } // cutaway settings changed: redraw
 
 export const HOUSE_TOOLS = {
-  room: {
+  room: dragBuild({
     title: 'ROOM', clicks: true, house: true,
     help: 'ROOM: click one corner, then the opposite one: a floor and walls go up one storey. Rooms that touch share walls. Pick the FLOOR first. Shift = off the grid.',
     s: { type: 'LIVING', thick: 1, grid: 2, ceiling: false },
@@ -182,7 +196,35 @@ export const HOUSE_TOOLS = {
       T.st = {}; T.view.ghost([]); T.app.status(`${room.name} built. Click for the next room, or DOOR / WINDOW / STAIRS`);
     },
     cancel(T) { if (!T.st.a) return false; T.st = {}; T.view.ghost([]); T.app.status('ROOM: click the first corner'); return true; },
-  },
+  }, 'a'),
+  fence: dragBuild({
+    title: 'RAILING', clicks: true, house: true,
+    help: 'RAILING: drag (or click, click) along a porch, deck or yard: posts, rails and balusters. It chains on from the end; right-click or Esc ends. Ctrl = straight, Shift = off the grid.',
+    s: { style: 'railing', h: 3, gap: 6, look: { Color: [238, 236, 230], Material: 'SmoothPlastic' } },
+    ui(T, s) { T.chips('STYLE', s, 'style', ['railing', 'picket', 'posts', 'panel'], ['RAILING', 'PICKET', 'POSTS', 'GLASS']); T.chips('HEIGHT', s, 'h', [2, 3, 4, 6], null, true); T.chips('POST GAP', s, 'gap', [4, 6, 8, 12], null, true); T.look('LOOK', s.look); },
+    point(T, s, e) {
+      let p; if (T.st.y === undefined) { const h = T.pick(e), tp = T.app.terrain.hit(e); p = h && h.normal.y > 0.7 ? h.point.clone() : tp || T.ground(e, 0); } else p = T.ground(e, T.st.y);
+      if (!p) return null; if (!e.shiftKey) { const g = T.step(); p.x = Math.round(p.x / g) * g; p.z = Math.round(p.z / g) * g; }
+      const a = T.st.a; if (e.ctrlKey && a) { if (Math.abs(p.x - a.x) > Math.abs(p.z - a.z)) p.z = a.z; else p.x = a.x; } return p;
+    },
+    pieces(a, b, s) { // [piece, glass?]
+      const d = b.clone().sub(a); d.y = 0; const L = d.length(); if (L < 0.5) return [];
+      const X = d.divideScalar(L), Y = V(0, 1, 0), F = { p: a.clone().add(b).multiplyScalar(0.5).setY(a.y), X, Y, Z: X.clone().cross(Y) }, h = s.h, out = [], put = (size, c, g) => out.push([M.place(F, M.box(size, c)), g]);
+      const n = Math.max(1, Math.ceil(L / s.gap)); for (let i = 0; i <= n; i++) put([0.5, h + 0.3, 0.5], V(-L / 2 + i * L / n, (h + 0.3) / 2, 0));
+      if (s.style === 'posts') return out;
+      if (s.style === 'panel') { put([L, h - 0.4, 0.15], V(0, h / 2, 0), true); put([L, 0.25, 0.4], V(0, h, 0)); return out; }
+      if (s.style === 'picket') { for (const y of [h * 0.3, h * 0.7]) put([L, 0.2, 0.15], V(0, y, -0.15)); for (let x = -L / 2 + 0.6; x < L / 2 - 0.3; x += 0.9) put([0.5, h, 0.12], V(x, h / 2, 0)); return out; }
+      put([L, 0.25, 0.45], V(0, h, 0)); put([L, 0.2, 0.3], V(0, 0.4, 0)); for (let x = -L / 2 + 0.8; x < L / 2 - 0.4; x += 0.8) put([0.18, h - 0.6, 0.18], V(x, (h + 0.4) / 2, 0)); return out;
+    },
+    hover(T, s, e) { const p = this.point(T, s, e); if (!p) return T.view.ghost([]); const ps = T.st.a ? this.pieces(T.st.a, p, s) : []; T.view.ghost([T.dot(p), ...ps.map(([q]) => q)]); if (T.st.a) T.app.status(`RAILING ${fmt(p.distanceTo(T.st.a))} studs · ${ps.length} parts`); },
+    click(T, s, e) {
+      const p = this.point(T, s, e); if (!p) return; if (!T.st.a) { T.st.a = p; T.st.y = p.y; return T.app.status('RAILING: drag or click to the end'); }
+      const ps = this.pieces(T.st.a, p, s); if (!ps.length) return;
+      T.doc.run('Railing', () => { const m = T.doc.add({ c: 'Model', n: 'Railing' }, T.folder('Props')); for (const [q, g] of ps) T.addPart(m, g ? 'Glass' : 'Rail', q, g ? { Color: [170, 205, 230], Material: 'Glass', Transparency: 0.6 } : s.look); });
+      T.st.a = p; T.app.status(`Railing: ${ps.length} parts. Keep going; right-click / Esc ends`);
+    },
+    cancel(T) { if (!T.st.a) return false; T.st = {}; T.view.ghost([]); T.app.status('RAILING: start a new line'); return true; },
+  }, 'a'),
   door: opening('door'),
   hwindow: opening('window'),
   stairs: {
@@ -215,7 +257,7 @@ export const HOUSE_TOOLS = {
   house: {
     title: 'HOUSE', house: true,
     help: 'HOUSE: floors and cutaway views, AUTO ROOF, trims, room looks and furniture ideas for the selected house or rooms (none selected = every house).',
-    s: { kind: 'gable', angle: 30, over: 1, wall: { Color: [226, 220, 206], Material: 'Plaster' }, floor: { Color: [150, 110, 75], Material: 'WoodPlanks' }, trim: { Color: [238, 236, 230], Material: 'SmoothPlastic' } },
+    s: { kind: 'gable', angle: 30, over: 1, wall: { Color: [226, 220, 206], Material: 'Plaster' }, floor: { Color: [150, 110, 75], Material: 'WoodPlanks' }, trim: { Color: [238, 236, 230], Material: 'SmoothPlastic' }, wallTex: '', floorTex: '' },
     targets(T) { // { houses, rooms } from the selection
       const sel = T.app.selected(); let rs = [], hs = [];
       for (const n of sel) { const r = roomOf(n); if (r) rs.push(r); else if (n.attrs.Level !== undefined || n.attrs.RoUltiHouse || n.name === 'Houses') rs.push(...[...T.doc.walk(n)].filter(k => k.attrs.HouseRoom)); }
@@ -233,7 +275,11 @@ export const HOUSE_TOOLS = {
         T.buttons(['AUTO ROOF', () => this.roof(T, s), 'sm pri']); T.note('Roofs the top floor of each house (replaces its old auto roof).');
       }, true);
       T.fold('TRIMS', () => { T.look('TRIM', s.trim); T.buttons(['BASEBOARDS', () => this.trims(T, s, false)], ['CROWN', () => this.trims(T, s, true)], ['CLEAR', () => this.clearTrims(T)]); T.note('Strips along the inside of the walls; doors leave gaps.'); });
-      T.fold('ROOM LOOK', () => { T.look('WALLS', s.wall); T.look('FLOOR', s.floor); T.buttons(['PAINT WALLS', () => this.paint(T, 'HouseWall', s.wall)], ['PAINT FLOORS', () => this.paint(T, 'HouseFloor', s.floor)], ['BY TYPE', () => this.byType(T)]); });
+      T.fold('ROOM LOOK', () => {
+        T.look('WALLS', s.wall); this.texRow(T, s, 'WALL TEXTURE', 'wallTex'); T.look('FLOOR', s.floor); this.texRow(T, s, 'FLOOR TEXTURE', 'floorTex');
+        T.buttons(['PAINT WALLS', () => this.paint(T, 'HouseWall', s.wall, s.wallTex)], ['PAINT FLOORS', () => this.paint(T, 'HouseFloor', s.floor, s.floorTex)], ['BY TYPE', () => this.byType(T)]);
+      }, true);
+      T.fold('TEXTURES', () => { T.buttons(['TEXTURES PNG', () => this.pngs(T), 'sm pri']); T.note('HOUSE textures are Roblox MaterialVariants. TEXTURES PNG = a zip of every picture + how to load them in Studio (Material Manager).'); });
       T.fold('FURNITURE', () => this.furniture(T), true);
     },
     preview: syncView,
@@ -275,13 +321,20 @@ export const HOUSE_TOOLS = {
       T.app.status(`${n} ${crown ? 'crown' : 'baseboard'} strips`);
     },
     clearTrims(T) { const tr = this.targets(T).rooms.flatMap(r => r.kids.filter(k => k.attrs.HouseTrim)); if (!tr.length) return T.app.status('No trims'); T.doc.run('Clear trims', () => tr.forEach(k => T.doc.remove(k))); T.app.status(`Removed ${tr.length} trim sets`); },
-    paint(T, attr, look) {
+    texRow(T, s, label, key) { const sel = document.createElement('select'); sel.add(new Option('NONE (plain material)', '')); for (const v of HTEX_NAMES) sel.add(new Option(v, v, false, s[key] === v)); sel.onchange = () => { s[key] = sel.value; }; T.row(label, sel); },
+    paint(T, attr, look, tex) {
       const ps = this.targets(T).rooms.flatMap(r => [...T.doc.walk(r)].filter(n => n.attrs[attr])); if (!ps.length) return T.app.status('No rooms: build rooms first');
-      T.doc.run('Room look', () => ps.forEach(n => { T.doc.set(n, 'p:Color', look.Color.slice()); T.doc.set(n, 'p:Material', look.Material); })); T.app.status(`Painted ${ps.length} parts`);
+      T.doc.run('Room look', () => ps.forEach(n => { T.doc.set(n, 'p:Color', look.Color.slice()); T.doc.set(n, 'p:Material', tex ? htexBase(tex) : look.Material); T.doc.set(n, 'p:MaterialVariant', tex || undefined); })); T.app.status(`Painted ${ps.length} parts`);
+    },
+    pngs(T) {
+      const b64 = u => Uint8Array.from(atob(u.split(',')[1]), ch => ch.charCodeAt(0)), files = HTEX_NAMES.flatMap(v => [{ name: `${v}_color.png`, data: b64(htexPNG(v, 'color')) }, { name: `${v}_normal.png`, data: b64(htexPNG(v, 'normal')) }]);
+      files.push({ name: 'HOW TO.txt', data: 'Map Forge HOUSE textures = Roblox MaterialVariants.\r\n1. SEND TO STUDIO (or the .rbxmx + move folder RoUltiMaterials\'s MaterialVariants into MaterialService).\r\n2. Studio: View > Material Manager, pick each RoUlti variant (same name as the files).\r\n3. Set Color Map = <name>_color.png and Normal Map = <name>_normal.png (Studio uploads them).\r\nThe pictures are grey: the part colour tints them, like Roblox materials.\r\n' });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(zip(files)), download: 'RoUlti_HouseTextures.zip' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      T.app.status(`Textures zip: ${HTEX_NAMES.length} textures`);
     },
     byType(T) {
       const rs = this.targets(T).rooms; let n = 0;
-      T.doc.run('Room look by type', () => { for (const r of rs) { const [fl, wl] = ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING; for (const p of T.doc.walk(r)) { const L = p.attrs.HouseWall ? wl : p.attrs.HouseFloor ? fl : null; if (L) { T.doc.set(p, 'p:Color', L.slice(0, 3)); T.doc.set(p, 'p:Material', L[3]); n++; } } } });
+      T.doc.run('Room look by type', () => { for (const r of rs) { const [fl, wl] = ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING; for (const p of T.doc.walk(r)) { const L = p.attrs.HouseWall ? wl : p.attrs.HouseFloor ? fl : null; if (L) { const lk = lookOf(L); T.doc.set(p, 'p:Color', lk.Color); T.doc.set(p, 'p:Material', lk.Material); T.doc.set(p, 'p:MaterialVariant', lk.MaterialVariant); n++; } } } });
       T.app.status(`${n} parts painted by room type`);
     },
     furniture(T) { // library models tagged for the selected rooms' types (or furniture in general)

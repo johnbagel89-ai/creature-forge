@@ -8,6 +8,8 @@ import * as store from './store.js';
 import { Tools, CLICK_TOOLS, SELECTION_TOOLS, TERRAIN_TOOLS, toolTitle, toolHelp, toolFlag } from './tools.js';
 import { Library, librarySelfTest } from './library.js';
 import { HOUSE_DEF, cutaway, houseSelfTest } from './house.js';
+import { htexBase, htexStuds } from './housetex.js';
+import { MATERIAL_IDS } from './materials.js';
 import { Terrain, terrainSelfTest } from './terrain.js';
 import { genSelfTest } from './terragen.js';
 import { decorSelfTest } from './decor.js';
@@ -21,8 +23,8 @@ const $ = id => document.getElementById(id);
 
 // HOTBAR categories (game-style build bar): tool keys in each; a tool in none goes to BUILD / SHAPE / LAND by its kind
 const HOT = [['BUILD', 'wall', ['wall', 'tile', 'windows', 'roof', 'cut', 'join', 'paint', 'measure']], ['SHAPE', 'bevel', ['bevel', 'repeat', 'mirror', 'sizes', 'roughen', 'optimize']], ['ADD', 'add', []],
-  ['LAND', 'world', ['terrain', 'sculpt', 'land', 'path', 'cave']], ['NATURE', 'tree', ['decor', 'scatter', 'grass', 'cap']], ['ROCKS', 'cube', ['rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'cliff']], ['SKY + WATER', 'vfx', ['water', 'light']], ['HOUSE', 'wall', ['room', 'door', 'hwindow', 'stairs', 'house']]];
-const HOT_IC = { rocks: 'cube', pillars: 'block', slabs: 'tile', boulders: 'ball', pebbles: 'scatter', cliff: 'roof', grass: 'feather', cap: 'shape', light: 'vfx', water: 'fin', optimize: 'shield', roughen: 'mutate', decor: 'tree', terrain: 'world', sculpt: 'pencil', land: 'shape', path: 'chain', cave: 'eye', scatter: 'scatter', sizes: 'size', room: 'tile', door: 'panes', hwindow: 'windows', stairs: 'repeat', house: 'roof' }; // hotbar icons where the title has none
+  ['LAND', 'world', ['terrain', 'sculpt', 'land', 'path', 'cave']], ['NATURE', 'tree', ['decor', 'scatter', 'grass', 'cap']], ['ROCKS', 'cube', ['rocks', 'pillars', 'slabs', 'boulders', 'pebbles', 'cliff']], ['SKY + WATER', 'vfx', ['water', 'light']], ['HOUSE', 'wall', ['room', 'door', 'hwindow', 'stairs', 'fence', 'stamp', 'house']]];
+const HOT_IC = { rocks: 'cube', pillars: 'block', slabs: 'tile', boulders: 'ball', pebbles: 'scatter', cliff: 'roof', grass: 'feather', cap: 'shape', light: 'vfx', water: 'fin', optimize: 'shield', roughen: 'mutate', decor: 'tree', terrain: 'world', sculpt: 'pencil', land: 'shape', path: 'chain', cave: 'eye', scatter: 'scatter', sizes: 'size', room: 'tile', door: 'panes', hwindow: 'windows', stairs: 'repeat', house: 'roof', fence: 'chain', stamp: 'model' }; // hotbar icons where the title has none
 const INSERTS = { // label -> [Shape, Size, icon]
   BLOCK: ['Block', [4, 1, 2], 'cube'], WEDGE: ['Wedge', [4, 1, 2], 'wedge'], CORNER: ['CornerWedge', [2, 2, 2], 'corner'], CYLINDER: ['Cylinder', [2, 2, 2], 'cylinder'], BALL: ['Ball', [2, 2, 2], 'ball'],
 };
@@ -205,7 +207,12 @@ class App {
   // the map Folder + UltiBuild's global materials folder beside it (Studio keeps it in Workspace, where UltiBuild looks)
   mapItems() {
     const kids = this.doc.root.kids, g = kids.find(n => n.name === GFOLDER);
-    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : [])];
+    return [{ c: 'Folder', n: this.name, k: kids.filter(n => n !== g).map(n => this.exportNode(n)) }, ...(g ? [this.doc.toJSON(g)] : []), ...this.variantItems()];
+  }
+  // HOUSE textures used on the map: MaterialVariant instances (Studio Sync moves them into MaterialService; maps uploaded in Studio)
+  variantItems() {
+    const used = new Set(); for (const n of this.doc.walk()) if (n.props.MaterialVariant && htexBase(n.props.MaterialVariant)) used.add(n.props.MaterialVariant);
+    return used.size ? [{ c: 'Folder', n: 'RoUltiMaterials', k: [...used].map(v => ({ c: 'MaterialVariant', n: v, raw: [`<token name="BaseMaterial">${MATERIAL_IDS[htexBase(v)]}</token>`, `<float name="StudsPerTile">${htexStuds(v)}</float>`] })) }] : [];
   }
   // the Terrain node is not a Roblox instance here: SMOOTH = ModuleScript RoUltiTerrain (writes voxels), BLOCKY = Parts
   exportNode(n) { return n.cls === 'Terrain' ? this.terrain.exportJSON() : this.doc.toJSON(n); }

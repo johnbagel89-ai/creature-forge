@@ -2,6 +2,7 @@
 // Each texture is light grey so the part's Color tints it, like in Roblox. Made on first use, 256 x 256.
 // shortcut: code textures only; a texture that looks bad gets a ChatGPT-made PNG in map/tex/ (see map-forge/PLAN.md).
 import * as THREE from 'three';
+import { htexTextures, htexBase, htexStuds } from './housetex.js';
 
 // ids from Studio Enum.Material (2026-12-05)
 export const MATERIAL_IDS = { Plastic: 256, SmoothPlastic: 272, Neon: 288, Wood: 512, WoodPlanks: 528, Marble: 784, Basalt: 788, Slate: 800,
@@ -82,7 +83,7 @@ const LOOK = {
   CeramicTiles: ['tiles', 8, 0.3, 0], ClayRoofTiles: ['roof', 8, 0.8, 0], RoofShingles: ['roof', 6, 0.9, 0], Leather: ['leather', 4, 0.7, 0],
   Plaster: ['plaster', 8, 0.95, 0], Rubber: ['rubber', 8, 0.9, 0],
 };
-export function texStuds(mat) { return (LOOK[mat] || LOOK.Plastic)[1]; }
+export function texStuds(mat, variant) { return (variant && htexStuds(variant)) || (LOOK[mat] || LOOK.Plastic)[1]; }
 
 const texCache = new Map();
 function texture(mat) {
@@ -177,7 +178,7 @@ export function terrainMaterial(mat, instanced = false) { // instanced: colours 
 const matCache = new Map();
 // One shared three.js material per (material, colour, transparency, reflectance).
 export function threeMaterial(p) {
-  const key = `${p.Material}|${p.Color.join(',')}|${p.Transparency}|${p.Reflectance}`;
+  const key = `${p.Material}|${p.Color.join(',')}|${p.Transparency}|${p.Reflectance}|${p.MaterialVariant || ''}`;
   let m = matCache.get(key); if (m) return m;
   const [, , rough, metal] = LOOK[p.Material] || LOOK.Plastic;
   const col = new THREE.Color().setRGB(p.Color[0] / 255, p.Color[1] / 255, p.Color[2] / 255, THREE.SRGBColorSpace);
@@ -188,6 +189,7 @@ export function threeMaterial(p) {
   if (p.Material === 'ForceField') { alpha = Math.min(alpha, 0.35); opts.emissive = col.clone(); opts.emissiveIntensity = 0.8; }
   if (alpha < 1) { opts.transparent = true; opts.opacity = alpha; opts.depthWrite = alpha > 0.5; }
   m = new THREE.MeshStandardMaterial(opts);
-  if (PBR.has(p.Material)) usePBR(m, p.Material, false, p.Reflectance); else { m.envMapIntensity = LIGHT.env; live.add(m); }
+  if (p.MaterialVariant && htexBase(p.MaterialVariant)) { const t = htexTextures(p.MaterialVariant); m.map = t.color; m.normalMap = t.normal; m.roughness = Math.max(0.05, rough - p.Reflectance * 0.6); shader(m, false); m.envMapIntensity = LIGHT.env; live.add(m); } // HOUSE textures (MaterialVariant)
+  else if (PBR.has(p.Material)) usePBR(m, p.Material, false, p.Reflectance); else { m.envMapIntensity = LIGHT.env; live.add(m); }
   matCache.set(key, m); return m;
 }

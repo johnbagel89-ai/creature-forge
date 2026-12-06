@@ -277,6 +277,26 @@ export const LIB_TOOLS = {
   },
 };
 
+// STAMP (Bloxburg's clone button): click any object in the view to copy it, then click to place copies like PLACE
+const LP = LIB_TOOLS.libplace;
+LIB_TOOLS.stamp = { ...LP, title: 'STAMP', hidden: false,
+  help: 'STAMP: click any object in the view to copy it, then click to place copies (on floors, walls, tables like PLACE). Alt + click = copy another. R / [ ] turn and raise.',
+  s: { on: 'auto', snap: 1 },
+  item(T) { return T.st.item; },
+  ui(T, s) {
+    const it = T.st.item; if (!it) return T.note('Click an object in the view to copy it (a part in a model copies the whole model; Shift + click = just that part).');
+    T.samplePv(flat(it.json).map(q => ({ p: q.p })), true); T.note(`Copying ${it.name}: ${it.size.map(fmt).join(' x ')} studs, ${it.parts} parts.`);
+    T.chips('PUT', s, 'on', ['auto', 'on-floor', 'on-wall', 'ceiling'], ['BY NAME', 'ON TOP', 'ON WALL', 'CEILING']); T.chips('GRID', s, 'snap', [0, 0.5, 1, 2, 4], ['OFF', '0.5', '1', '2', '4']); T.placeRow();
+    T.buttons(['COPY ANOTHER', () => { T.st.item = null; T.render(); }], ['SAVE TO LIBRARY', () => T.app.library.addJson([it.json], 'Saved')]);
+  },
+  hover(T, s, e) { if (T.st.item) return LP.hover.call(this, T, s, e); const h = T.pick(e), n = h && (e.shiftKey ? h.node : T.app.owner(h.node)); T.view.ghost(n ? T.doc.partsUnder([n]).slice(0, 900).map(p => ({ Shape: p.props.Shape, Size: p.props.Size, CFrame: p.props.CFrame, tint: 0xffe28a })) : []); },
+  click(T, s, e) {
+    if (T.st.item && !e.altKey) return LP.click.call(this, T, s, e);
+    const h = T.pick(e); if (!h) return T.app.status('STAMP: click an object to copy');
+    const n = e.shiftKey ? h.node : T.app.owner(h.node), it = makeItem(T.doc.toJSON(n)); if (!it) return; it.json.n = it.name = n.name; T.st.item = it; T.render(); T.app.status(`STAMP: ${n.name} copied. Click to place copies, Alt + click = another`);
+  },
+};
+
 export function librarySelfTest() {
   const j = { c: 'Model', n: 'Diner', k: [{ c: 'Part', n: 'Floor', p: { Size: [10, 1, 8], CFrame: { p: [5, 3, 0], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] } } },
     { c: 'Model', n: 'Kettle', k: [{ c: 'Part', n: 'Kettle', p: { Size: [1, 1, 1], CFrame: { p: [5, 4, 0], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] } } }] },

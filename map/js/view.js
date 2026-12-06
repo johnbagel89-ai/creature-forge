@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { threeMaterial, texStuds, setEnv } from './materials.js';
+import { PostFX } from './postfx.js';
 
 // LIGHT panel settings (saved in this browser): time of day moves the sun, so normal + roughness maps show their detail
 export const LIGHT_DEF = { time: 14, turn: 40, sun: 1, amb: 1, env: 0.45, exp: 1.05, fog: 0, sky: false, cycle: false, haze: [196, 210, 226] };
@@ -112,6 +113,7 @@ export class View {
 
     // camera: Studio style (right drag looks around, middle drag pans, wheel zooms, WASD Q E fly)
     this.cam = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
+    this.fx = new PostFX(R, S, this.cam);
     this.cam.position.set(30, 26, 40); this.yaw = Math.atan2(30, 40); this.pitch = -0.45; this.applyLook();
     this.keys = new Set();
 
@@ -157,7 +159,7 @@ export class View {
     if (!this.doc.isPart(n)) return;
     const p = n.props;
     let m = this.meshes.get(n.id);
-    const g = geometry(p.Shape, p.Size, texStuds(p.Material)), mat = this.matFor(n);
+    const g = geometry(p.Shape, p.Size, texStuds(p.Material, p.MaterialVariant)), mat = this.matFor(n);
     if (!m) { m = new THREE.Mesh(g, mat); m.userData.id = n.id; m.receiveShadow = true; this.meshes.set(n.id, m); this.world.add(m); }
     m.geometry = g; m.material = mat; m.castShadow = p.CastShadow && p.Transparency < 1;
     m.visible = p.Transparency < 1 || this.app.showHidden;
@@ -340,7 +342,7 @@ export class View {
         else shift[a] = dl[a];
       }
       st.newSize = size; st.pos = st.c.clone().add(new THREE.Vector3(...shift).applyQuaternion(st.q));
-      const m = this.meshes.get(st.n.id); if (m) { m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material)); m.position.copy(st.pos); if (m.userData.edge) m.userData.edge.geometry = edges(m.geometry); }
+      const m = this.meshes.get(st.n.id); if (m) { m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material, st.n.props.MaterialVariant)); m.position.copy(st.pos); if (m.userData.edge) m.userData.edge.geometry = edges(m.geometry); }
       live[st.n.id] = { size, m: st.m.clone().setPosition(st.pos) };
     }
     this.drawPoints(live);
@@ -366,7 +368,7 @@ export class View {
           const a = d.side.a, off = new THREE.Vector3(); off.setComponent(a, d.side.s * (size[a] - st.size[a]) / 2);
           st.pos = d.p0.clone().add(off.applyQuaternion(d.q0)); m.position.copy(st.pos);
         } else if (st.pos) { st.pos = null; m.position.copy(d.p0); }
-        m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material));
+        m.geometry = geometry(st.n.props.Shape, size, texStuds(st.n.props.Material, st.n.props.MaterialVariant));
         if (m.userData.edge) m.userData.edge.geometry = edges(m.geometry);
       }
       return;
@@ -420,7 +422,7 @@ export class View {
     const half = Math.min(this.cam.fov / 2, THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)) * this.cam.aspect)));
     this.cam.position.copy(c).sub(this.forward().multiplyScalar(r / Math.sin(THREE.MathUtils.degToRad(half)) * 1.05));
   }
-  resize() { const w = this.el.clientWidth, h = this.el.clientHeight; this.renderer.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
+  resize() { const w = this.el.clientWidth, h = this.el.clientHeight; this.renderer.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); this.fx?.size(); }
 
   bindInput() {
     const cv = this.renderer.domElement;
@@ -491,7 +493,7 @@ export class View {
     const tgt = this.cam.position.clone().add(this.forward().multiplyScalar(60)); tgt.y = Math.max(0, tgt.y * 0.3);
     if (this.light.cycle) { this.light.time = (this.light.time + dt * 0.4) % 24; this.applyLight(false); } // DAY CYCLE: one day in a minute
     this.sun.target.position.copy(tgt); this.sun.position.copy(tgt).addScaledVector(this.sunDir, 300);
-    this.renderer.render(this.scene, this.cam);
+    if (!this.fx.render(this.clock.elapsedTime)) this.renderer.render(this.scene, this.cam); // SHADERS on: the post-effect chain draws
     this.app.tick?.();
   }
 }

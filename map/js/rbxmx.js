@@ -73,6 +73,7 @@ function itemXml(j, out, ind) {
     const c = p.CFrame, R = c.r;
     P(`<CoordinateFrame name="CFrame"><X>${num(c.p[0])}</X><Y>${num(c.p[1])}</Y><Z>${num(c.p[2])}</Z>` +
       ['R00', 'R01', 'R02', 'R10', 'R11', 'R12', 'R20', 'R21', 'R22'].map((k, i) => `<${k}>${num(R[i])}</${k}>`).join('') + '</CoordinateFrame>');
+    if (p.MaterialVariant) P(`<string name="MaterialVariantSerialized">${esc(p.MaterialVariant)}</string>`); // HOUSE textures (shortcut: XML name not checked in Studio yet)
     if (j.c === 'MeshPart' && p.MeshId && !(j.raw || []).some(x => x.includes('name="MeshId"'))) P(`<Content name="MeshId"><url>${esc(p.MeshId)}</url></Content>`); // LIBRARY MeshId map (shortcut: not checked in Studio yet)
   }
   const hasRawAttrs = (j.raw || []).some(x => x.includes('name="AttributesSerialize"'));
@@ -110,6 +111,7 @@ function readItem(el) {
       if (name === 'Color3uint8') { const v = +txt; j.p.Color = [(v >> 16) & 255, (v >> 8) & 255, v & 255]; continue; }
       if (name === 'Color' && type === 'Color3') { j.p.Color = ['R', 'G', 'B'].map(k => Math.round(+(pr.getElementsByTagName(k)[0]?.textContent || 0) * 255)); continue; }
       if (name === 'Material') { j.p.Material = MATERIAL_BY_ID[+txt] || 'Plastic'; continue; }
+      if (name === 'MaterialVariantSerialized' || name === 'MaterialVariant') { if (txt) j.p.MaterialVariant = txt; continue; }
       if (name === 'shape' || name === 'Shape') { j.p.Shape = SHAPE_BY_ID[+txt] || 'Block'; continue; }
       if (name === 'Transparency' || name === 'Reflectance') { j.p[name] = +txt; continue; }
       if (name === 'size' || name === 'Size') { j.p.Size = v3(pr); continue; }
