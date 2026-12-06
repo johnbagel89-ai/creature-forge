@@ -905,7 +905,7 @@ const STUDIO_TOOLS = {
   // UltiBuild's CAP / CLIFF / GRASS (studio.js capPlate, cliffStack, mossStroke); they sit under DECOR in the TERRAIN box
   cap: {
     title: 'CAP', clicks: true, terrain: true,
-    help: 'CAP: click a part: a plate on its top face (any turn), overhanging the sides. Or select parts and CAP SELECTION.',
+    help: 'CAP: click a part (also inside models) or a terrain block: a plate on its top face (any turn), overhanging the sides. Or select parts and CAP SELECTION.',
     s: { palette: 'MOSSY', thick: 0.6, over: 0.3, messy: 1 },
     sample(s) { const F = { p: V(0, 2.5, 0), X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1), s: [8, 5, 8] }, pal = PALETTES[s.palette] || PALETTES.MOSSY; return [studioPart('Rock', F.s, F.p, F, pal.rock[1] || pal.rock[0], pal.rockMat[0]), ...this.makeF(F, s, rng(3))]; },
     preview(T, s) { T.samplePv(this.sample(s)); },
@@ -916,8 +916,27 @@ const STUDIO_TOOLS = {
     },
     make(T, s, n, r) { return this.makeF(M.frameOf(n), s, r); },
     makeF(F, s, r) { const pal = PALETTES[s.palette] || PALETTES.MOSSY, c = capPlate(F, s.thick, s.over, { top: pal.grass, topMat: pal.grassMat }, r); if (!c) return []; return [c.part, ...(c.axis === 1 ? messyFor({ ...F, s: F.s.map((v, i) => (i === 1 ? v : v + 2 * s.over)) }, { ...s, thick: s.thick * 0.8 }, r, pal) : [])]; },
-    hover(T, s, e) { const h = T.pick(e); T.view.ghost(h ? this.make(T, s, h.node, rng(1)).map(q => ({ ...q.p, tint: 0x9fe08a })) : []); },
-    click(T, s, e) { const h = T.pick(e); if (!h) return T.app.status('CAP: click a part'); this.add(T, [h.node], s); },
+    // a doc part (any depth, inside models too) or one block of the BLOXY / VOXEL terrain (instanced mesh)
+    target(T, e) {
+      const r = T.view.ray(e.clientX, e.clientY), tm = T.app.terrain.mesh;
+      const hits = [...(tm ? r.intersectObject(tm, true) : []), ...r.intersectObjects(T.view.pickable.filter(m => m.visible), false)].sort((a, b) => a.distance - b.distance);
+      for (const h of hits) {
+        const n = T.doc.get(h.object.userData.id); if (n) { if (n.props.Locked) continue; return { node: n, F: M.frameOf(n) }; }
+        if (h.instanceId == null) continue;
+        const m = new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId, m); m.premultiply(h.object.matrixWorld);
+        const p = V(), q = new THREE.Quaternion(), sc = V(); m.decompose(p, q, sc);
+        return { F: { p, X: V(1, 0, 0).applyQuaternion(q), Y: V(0, 1, 0).applyQuaternion(q), Z: V(0, 0, 1).applyQuaternion(q), s: [sc.x, sc.y, sc.z] } };
+      }
+      return null;
+    },
+    hover(T, s, e) { const h = this.target(T, e); T.view.ghost(h ? this.makeF(h.F, s, rng(1)).map(q => ({ ...q.p, tint: 0x9fe08a })) : []); },
+    click(T, s, e) {
+      const h = this.target(T, e); if (!h) return T.app.status('CAP: click a part or a terrain block');
+      if (h.node) return this.add(T, [h.node], s);
+      const L = this.makeF(h.F, s, rng(Math.floor(Math.random() * 1e6))); if (!L.length) return;
+      T.doc.run('Cap', () => { const d = T.folder('Decor'), m = d.kids.find(k => k.cls === 'Model' && k.name === 'Caps') || T.doc.add({ c: 'Model', n: 'Caps' }, d); for (const q of L) T.doc.add(q, m); });
+      T.app.status(`${L.length} cap parts added (Decor > Caps)`);
+    },
     add(T, ps, s) { let k = 1, n = 0; T.doc.run('Cap', () => { for (const p of ps) for (const q of this.make(T, s, p, rng(Math.floor(Math.random() * 1e6) + k++))) { T.doc.add(q, p.parent, p.parent.kids.indexOf(p) + 1); n++; } }); T.app.status(`${n} cap parts added`); },
     apply(T, s) { const ps = T.doc.partsUnder(T.app.selected()).filter(isBlock); if (!ps.length) return T.app.status('Select block parts to cap'); this.add(T, ps, s); },
     close(T) { T.view.ghost([]); },
