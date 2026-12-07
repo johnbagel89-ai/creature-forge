@@ -478,7 +478,7 @@ function instances(p) { // repeat copies: list of world matrices
   }
   return out;
 }
-const centred = p => Math.abs(mirX(new V3().setFromMatrixPosition(worldM(p)))) < 0.05;
+const centred = p => Math.abs(mirX(p, new V3().setFromMatrixPosition(worldM(p)))) < 0.05;
 function symOn(p) { // SYMMETRY X per part: its own setting, else its parent's, else on
   if (p.sym === true || p.sym === false) return p.sym;
   const par = p.parent && byId(p.parent);
@@ -904,7 +904,6 @@ const chainQ = c => new Q().setFromRotationMatrix(worldM(c));
 function poleFromPose(c) { const b = bendOf(chainPts(c).P); return b.lengthSq() < 1e-8 ? [0, 0, -1] : b.applyQuaternion(chainQ(c)).normalize().toArray(); }
 function solveAllIK() {
   for (const c of doc.parts.filter(x => x.kind === 'chain' && x.chain.ik).sort((a, b) => depth(a) - depth(b))) { solveIK(c); chainCache.clear(); worldCache.clear(); }
-  mirFrame();
 }
 function solveIK(c) {
   const end = byId(c.chain.endId); if (!end || end.parent !== c.id || !c.chain.joints.length) return;
@@ -964,7 +963,7 @@ function snapWorld(v, p) {
     const skip = new Set(p ? subtree(p).map(x => x.id) : []), segs = [];
     for (const b of doc.parts) {
       if (b.kind !== 'block' || skip.has(b.id)) continue;
-      const m = worldM(b), ms = mirrored(b) ? [m, MIR.clone().multiply(m)] : [m];
+      const m = worldM(b), ms = mirrored(b) ? [m, mirM(b).multiply(m)] : [m];
       for (const mm of ms) for (const [a, c] of edgesLocal(b)) segs.push([a.clone().applyMatrix4(mm), c.clone().applyMatrix4(mm)]);
     }
     hit = snapSegs(v, segs);
@@ -1064,16 +1063,14 @@ function mat(hex, glow, op, smooth, mt) { // op: see-through amount for insect w
   return mats.get(k);
 }
 const FLIP = new M4().makeScale(-1, 1, 1);
-let MIR = FLIP.clone(), MIR_R = new M4(), MIR_Ri = new M4(); // MIR: world-space mirror. WORLD = flip X at 0; LOCAL (doc.symAt) = flip X across the anchor part's centre
-function mirFrame() {
-  const a = doc.symAt && byId(doc.symAt), R = new M4();
-  if (a) R.setPosition(new V3().setFromMatrixPosition(worldM(a)));
-  MIR_R = R; MIR_Ri = R.clone().invert(); MIR = R.clone().multiply(FLIP).multiply(MIR_Ri);
-}
-const mirX = v => v.clone().applyMatrix4(MIR_Ri).x; // side of the mirror plane (+ right, - left)
-const mirPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ab0ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
-mirPlane.matrixAutoUpdate = false; mirPlane.renderOrder = 3; mirPlane.visible = false; scene.add(mirPlane);
-let mirHover = null; // LOCAL pick: part under the mouse
+// MIRROR: WORLD = flip X across 0. LOCAL = flip X across the centre of the part's creature (its top part), so each creature mirrors onto itself wherever it stands
+let mirPref = false; try { mirPref = localStorage.getItem(LS + 'MirLocal') === '1'; } catch (e) {}
+const mirLocal = () => doc.mirLocal ?? mirPref;
+function rootOf(p) { for (let i = 0, q; i < 99 && p && p.parent && (q = byId(p.parent)); i++) p = q; return p; }
+const mirC = p => mirLocal() && p ? new V3().setFromMatrixPosition(worldM(rootOf(p))).x : 0; // x of the mirror plane for part p
+const mirM = p => FLIP.clone().setPosition(2 * mirC(p), 0, 0); // world mirror matrix for part p
+const mirX = (p, v) => v.x - mirC(p); // side of p's mirror (+ right, - left)
+function setMirLocal(v) { mirPref = v; try { localStorage.setItem(LS + 'MirLocal', v ? '1' : '0'); } catch (e) {} edit(() => { doc.mirLocal = v; }, v ? 'Mirror LOCAL: each creature mirrors across its own middle' : 'Mirror WORLD: across the world middle (X = 0)'); }
 let meshList = [], heavy = new Map(), cmpItems = [];
 const TRI_LIMIT = 20000;
 let LOD = 1; // DETAIL: 1 full, 0.5 med, 0.25 low (bevel segments, round sections, smooth rings, scatter count)
@@ -1096,7 +1093,7 @@ function rebuildNow() {
     const hid = flagUp(p, 'hide');
     let pieces; try { pieces = partGeos(p); } catch (e) { console.error(e); continue; }
     piecesOf.set(p.id, pieces);
-    const inst = instances(p), mir = mirrored(p);
+    const inst = instances(p), mir = mirrored(p), MM = mir && mirM(p);
     pieces.forEach((pc, k) => {
       if (!pc.geo) return;
       tris += pc.geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
@@ -1105,7 +1102,7 @@ function rebuildNow() {
           const col = pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), ghost = (S.wedit && p.id !== S.wedit) || (S.mode === 'edit' && !edSet.has(p.id)); // EDIT AS SHAPES / ADVANCED EDIT: the rest is see-through
           const mesh = new THREE.Mesh(pc.geo, mat(col, p.glow && !ghost, ghost ? (S.wedit ? 0.16 : 0.3) : pc.op, p.smooth > 0, ghost ? '' : p.mat));
           mesh.matrixAutoUpdate = false;
-          mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; // raycasts before the next render need it
+          mesh.matrix.copy(side ? MM.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid; // raycasts before the next render need it
           mesh.castShadow = !S.xray && !pc.marker && S.shade !== 'wire'; mesh.receiveShadow = true;
           mesh.userData = { pid: p.id, inst: i, piece: k, mir: !!side, col, op: pc.op, pname: pc.name, el: pc.el, marker: !!pc.marker };
           if (ghost) mesh.castShadow = false;
@@ -1130,7 +1127,7 @@ function rebuildNow() {
       tris += geo.attributes.position.count / 3 * inst.length * (mir ? 2 : 1);
       inst.forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
         const mesh = new THREE.Mesh(geo, mat(L.color, false, S.wedit ? 0.16 : 1));
-        mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
+        mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? mirM(p).multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
         mesh.castShadow = !S.xray; mesh.receiveShadow = true;
         mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, layer: L.id, li }; mesh.visible = !flagUp(p, 'hide');
         partsGroup.add(mesh); meshList.push(mesh);
@@ -1142,7 +1139,7 @@ function rebuildNow() {
     const L = decalLocal(d), hid = flagUp(p, 'hide'), mir = mirrored(p), mt = decalMat(d);
     instances(p).forEach((im, i) => { for (const side of mir ? [0, 1] : [0]) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.size, d.size * (d.aspect || 1)).toNonIndexed(), mt);
-      mesh.matrixAutoUpdate = false; mesh.matrix.copy((side ? MIR.clone().multiply(im) : im).clone().multiply(L)); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid && S.shade === 'render' && !S.sil; mesh.renderOrder = 2;
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy((side ? mirM(p).multiply(im) : im).clone().multiply(L)); mesh.matrixWorld.copy(mesh.matrix); mesh.visible = !hid && S.shade === 'render' && !S.sil; mesh.renderOrder = 2;
       mesh.userData = { pid: p.id, inst: i, piece: -1, mir: !!side, decal: d.id, di };
       partsGroup.add(mesh); meshList.push(mesh);
     } });
@@ -1430,7 +1427,6 @@ function edApply(D) { // D: world move of the picked points. MIRROR X / Z: twins
 }
 function ptsDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (pt) edApply(new M4().makeTranslation(pt.x - d.w0.x, pt.y - d.w0.y, pt.z - d.w0.z)); }
 function drawMarks() {
-  drawMirPlane();
   for (const o of marks.children) if (o.geometry && o.geometry !== dotGeo && !o.userData.keep) o.geometry.dispose(); // keep: cached library ghosts
   marks.clear();
   const p = byId(S.sel);
@@ -1452,7 +1448,7 @@ function drawMarks() {
   if (hoverMark && hoverMark.kind === 'loop') for (const t of hoverMark.ts) ringLoop(hoverMark.p, hoverMark.m, ringAt(hoverMark.p, t), 0x62a0ff);
   if (hoverMark && hoverMark.kind === 'sloop') for (const u of hoverMark.us) sideLoop(hoverMark.p, hoverMark.m, { ax: hoverMark.ax, u }, 0x62a0ff);
   if (hoverMark && hoverMark.kind === 'limb') for (const side of hoverMark.mir ? [1, -1] : [1]) {
-    const pts = hoverMark.pts.map(v => new V3(v.x * side, v.y, v.z));
+    const pts = side < 0 ? hoverMark.pts.map(v => v.clone().applyMatrix4(hoverMark.M)) : hoverMark.pts;
     const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(0x62a0ff)); ln.renderOrder = 11; marks.add(ln);
     for (const w of pts) { const d = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x62a0ff, depthTest: false, transparent: true })); d.position.copy(w); d.scale.setScalar(0.12); d.renderOrder = 12; marks.add(d); }
   }
@@ -1460,12 +1456,12 @@ function drawMarks() {
     const g = loft(blockStations(hoverMark.part), hoverMark.part.cap, hoverMark.part.cap, hoverMark.part.seg);
     for (const side of hoverMark.mir ? [0, 1] : [0]) {
       const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
-      mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(hoverMark.m) : hoverMark.m); mesh.renderOrder = 11; marks.add(mesh);
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? hoverMark.M.clone().multiply(hoverMark.m) : hoverMark.m); mesh.renderOrder = 11; marks.add(mesh);
     }
   }
   if (hoverMark && hoverMark.kind === 'asset') for (const side of hoverMark.mir ? [0, 1] : [0]) for (const g of hoverMark.geos) {
     const mesh = new THREE.Mesh(g.geo, new THREE.MeshBasicMaterial({ color: 0x62a0ff, transparent: true, opacity: 0.45, depthTest: false }));
-    const M = hoverMark.m.clone().multiply(g.m); mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(M) : M); mesh.renderOrder = 11; mesh.userData.keep = true; marks.add(mesh);
+    const M = hoverMark.m.clone().multiply(g.m); mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? hoverMark.M.clone().multiply(M) : M); mesh.renderOrder = 11; mesh.userData.keep = true; marks.add(mesh);
   }
   dots.length = 0; wheelDots.length = 0;
   const pp = p && p.parent && byId(p.parent);
@@ -1658,8 +1654,8 @@ function limbPlan(h) { // world points of the limb a click would make (real side
   const L = LIMBS[S.limb]; if (!L) return null;
   const pt = h.local.clone().applyMatrix4(h.mesh.matrix), n = h.n.clone().transformDirection(h.mesh.matrix);
   if (n.dot(ray.ray.direction) > 0) n.negate();
-  if (h.ud.mir) { pt.applyMatrix4(MIR); n.transformDirection(MIR); }
-  const sx = mirX(pt), k = S.limbSize, o = L.center ? 0 : (Math.abs(sx) < 0.05 ? 1 : Math.sign(sx));
+  if (h.ud.mir) { const M = mirM(h.p); pt.applyMatrix4(M); n.transformDirection(M); }
+  const sx = mirX(h.p, pt), k = S.limbSize, o = L.center ? 0 : (Math.abs(sx) < 0.05 ? 1 : Math.sign(sx));
   const H = Math.max(0.5, pt.y) / k; // legs reach the ground whatever the size
   const at = v => pt.clone().add(new V3(v[0] * k, v[1] * k, v[2] * k));
   const [ep, ed] = L.end(o, H);
@@ -1689,10 +1685,10 @@ function wingPlan(h) { // where a wing click lands (real side) and its outline f
   const k = S.limb.startsWith('w:') && WINGS[S.limb.slice(2)]; if (!k) return null;
   const pt = h.local.clone().applyMatrix4(h.mesh.matrix), n = h.n.clone().transformDirection(h.mesh.matrix);
   if (n.dot(ray.ray.direction) > 0) n.negate();
-  if (h.ud.mir) { pt.applyMatrix4(MIR); n.transformDirection(MIR); }
-  if (Math.abs(mirX(pt)) < 0.06 && symOn(h.p)) { pt.applyMatrix4(MIR_Ri); pt.x = 0.06; pt.applyMatrix4(MIR_R); } // on the middle line: nudge it so it gets a twin
+  if (h.ud.mir) { const M = mirM(h.p); pt.applyMatrix4(M); n.transformDirection(M); }
+  if (Math.abs(mirX(h.p, pt)) < 0.06 && symOn(h.p)) pt.x = mirC(h.p) + 0.06; // on the middle line: nudge it so it gets a twin
   pt.addScaledVector(n, -0.05);
-  const w = newWing(S.limb.slice(2), S.limbSize); w.flip = mirX(pt) < 0;
+  const w = newWing(S.limb.slice(2), S.limbSize); w.flip = mirX(h.p, pt) < 0;
   const o = w.flip ? -1 : 1, t = Math.tan(w.sweep * D2R);
   const pts = [[0, 0, 0], [w.span, -w.arch, w.span * t], [w.span * 0.8, -w.arch * 0.64, w.span * 0.8 * t + w.chord * 0.8], [0, 0, w.chord], [0, 0, 0]].map(([x, y, z]) => pt.clone().add(new V3(x * o, y, z)));
   return { pt, w, pts };
@@ -1706,7 +1702,7 @@ function addWing(h, a) {
   }, `Added ${L.label} wing to ${par.name}: shape it in the WING panel`);
 }
 function doAdd(h) { // a part selected before adding is the new part's parent (the part you just added does not count: keep adding to the same one)
-  const pick = S.sel && S.sel === S.lastAdd ? S.addTo : S.sel, tgt = pick && byId(pick);
+  const pick = S.sel && S.sel === S.lastAdd ? S.addTo : S.sel, tp = pick && byId(pick), tgt = tp && rootOf(tp) === rootOf(h.p) ? tp : null; // a part of another creature never becomes the parent (its mirror would fling the twin away)
   S.addTo = tgt ? tgt.id : null; editHook = null;
   if (tgt && tgt.kind !== 'point' && tgt.id !== h.p.id) {
     const had = new Set(doc.parts.map(p => p.id));
@@ -1778,7 +1774,7 @@ function surfaceDrag(d) {
   const h = ray.intersectObjects(meshList.filter(m => m.userData.pid === par.id), false)[0]; if (!h) return;
   const pt = h.point.clone(), n = h.face.normal.clone().transformDirection(h.object.matrix);
   if (n.dot(ray.ray.direction) > 0) n.negate();
-  if (d.mir || h.object.userData.mir) { pt.applyMatrix4(MIR); n.transformDirection(MIR); }
+  if (d.mir || h.object.userData.mir) { const M = mirM(p); pt.applyMatrix4(M); n.transformDirection(M); }
   snapWorld(pt, p);
   if (par.kind === 'chain') { const cv = chainCurve(par), lp = pt.clone().applyMatrix4(worldM(par).clone().invert()); let bt = 0, bd = Infinity; for (let i = 0; i <= 80; i++) { const dd = cv.frame(i / 80).c.distanceToSquared(lp); if (dd < bd) { bd = dd; bt = i / 80; } } p.at = r3(bt); chainCache.clear(); worldCache.clear(); }
   const base = pt.clone().addScaledVector(n, -0.04);
@@ -1818,18 +1814,10 @@ function boxSelect(d, e) {
   S.sel = all[0] || null; S.multi = all.slice(1); S.ring = -1; S.joint = -1; changedSel();
   say(got.length ? got.length + ' part' + (got.length > 1 ? 's' : '') + ' selected' + (S.shade === 'wire' ? ' (through)' : '') : 'Nothing in the box');
 }
-function drawMirPlane() { // MIRROR PLANE: see-through sheet where the mirror is (LOCAL, or while picking its part)
-  const a = mirHover || (doc.symAt && doc.sym !== false && byId(doc.symAt)); mirPlane.visible = !!a; if (!a) return;
-  const bx = new THREE.Box3().setFromObject(partsGroup), s = bx.isEmpty() ? 3 : Math.max(1, bx.getSize(new V3()).length() * 0.7);
-  mirPlane.matrix.makeScale(s, s, s).setPosition(new V3().setFromMatrixPosition(worldM(a))); mirPlane.matrixWorld.copy(mirPlane.matrix);
-}
-function startMirPick() { S.pickMir = true; S.placeDecal = null; say('LOCAL MIRROR: click the part to mirror around (Esc = cancel)'); }
-renderer.domElement.addEventListener('pointermove', e => { if (!S.pickMir || dragging) return; const h = pick(e); mirHover = h ? h.p : null; drawMirPlane(); });
-function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.applyMatrix4(MIR); snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
+function planeDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); if (!pt) return; if (d.mir) pt.applyMatrix4(mirM(d.p)); snapWorld(pt, d.p); setWorldOf(d.p, worldM(d.p).clone().setPosition(pt)); }
 function jointDrag(d) { const pt = ray.ray.intersectPlane(d.plane, new V3()); const j = d.c.chain.joints[d.j]; if (!pt || !j) return; snapWorld(pt, d.c); j.p = pt.applyMatrix4(worldM(d.c).clone().invert()).toArray().map(r3); afterJointEdit(d.c); }
 renderer.domElement.addEventListener('pointerdown', e => {
   if (S.placeDecal && e.button === 0) { const h = pick(e); if (h) { e.stopImmediatePropagation(); placeDecal(h); } return; } // DECAL: this click places it
-  if (S.pickMir && e.button === 0) { const h = pick(e); if (h) { e.stopImmediatePropagation(); S.pickMir = false; mirHover = null; edit(() => { doc.symAt = h.p.id; }, 'Mirror LOCAL: around the centre of ' + h.p.name); } return; } // LOCAL MIRROR: this click sets the centre
   if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints' && S.mode !== 'edit') || S.wedit) return;
   setRay(e);
   if (S.mode === 'edit') { // a point: pick it (Shift = add / drop) and drag; empty space: box pick
@@ -1846,7 +1834,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
     if (!h) cdrag = { kind: 'box', add: e.shiftKey }; // empty space: box select
     else if (par) {
       const isEnd = par.kind === 'chain' && par.chain.endId === h.p.id, at = new V3().setFromMatrixPosition(worldM(h.p));
-      if (h.ud.mir) at.applyMatrix4(MIR);
+      if (h.ud.mir) at.applyMatrix4(mirM(h.p));
       cdrag = { kind: isEnd ? 'plane' : 'surface', p: h.p, mir: !!h.ud.mir, plane: camPlane(at), alt: e.altKey, end: isEnd };
       if (e.altKey) e.preventDefault();
     }
@@ -1914,10 +1902,11 @@ function hoverAdd(e) { // ADD / LOOP CUT preview under the mouse (also while a l
   const h = pick(e);
   hoverMark = null;
   const as = h && add && libAsset(S.limb);
-  if (as) { const a = addPlan(h), M = assetFrame(a).multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.m).x) > 0.05 }; }
-  else if (h && add && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
-  else if (h && add && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(pl.pt.x) > 0.05 }; }
-  else if (h && add) { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(new V3().setFromMatrixPosition(a.ghostM).x) > 0.05 }; }
+  if (as) { const a = addPlan(h), M = assetFrame(a).multiply(new M4().makeScale(S.limbSize, S.limbSize, S.limbSize)); hoverMark = { kind: 'asset', geos: assetGhost(as), m: M, mir: symOn(h.p) && Math.abs(mirX(h.p, new V3().setFromMatrixPosition(a.m))) > 0.05 }; }
+  else if (h && add && S.limb.startsWith('w:')) { const pl = wingPlan(h); if (pl) hoverMark = { kind: 'limb', pts: pl.pts, mir: symOn(h.p) && Math.abs(mirX(h.p, pl.pt)) > 0.05 }; }
+  else if (h && add && S.limb !== 'block') { const pl = limbPlan(h); if (pl) hoverMark = { kind: 'limb', pts: [pl.pt, ...pl.joints, pl.end], mir: symOn(h.p) && Math.abs(mirX(h.p, pl.pt)) > 0.05 }; }
+  else if (h && add) { const a = addPlan(h); hoverMark = { kind: 'ghost', part: a.block, m: a.ghostM, mir: symOn(h.p) && Math.abs(mirX(h.p, new V3().setFromMatrixPosition(a.ghostM))) > 0.05 }; }
+  if (hoverMark && h) hoverMark.M = mirM(h.p);
   if (h && !add && S.mode === 'cut') { const c = cutPlan(h); if (c && c.ax !== 'y') { const si = scutNear(c); hoverMark = { kind: 'sloop', p: c.p, m: c.m, ax: c.ax, us: si >= 0 ? [c.p.scuts[si].u] : c.us }; } else if (c) { const ri = ringNear(c); hoverMark = { kind: 'loop', ...c, ts: ri >= 0 ? [c.p.rings[ri].t] : c.ts }; } }
   drawMarks();
 }
@@ -2004,7 +1993,7 @@ function bakeMirror() {
   if (!roots.length) return say('No mirror twin to render (SYMMETRY X is off, or the part sits on the middle line)');
   edit(() => { const made = [];
     for (const r of roots) {
-      const src = subtree(r), W = new Map(src.map(x => [x.id, MIR.clone().multiply(worldM(x)).multiply(FLIP)])), map = new Map(src.map(x => [x.id, uid()])); // MIR * world * MIR: the twin's place, turned (no flip)
+      const src = subtree(r), W = new Map(src.map(x => [x.id, mirM(r).multiply(worldM(x)).multiply(FLIP)])), map = new Map(src.map(x => [x.id, uid()])); // MIR * world * MIR: the twin's place, turned (no flip)
       const cs = src.map(x => { const c = JSON.parse(JSON.stringify(x)); c.id = map.get(x.id); c.name = uniqueName(x.name); c.parent = x === r ? r.parent : map.get(x.parent);
         if (c.chain && c.chain.endId) c.chain.endId = map.get(c.chain.endId) || null; mirrorPartData(c, x !== r); doc.parts.push(c); return c; });
       cs.forEach((c, i) => setWorldOf(c, W.get(src[i].id))); // parents first
@@ -2068,7 +2057,7 @@ function exportScene(skin) { // flat list of named meshes, geometry baked in wor
   const out = new THREE.Scene(), colors = {}, used = new Set(), recs = [], attach = {};
   for (const mesh of meshList) {
     const p = byId(mesh.userData.pid), ud = mesh.userData;
-    const x = mirX(new V3().setFromMatrixPosition(mesh.matrix));
+    const x = mirX(p, new V3().setFromMatrixPosition(mesh.matrix));
     const L = ud.layer && doc.layers.find(l => l.id === ud.layer);
     let name = p.name;
     if (L) name += '_Pattern' + (ud.li + 1);
@@ -2105,19 +2094,19 @@ function addSkeleton(out, recs) {
   const bones = [], at = new Map(), byKey = new Map(), names = new Set();
   const mk = (name, pos, parent, src) => { let n = name, i = 2; while (names.has(n)) n = name + i++; names.add(n); const b = new THREE.Bone(); b.name = n; b.position.copy(pos).sub(parent ? at.get(parent) : new V3()); (parent || out).add(b); at.set(b, pos.clone()); b.userData = { i: bones.length, w0: pos.clone(), src }; bones.push(b); return b; };
   const root = mk('Root', new V3(), null);
-  const sfx = (p, pos) => mirrored(p) ? (mirX(pos) < 0 ? '_L' : '_R') : '';
+  const sfx = (p, pos) => mirrored(p) ? (mirX(p, pos) < 0 ? '_L' : '_R') : '';
   function partBone(p, side) {
     const key = p.id + ':' + side; if (byKey.has(key)) return byKey.get(key);
     const par = p.parent && byId(p.parent); let pb = root;
     if (par) { const ps = mirrored(par) ? side : 0; pb = partBone(par, ps);
       if (par.kind === 'chain') { const cb = chainBones(par, ps); if (par.chain.endId === p.id) pb = cb[cb.length - 1]; else { let k = 0; cb.jt.forEach((t, i) => { if (t <= p.at + 1e-6) k = i; }); pb = cb[k]; } } }
-    const pos = new V3().setFromMatrixPosition(worldM(p)); if (side) pos.applyMatrix4(MIR);
+    const pos = new V3().setFromMatrixPosition(worldM(p)); if (side) pos.applyMatrix4(mirM(p));
     const b = mk(p.name + sfx(p, pos), pos, pb, { pid: p.id, side }); byKey.set(key, b); return b;
   }
   function chainBones(c, side) { // [chain bone, J1..Jn] + .jt (share of the length at each)
     const key = c.id + ':j' + side; if (byKey.has(key)) return byKey.get(key);
     const cb = partBone(c, side), Wc = worldM(c), cv = chainCurve(c), nj = (c.chain.joints || []).length, list = [cb]; let prev = cb;
-    for (let i = 1; i <= nj; i++) { const pos = cv.frame(cv.jt[i]).c.applyMatrix4(Wc); if (side) pos.applyMatrix4(MIR); prev = mk(c.name + '_J' + i + sfx(c, pos), pos, prev, { pid: c.id, side, t: cv.jt[i] }); list.push(prev); }
+    for (let i = 1; i <= nj; i++) { const pos = cv.frame(cv.jt[i]).c.applyMatrix4(Wc); if (side) pos.applyMatrix4(mirM(c)); prev = mk(c.name + '_J' + i + sfx(c, pos), pos, prev, { pid: c.id, side, t: cv.jt[i] }); list.push(prev); }
     list.jt = cv.jt.slice(0, nj + 1); byKey.set(key, list); return list;
   }
   const weights = [];
@@ -2404,7 +2393,7 @@ const libFolders = () => [...new Set([...LIB_BUILTIN.map(f => f[0]), ...lib.fold
 function withDoc(d, fn) {
   const keep = { doc, sel: S.sel, limb: S.limb, size: S.limbSize, gap: S.addGap, q: quiet, dir: ray.ray.direction.clone() };
   doc = d; quiet = true; chainCache.clear(); worldCache.clear();
-  try { return fn(); } finally { doc = keep.doc; S.sel = keep.sel; S.limb = keep.limb; S.limbSize = keep.size; S.addGap = keep.gap; quiet = keep.q; ray.ray.direction.copy(keep.dir); chainCache.clear(); worldCache.clear(); mirFrame(); }
+  try { return fn(); } finally { doc = keep.doc; S.sel = keep.sel; S.limb = keep.limb; S.limbSize = keep.size; S.addGap = keep.gap; quiet = keep.q; ray.ray.direction.copy(keep.dir); chainCache.clear(); worldCache.clear(); }
 }
 function buildGeos(parts, skip, o = {}) { // parts -> [{ geo, m, col, op }] (call inside withDoc); o.mir: mirror twins too, o.noMarker: no attach points
   relinkAll(); solveAllIK();
@@ -2413,7 +2402,7 @@ function buildGeos(parts, skip, o = {}) { // parts -> [{ geo, m, col, op }] (cal
     if (p.id === skip || (o.noMarker && p.kind === 'point')) continue;
     let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
     const sides = o.mir && mirrored(p) ? [0, 1] : [0];
-    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) for (const sd of sides) out.push({ geo: pc.geo, m: sd ? MIR.clone().multiply(im) : im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op, smooth: p.smooth > 0, glow: p.glow || p.mat === 'Neon', mt: p.mat || '' });
+    for (const im of instances(p)) for (const pc of pcs) if (pc.geo) for (const sd of sides) out.push({ geo: pc.geo, m: sd ? mirM(p).multiply(im) : im.clone(), col: pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), op: pc.op, smooth: p.smooth > 0, glow: p.glow || p.mat === 'Neon', mt: p.mat || '' });
   }
   return out;
 }
@@ -2702,7 +2691,7 @@ function blinkFrame(now) { // WALK preview: eyes (role EYE, or parts named Eye..
     const top = tops.get(m.userData.pid); if (!top) continue;
     if (!m.userData.m0) m.userData.m0 = m.matrix.clone();
     m.matrix.copy(m.userData.m0);
-    if (on) { const W = m.userData.mir ? MIR.clone().multiply(worldM(top)) : worldM(top).clone(), X = new V3().setFromMatrixColumn(W, 0), Z = new V3().setFromMatrixColumn(W, 2);
+    if (on) { const W = m.userData.mir ? mirM(top).multiply(worldM(top)) : worldM(top).clone(), X = new V3().setFromMatrixColumn(W, 0), Z = new V3().setFromMatrixColumn(W, 2);
       const a = (Math.abs(X.y) > Math.abs(Z.y) ? X : Z).normalize(), c = new V3().setFromMatrixPosition(W).addScaledVector(new V3().setFromMatrixColumn(W, 1).normalize(), top.len / 2), k = -0.88;
       const Sq = new M4().set(1 + k * a.x * a.x, k * a.x * a.y, k * a.x * a.z, 0, k * a.y * a.x, 1 + k * a.y * a.y, k * a.y * a.z, 0, k * a.z * a.x, k * a.z * a.y, 1 + k * a.z * a.z, 0, 0, 0, 0, 1);
       m.matrix.premultiply(new M4().makeTranslation(-c.x, -c.y, -c.z)).premultiply(Sq).premultiply(new M4().makeTranslation(c.x, c.y, c.z)); }
@@ -2737,7 +2726,7 @@ function walkFrame(now) {
         let pcs; try { pcs = partGeos(p); } catch (e) { continue; }
         for (const im of instances(p)) for (const pc of pcs) if (pc.geo) {
           const mesh = new THREE.Mesh(pc.geo, mat(pc.col || (pc.alt && p.chain.alt ? p.chain.alt : p.color), p.glow, pc.op, p.smooth > 0, p.mat));
-          mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? MIR.clone().multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
+          mesh.matrixAutoUpdate = false; mesh.matrix.copy(side ? mirM(p).multiply(im) : im); mesh.matrixWorld.copy(mesh.matrix);
           mesh.castShadow = !S.xray; mesh.receiveShadow = true; mesh.userData = { pid: p.id, inst: 0, piece: 0, mir: !!side };
           partsGroup.add(mesh); meshList.push(mesh);
         }
@@ -3003,6 +2992,7 @@ for (const [k, label] of [['gsnap', 'GRID'], ['esnap', 'EDGE']]) { const b = doc
 chipRow($('addAdv'), 'WIDTH', [0.25, 0.5, 0.75, 1], () => S.addWidth, v => S.addWidth = Math.max(0.02, v));
 chipRow($('addAdv'), 'LENGTH', [0.5, 1, 2, 4], () => S.addLen, v => S.addLen = Math.max(0.05, v));
 chipRow($('addRows'), 'SIZE', [0.5, 1, 1.5, 2], () => S.limbSize, v => S.limbSize = Math.max(0.1, v), null, [0.2, 3]);
+{ const r = prow($('addRows'), 'MIRROR'); r.id = 'addMir'; pbt(r, 'WORLD', () => setMirLocal(false)).dataset.v = '0'; pbt(r, 'LOCAL', () => setMirLocal(true)).dataset.v = '1'; r.title = 'WORLD = twins mirror across X 0. LOCAL = each creature mirrors across its own middle'; }
 for (const b of $('eMirRow').querySelectorAll('button')) b.onclick = () => { const a = b.dataset.a; S.emir = S.emir.includes(a) ? S.emir.replace(a, '') : S.emir + a; refreshLeft(); say('EDIT MIRROR: ' + (S.emir ? S.emir.toUpperCase().split('').sort().join(' + ') : 'OFF')); };
 for (const b of $('eSoftRow').querySelectorAll('button')) b.onclick = () => { S.soft = +b.dataset.v; refreshLeft(); };
 $('bEAll').onclick = () => { S.eps = new Set(edList().map(q => q.key)); edPicked(); };
@@ -3038,6 +3028,7 @@ function refreshLeft() {
   scene.background.setHex(S.sil ? 0xe4e9ef : viewHex); view.classList.toggle('sil', S.sil);
   $('paintBox').classList.toggle('hide', S.mode !== 'paint'); $('editBox').classList.toggle('hide', S.mode !== 'edit');
   for (const b of $('eMirRow').querySelectorAll('button')) b.classList.toggle('on', S.emir.includes(b.dataset.a));
+  for (const b of $('addMir').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.v === +mirLocal());
   for (const b of $('eSoftRow').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.v === S.soft);
   if (S.mode === 'paint') {
     if (document.activeElement !== $('paintCol')) $('paintCol').value = S.paint;
@@ -3242,10 +3233,9 @@ function renderProps() {
   toggles(b, 'SYMMETRY X', [[true, 'ON'], [false, 'OFF']], () => symOn(p) && !p.mid, v => { p.sym = v; clearKids(p); for (const q of subtree(p)) delete q.mid; }); b.lastChild.dataset.q = 'sym';
   pbt(b.lastChild, 'RENDER', bakeMirror, 'pri').title = 'RENDER: the mirror twin becomes real parts you can edit on their own; live symmetry turns OFF for both sides';
   if (kids(p).length) b.lastChild.insertAdjacentHTML('beforeend', '<span class="note">+ its children</span>');
-  { const r = prow(b, 'MIRROR'), an = doc.symAt && byId(doc.symAt); r.dataset.q = 'sym'; // WORLD = across X 0; LOCAL = across the centre of a part you click
-    pbt(r, 'WORLD', () => edit(() => { doc.symAt = null; }, 'Mirror WORLD: across the world middle (X = 0)'), an ? '' : 'on');
-    pbt(r, 'LOCAL', startMirPick, an ? 'on' : '').title = 'LOCAL: then click a part; the mirror goes through its centre (for a creature away from the world middle)';
-    if (an) r.insertAdjacentHTML('beforeend', '<span class="note">around ' + esc(an.name) + '</span>'); }
+  { const r = prow(b, 'MIRROR'); r.dataset.q = 'sym'; // WORLD = across X 0; LOCAL = across the middle of each creature (its top part)
+    pbt(r, 'WORLD', () => setMirLocal(false), mirLocal() ? '' : 'on').title = 'WORLD: twins mirror across the world middle (X = 0)';
+    pbt(r, 'LOCAL', () => setMirLocal(true), mirLocal() ? 'on' : '').title = 'LOCAL: each creature mirrors across its own middle (the centre of its top part), wherever it stands'; }
   if (p.kind !== 'point') toggles(b, 'MATERIAL', [['', 'PLASTIC'], ['SmoothPlastic', 'SMOOTH'], ['Neon', 'NEON'], ['Glass', 'GLASS'], ['Metal', 'METAL'], ['Foil', 'FOIL'], ['Ice', 'ICE'], ['ForceField', 'FORCE']], () => p.mat || '', v => p.mat = v); if (p.kind !== 'point') b.lastChild.dataset.q = 'mat';
   if (p.kind === 'point') b.insertAdjacentHTML('beforeend', '<div class="note">ATTACH POINT: exports as a tiny mesh named ' + esc(p.name) + '_Att; Roblox\'s 3D importer turns it into an Attachment (weapons, saddles, hats, VFX). Name it for its job (Mouth, Saddle, HandGrip). +Y (yellow tip) = the attachment\'s up. Mirror twins get _L / _R. Listed in _colors.json under "attachments".</div>');
   const k0 = b.children.length;
@@ -3802,7 +3792,7 @@ window.addEventListener('keydown', e => {
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 'r', 't'].includes(k)) { S.gizmo = { g: 'translate', r: 'rotate', t: 'scale' }[k]; gizmoMode(); refreshLeft(); syncProxy(); }
   else if (k === 'tab' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setMode(S.mode === 'edit' ? 'select' : 'edit'); } // ADVANCED EDIT on / off, like Blender
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
-  else if (k === 'escape') { if (S.pickMir) { S.pickMir = false; mirHover = null; drawMirPlane(); say('Local mirror cancelled'); } else if (S.placeDecal) { S.placeDecal = null; say('Decal cancelled'); } else if (S.wedit) exitShapes(); else setMode('select'); }
+  else if (k === 'escape') { if (S.placeDecal) { S.placeDecal = null; say('Decal cancelled'); } else if (S.wedit) exitShapes(); else setMode('select'); }
   else if (k === 'f') frameAll();
   else if (k === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey) $('bLink').click(); // AUTO LINK on / off
   else if (e.key === '?') showKeys();
@@ -4006,7 +3996,7 @@ function exitPose() { if (!S.pose) return; const d = restDoc(); S.pose = null; e
 function buildClip(out, c) { // bone tracks: every bone follows its part (or its chain frame at its joint) from the rest pose to each key's pose
   const bones = []; out.traverse(o => { if (o.isBone) bones.push(o); });
   const rest = restDoc(), poses = new Map((rest.poses || []).map(p => [p.id, p.parts])), keys = [...c.keys].sort((a, b) => a.t - b.t);
-  const Xof = b => { const s = b.userData.src, p = s && byId(s.pid); if (!p) return null; const X = worldM(p).clone(); if (s.t != null) X.multiply(chainFrameM(p, s.t)); return s.side ? MIR.clone().multiply(X).multiply(FLIP) : X; };
+  const Xof = b => { const s = b.userData.src, p = s && byId(s.pid); if (!p) return null; const X = worldM(p).clone(); if (s.t != null) X.multiply(chainFrameM(p, s.t)); return s.side ? mirM(p).multiply(X).multiply(FLIP) : X; };
   const measure = d => withDoc(d, () => { relinkAll(); solveAllIK(); return bones.map(Xof); });
   const X0 = measure(JSON.parse(JSON.stringify(rest))), B0 = bones.map(b => new M4().makeTranslation(b.userData.w0.x, b.userData.w0.y, b.userData.w0.z));
   const times = [], P = bones.map(() => []), R = bones.map(() => []);
