@@ -237,9 +237,22 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 <script type="module">
 // the shared RoUlti kit is an ES module: put it on window, then start the page script below
 import * as K from '../shared/forge-ui.js';
-window.FUI = K; window.bootForge?.();
+window.FUI = K; window.startForge?.();
 </script>
 <script>
+// start once both scripts are in; if start-up fails, say why and offer RESET LAYOUT (saved panel layout + theme only; the creature stays)
+window.startForge = () => {
+  if (window.forgeStarted || !window.FUI || !window.bootForge) return; window.forgeStarted = true;
+  try { window.bootForge(); } catch (e) {
+    console.error(e); const key = (location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge') + 'UI', d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:99;background:#1a1012;color:#fff;border:1px solid #e0605a;padding:14px 16px;font:13px "Roboto Mono",monospace;max-width:640px;box-shadow:0 8px 30px #000a';
+    d.innerHTML = '<b>Creature Forge could not start.</b><br><span style="color:#f99"></span><br><br><button id="cfReset" class="pri">RESET LAYOUT + RELOAD</button> <button id="cfCopy">COPY ERROR</button><div style="opacity:.7;margin-top:8px">RESET LAYOUT forgets the saved panel layout and theme only. Your creature, library and snapshots stay.</div>';
+    d.querySelector('span').textContent = String(e && e.stack || e).split('\n').slice(0, 3).join(' | ');
+    document.body.appendChild(d);
+    d.querySelector('#cfReset').onclick = () => { try { localStorage.removeItem(key); } catch (x) {} location.reload(); };
+    d.querySelector('#cfCopy').onclick = () => navigator.clipboard.writeText(String(e && e.stack || e));
+  }
+};
 window.bootForge = () => {
 const K = window.FUI, { UI, saveUI, ICONS, icon, iconKey, circ, esc, initBox, toggleBox, adv, showPane, choiceRow, saveLayout, windowItems, SEP, menuBar, toggleTheme, quickBar } = K;
 const $ = id => document.getElementById(id);
@@ -4472,7 +4485,7 @@ function mbDraw() {
 })();
 window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, MB, mbDiff, mbApply, mbState, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
 };
-if (window.FUI) bootForge();
+window.startForge();
 </script>
 </body>
 </html>
