@@ -92,7 +92,7 @@ export function initBox(b) {
   for (const d of b.querySelectorAll('details.adv')) initAdv(d, k);
 }
 export function setBoxIcon(b, k) { const t = b.querySelector(':scope > .t'); t.querySelector(':scope > .ic')?.remove(); if (ICONS[k]) { t.insertAdjacentHTML('afterbegin', icon(k)); t.classList.add('hasIc'); } }
-function initAdv(d, k) { d.open = !!UI.adv[k]; d.ontoggle = () => { UI.adv[k] = d.open; saveUI(); }; }
+export function initAdv(d, k) { d.open = !!UI.adv[k]; d.ontoggle = () => { UI.adv[k] = d.open; saveUI(); }; }
 export function toggleBox(t) { const b = t.parentElement, shut = !b.classList.contains('closed'); b.classList.toggle('closed', shut); t.setAttribute('aria-expanded', String(!shut)); UI.closed[boxKey(b)] = shut; saveUI(); }
 export function adv(host) { // an ADVANCED OPTIONS fold inside a box; returns where its rows go
   const d = document.createElement('details'); d.className = 'adv'; d.innerHTML = '<summary>ADVANCED OPTIONS</summary><div class="advIn"></div>';
