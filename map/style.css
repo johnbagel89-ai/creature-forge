@@ -91,3 +91,27 @@ input.pNum{width:52px;height:22px}
 .libCard.on { outline: 1px solid var(--accent); }
 .libInfo { border-top: 1px solid var(--faint); margin-top: 4px; padding-top: 4px; }
 .libInfo input[type=text], #libIn > .row select { max-width: 150px; }
+/* PLAY mode (Bloxburg / Sims style): the Studio panels go, a game build bar comes */
+body.play #dockL, body.play #dockR, body.play #dockT, body.play #dockB, body.play #floats, body.play #vbar, body.play #sbar, body.play #hotbar, body.play #hint, body.play #stats { display: none !important; }
+#play { display: none; }
+body.play #play { display: block; }
+#bPlay { margin: 0 8px; min-height: 0; padding: 3px 12px; border-radius: 12px; font-size: 11px; }
+#play .pTop { position: absolute; left: 12px; top: 10px; z-index: 5; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 24px); background: color-mix(in srgb, var(--ink) 72%, transparent); padding: 6px 8px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+#play .pTop button { min-height: 0; padding: 4px 10px; border-radius: 9px; font-size: 10.5px; }
+#play .pTop button.on { background: var(--accent); color: var(--ink); }
+#play .pTop b { color: var(--light); font-size: 11px; padding: 0 4px; }
+#play .playBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; width: min(980px, calc(100% - 24px)); background: color-mix(in srgb, var(--ink) 80%, transparent); border-radius: 16px; padding: 8px 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+#play .pTabs, #play .pCats { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; align-items: center; }
+#play .pTabs button { min-height: 0; padding: 6px 16px; border-radius: 10px; font-size: 12px; letter-spacing: .08em; }
+#play .pTabs button.on, #play .pCats button.on { background: var(--accent); color: var(--ink); }
+#play .pCats button { min-height: 0; padding: 3px 11px; border-radius: 12px; font-size: 10px; }
+#play .pCats .cap { color: var(--light); font-size: 10px; margin-right: 2px; }
+#play .pCats .dot { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+#play .pCats .dot.on { border-color: var(--accent); }
+#play .pItems { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+#play .card { flex: 0 0 92px; height: 104px; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel); border: 2px solid transparent; font-size: 9.5px; line-height: 1.1; transition: transform .12s, border-color .12s; }
+#play .card:hover { transform: translateY(-3px) scale(1.04); }
+#play .card.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+#play .card img, #play .card .sw { display: block; width: 84px; height: 63px; object-fit: cover; border-radius: 8px; background: #0003; }
+#play .card .ic { width: 34px; height: 34px; margin: 14px 0 6px; }
+#play .card span { max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

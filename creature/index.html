@@ -48,6 +48,9 @@ table.rings th{font-weight:500;color:var(--tdim);text-align:left;font-size:10px}
 #app.creating #fileBox,#app.creating #creBox,#app.creating #patBox,#app.creating #varRow,#app.creating #varActs{display:none}
 #creatorBox{border-color:var(--light)}
 #stats b{color:var(--red);font-weight:700}
+#bMulti{margin:0 8px;min-height:0;padding:3px 12px;border-radius:12px;font-size:11px;align-self:center}#bMulti.on{background:var(--accent);color:var(--ink)}
+#mbBox{position:fixed;right:12px;top:40px;width:270px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.45)}#mbBox.hide{display:none}#mbBox .row{display:flex;gap:6px;align-items:center;margin:6px 0}#mbBox input:not([type=color]){flex:1;min-width:0}#mbBox input[type=color]{width:34px;height:26px;padding:0}
+#mbBox .mbCode{font:700 26px "Roboto Mono",monospace;letter-spacing:6px;text-align:center;color:var(--accent);margin:6px 0}#mbBox .mbList div{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:12px}#mbBox .mbList i{width:10px;height:10px;border-radius:50%;flex:none}#mbBox .mbList span{margin-left:auto;color:var(--tdim);font-size:11px}#mbBox .mbList small{color:var(--tdim)}
 #mutBox{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60}
 #mutBox>.box{width:min(760px,94vw);box-sizing:border-box;max-height:92vh;overflow:auto}
 .node .ico{opacity:.22;font-size:11px;padding:0 1px;flex:none}.node .ico.on{opacity:1}.node .ico:hover{opacity:.8}.node.hid>span:nth-child(2){opacity:.45;text-decoration:line-through}
@@ -4352,7 +4355,122 @@ function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to bu
 }
 
 (function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); vfxFrame(); renderer.render(scene, cam); placeQbar(); })();
-window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
+// ---------------------------------------------------------------- MULTIBUILD: join another player's build session by code
+// PeerJS (WebRTC): the free PeerJS server only introduces the players, the creature goes player to player. The host's page is the hub: it relays every change to the others.
+// Sync = per part (by id) + the doc's other keys, sent as what changed since last time, ~8 times a second. The last change to a part wins.
+// shortcut: two players moving the SAME part at the same moment can end up different; SYNC pulls the host's copy. Undo also undoes what others changed since your step.
+const MB = { peer: null, conns: [], host: false, code: '', name: '', color: '', players: {}, sent: null, queue: [], lastMe: '' };
+try { const m = JSON.parse(localStorage.getItem(LS + 'Multi')) || {}; MB.name = m.name || ''; MB.color = m.color || ''; } catch (e) {}
+if (!MB.name) MB.name = 'Builder ' + Math.floor(100 + Math.random() * 900);
+if (!MB.color) MB.color = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff9f1c', '#f15bb5'][Math.floor(Math.random() * 7)];
+const mbSaveMe = () => { try { localStorage.setItem(LS + 'Multi', JSON.stringify({ name: MB.name, color: MB.color })); } catch (e) {} };
+const mbDoc = () => S.pose ? restDoc() : doc;
+const mbState = d => ({ parts: new Map(d.parts.map(p => [p.id, JSON.stringify(p)])), meta: Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'parts').map(([k, v]) => [k, JSON.stringify(v)])) });
+const mbKey = k => /^[a-zA-Z]\w{0,31}$/.test(k) && k !== 'constructor' && k !== 'parts'; // other players' data: plain keys only
+function mbDiff() { // what changed here since the last send
+  const d = mbDoc(), cur = mbState(d), set = [], del = [], meta = {};
+  for (const [id, s] of cur.parts) if (MB.sent.parts.get(id) !== s) set.push(s);
+  for (const id of MB.sent.parts.keys()) if (!cur.parts.has(id)) del.push(id);
+  for (const [k, s] of Object.entries(cur.meta)) if (MB.sent.meta[k] !== s) meta[k] = s;
+  MB.sent = cur;
+  return set.length || del.length || Object.keys(meta).length ? { t: 'ops', set, del, meta, order: d.parts.map(p => p.id) } : null;
+}
+function mbApply(m) {
+  const map = new Map(doc.parts.map(p => [p.id, p])); let n = 0;
+  for (const s of m.set || []) { if (typeof s !== 'string') continue; const p = JSON.parse(s); if (!p || typeof p.id !== 'string') continue; map.set(p.id, p); MB.sent.parts.set(p.id, s); n++; }
+  for (const id of m.del || []) { if (map.delete(id)) n++; MB.sent.parts.delete(id); }
+  const seen = new Set(), parts = [];
+  for (const id of m.order || []) if (map.has(id) && !seen.has(id)) { seen.add(id); parts.push(map.get(id)); }
+  for (const [id, p] of map) if (!seen.has(id)) parts.push(p);
+  doc.parts = parts;
+  for (const [k, s] of Object.entries(m.meta || {})) if (mbKey(k) && typeof s === 'string') { doc[k] = JSON.parse(s); MB.sent.meta[k] = s; n++; }
+  if (!n) return;
+  const mine = S.sel && (!byId(S.sel) || (m.set || []).some(s => s.includes('"id":"' + S.sel + '"')));
+  if (S.sel && !byId(S.sel)) S.sel = null; S.multi = S.multi.filter(id => byId(id)); changed(!mine); // the PART PANEL redraws only when your selected part changed
+}
+function mbFull(text) { // the host's whole creature: replaces yours (a save point keeps yours)
+  snapNow('Before multibuild', false); doc = norm(JSON.parse(text)); S.sel = null; S.multi = []; undo = []; redo = []; undoLab = []; redoLab = [];
+  MB.sent = mbState(doc); changed(); frameAll();
+}
+const mbSend = (m, skip) => { for (const c of MB.conns) if (c !== skip && c.open) try { c.send(m); } catch (e) {} };
+const mbBusy = () => dragging || live !== null || !!S.pose || !!document.activeElement?.closest('#props input, #props textarea, #mbBox input');
+function mbMe() { const p = S.sel && byId(S.sel); return { name: MB.name.slice(0, 24), color: MB.color, sel: p ? p.name.slice(0, 24) : '' }; }
+function mbTick() {
+  if (!MB.peer || !MB.sent) return;
+  const out = mbDiff(); if (out) mbSend(out); // the host sends to everyone; a guest sends to the host (its only link)
+  if (!mbBusy()) while (MB.queue.length) mbApply(MB.queue.shift());
+  const me = JSON.stringify(mbMe()); if (me !== MB.lastMe) { MB.lastMe = me; if (MB.host) { MB.players.host = mbMe(); mbSend({ t: 'players', list: MB.players }); mbDraw(); } else mbSend({ t: 'me', ...mbMe() }); }
+}
+setInterval(mbTick, 120);
+function mbData(c, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'ops') { MB.queue.push(m); if (MB.host) mbSend(m, c); } // the host passes every change on to the others
+  else if (m.t === 'full' && !MB.host && typeof m.doc === 'string') { mbFull(m.doc); say('Joined ' + MB.code + ': you are building together'); mbDraw(); }
+  else if (m.t === 'me' && MB.host) { MB.players[c.peer] = { name: String(m.name || '?').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#888888', sel: String(m.sel || '').slice(0, 24) }; mbSend({ t: 'players', list: MB.players }); mbDraw(); }
+  else if (m.t === 'players' && !MB.host && m.list && typeof m.list === 'object') { MB.players = m.list; mbDraw(); }
+  else if (m.t === 'sync' && MB.host) c.send({ t: 'full', doc: JSON.stringify(mbDoc()) });
+}
+function mbLoad() { // PeerJS from the CDN, once, only when someone hosts or joins
+  if (window.Peer) return Promise.resolve();
+  return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = ok; s.onerror = () => bad(new Error('Could not load PeerJS (offline?)')); document.head.appendChild(s); });
+}
+const mbId = code => 'roulti-creature-' + code;
+function mbLink(c) {
+  c.on('open', () => { if (MB.host) { MB.conns.push(c); c.send({ t: 'full', doc: JSON.stringify(mbDoc()) }); c.send({ t: 'players', list: MB.players }); say('A player joined'); } else MB.lastMe = ''; mbDraw(); });
+  c.on('data', m => { try { mbData(c, m); } catch (e) { console.warn('multibuild', e); } });
+  c.on('close', () => { MB.conns = MB.conns.filter(x => x !== c); if (MB.host) { delete MB.players[c.peer]; mbSend({ t: 'players', list: MB.players }); say('A player left'); } else { mbLeave(); say('The host ended the session: your copy of the creature stays'); } mbDraw(); });
+}
+async function mbHost() {
+  try { await mbLoad(); } catch (e) { return say(e.message); }
+  mbLeave(true); MB.code = Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
+  MB.host = true; MB.players = { host: mbMe() }; MB.sent = mbState(mbDoc());
+  const p = MB.peer = new Peer(mbId(MB.code));
+  p.on('open', () => { say('Session ' + MB.code.toUpperCase() + ' is open: send the code or the link'); mbDraw(); });
+  p.on('connection', c => { if (MB.conns.length >= 7) { c.on('open', () => c.close()); return; } mbLink(c); });
+  p.on('error', e => { say(e.type === 'unavailable-id' ? 'Code taken, try HOST again' : 'Multibuild: ' + (e.message || e.type)); if (e.type === 'unavailable-id' || e.type === 'network' || e.type === 'server-error') mbLeave(); mbDraw(); });
+  mbDraw();
+}
+async function mbJoin(code) {
+  code = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (code.length !== 6) return say('A session code has 6 letters / numbers');
+  if (!confirm('Join session ' + code.toUpperCase() + '? Your creature is swapped for the host\'s (a save point keeps yours: FILE > Snapshots).')) return;
+  try { await mbLoad(); } catch (e) { return say(e.message); }
+  mbLeave(true); MB.code = code; MB.host = false; MB.players = {};
+  const p = MB.peer = new Peer();
+  p.on('open', () => { const c = p.connect(mbId(code), { reliable: true }); MB.conns = [c]; mbLink(c); say('Joining ' + code.toUpperCase() + '…'); });
+  p.on('error', e => { say(e.type === 'peer-unavailable' ? 'No session with code ' + code.toUpperCase() : 'Multibuild: ' + (e.message || e.type)); mbLeave(); mbDraw(); });
+  mbDraw();
+}
+function mbLeave(quietly) { const p = MB.peer; MB.peer = null; MB.conns = []; MB.sent = null; MB.queue = []; MB.players = {}; MB.lastMe = ''; if (p) try { p.destroy(); } catch (e) {} if (!quietly) mbDraw(); }
+const mbLinkUrl = () => location.origin + location.pathname + '?join=' + MB.code;
+function mbDraw() {
+  const b = $('mbBox'), on = !!MB.peer, n = Object.keys(MB.players).length;
+  $('bMulti').innerHTML = on ? `MULTIBUILD · ${MB.code.toUpperCase()} · ${n || 1}` : 'MULTIBUILD'; $('bMulti').classList.toggle('on', on);
+  if (b.classList.contains('hide')) return;
+  const live = on && (MB.host || MB.conns[0]?.open);
+  b.innerHTML = `<div class="t">// MULTIBUILD</div>` + (!on ? `<div class="note">Build one creature together. HOST makes a code; friends type it in JOIN (or open your link). Works best on PC; needs internet.</div>
+    <div class="row"><span class="cap">YOU</span><input id="mbName" maxlength="24" value="${esc(MB.name)}"><input id="mbCol" type="color" value="${MB.color}"></div>
+    <div class="row"><button id="mbHost" class="pri">HOST SESSION</button></div>
+    <div class="row"><input id="mbCode" maxlength="7" placeholder="CODE" style="text-transform:uppercase;letter-spacing:2px"><button id="mbJoin">JOIN</button></div>`
+    : `<div class="mbCode">${MB.code.toUpperCase()}</div><div class="note">${MB.host ? (live ? 'You host. Others join with this code. Closing this page ends the session.' : 'Opening…') : (live ? 'Joined. Every change you make is shared.' : 'Joining…')}</div>
+    <div class="row"><button id="mbCopy">COPY LINK</button>${MB.host ? '' : '<button id="mbSync" title="Pull the host\'s copy (if yours looks different)">SYNC</button>'}<button id="mbLeave">LEAVE</button></div>
+    <div class="mbList">${Object.entries(MB.players).map(([k, p]) => `<div><i style="background:${esc(p.color)}"></i><b>${esc(p.name)}</b>${k === 'host' ? ' <small>HOST</small>' : ''}<span>${p.sel ? 'on ' + esc(p.sel) : ''}</span></div>`).join('')}</div>`);
+  const q = id => b.querySelector('#' + id);
+  if (q('mbName')) { q('mbName').onchange = e => { MB.name = e.target.value.trim() || MB.name; mbSaveMe(); }; q('mbCol').oninput = e => { MB.color = e.target.value; mbSaveMe(); };
+    q('mbHost').onclick = mbHost; q('mbJoin').onclick = () => mbJoin(q('mbCode').value); q('mbCode').onkeydown = e => { if (e.key === 'Enter') mbJoin(q('mbCode').value); }; }
+  if (q('mbCopy')) q('mbCopy').onclick = () => navigator.clipboard.writeText(mbLinkUrl()).then(() => say('Link copied: ' + mbLinkUrl()), () => say(mbLinkUrl()));
+  if (q('mbSync')) q('mbSync').onclick = () => { mbSend({ t: 'sync' }); say('Asked the host for its copy'); };
+  if (q('mbLeave')) q('mbLeave').onclick = () => { mbLeave(); say('Left the session: your copy stays'); };
+}
+(() => {
+  const bt = document.createElement('button'); bt.id = 'bMulti'; bt.title = 'MULTIBUILD: build one creature with friends (host a session or join one by code)';
+  $('menubar').insertBefore(bt, $('status'));
+  const box = document.createElement('div'); box.id = 'mbBox'; box.className = 'box hide'; document.body.appendChild(box);
+  bt.onclick = () => { box.classList.toggle('hide'); mbDraw(); };
+  addEventListener('beforeunload', () => mbLeave(true));
+  const j = new URLSearchParams(location.search).get('join'); mbDraw();
+  if (j) { box.classList.remove('hide'); mbDraw(); $('mbBox').querySelector('#mbCode').value = j.toUpperCase(); setTimeout(() => mbJoin(j), 300); }
+})();
+window.__forge = { get doc() { return doc; }, get cam() { return cam; }, tc, S, MB, mbDiff, mbApply, mbState, snapWorld, edgesLocal, get cdrag() { return cdrag; }, rebuild, exportScene, starterWyrm, starterDeer, changed, frameAll, setView, meshList: () => meshList, fx, vfxExport };
 };
 if (window.FUI) bootForge();
 </script>

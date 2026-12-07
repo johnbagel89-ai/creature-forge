@@ -13,8 +13,8 @@ import { icon, esc } from '../../shared/forge-ui.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const fmt = v => +(+v).toFixed(1);
-function xform(j, mat) { if (j.p?.CFrame) j.p.CFrame = matrixToCF(mat.clone().multiply(cfToMatrix(j.p.CFrame))); (j.k || []).forEach(k => xform(k, mat)); return j; }
-const flat = j => [...(j.p?.CFrame && j.p.Size ? [j] : []), ...(j.k || []).flatMap(flat)];
+export function xform(j, mat) { if (j.p?.CFrame) j.p.CFrame = matrixToCF(mat.clone().multiply(cfToMatrix(j.p.CFrame))); (j.k || []).forEach(k => xform(k, mat)); return j; }
+export const flat = j => [...(j.p?.CFrame && j.p.Size ? [j] : []), ...(j.k || []).flatMap(flat)];
 
 // ---- storage
 const dbName = test => (test ? 'roulti-lib-test' : 'roulti-lib');

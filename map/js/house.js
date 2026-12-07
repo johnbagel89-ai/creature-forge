@@ -27,6 +27,7 @@ function houseAt(T, x, z, pad = 1) { // the house whose rooms are under (or touc
   for (const h of houses(T)) for (const r of rooms(T, h)) { const [x0, z0, x1, z1] = rectOf(r); if (x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad) return h; }
   return null;
 }
+const houseTouching = (T, r) => { for (const h of houses(T)) for (const k of rooms(T, h)) { const [x0, z0, x1, z1] = rectOf(k); if (r[0] <= x1 + 0.01 && r[2] >= x0 - 0.01 && r[1] <= z1 + 0.01 && r[3] >= z0 - 0.01) return h; } return null; }; // a new room that touches or overlaps a room joins its house
 const wallsOn = (T, h, L) => (h ? [...T.doc.walk(h)].filter(n => n.attrs.HouseWall && levelNode(n)?.attrs.Level === L) : []);
 
 // one side of a room: the stretch of line not already covered by a wall of the same floor (rooms that touch share it)
@@ -34,20 +35,51 @@ function freeSpans(T, walls, axis, line, a, b) {
   let spans = [[a, b]];
   for (const w of walls) {
     const F = M.frameOf(w), along = axis === 'x' ? Math.abs(F.X.x) > 0.99 : Math.abs(F.X.z) > 0.99; if (!along) continue;
-    if (Math.abs((axis === 'x' ? F.p.z : F.p.x) - line) > 0.01) continue;
+    if (Math.abs((axis === 'x' ? F.p.z : F.p.x) - line) > F.s[2] / 2 + 0.01) continue; // a full wall on the line, or one of its two skins
     const c = axis === 'x' ? F.p.x : F.p.z, lo = c - F.s[0] / 2, hi = c + F.s[0] / 2;
     spans = spans.flatMap(([s, e]) => (hi <= s || lo >= e ? [[s, e]] : [[s, Math.max(s, lo)], [Math.min(e, hi), e]]).filter(([s2, e2]) => e2 - s2 > 0.05));
   }
   return spans;
 }
-// floor slab + the walls a new room needs (pieces: { Shape, Size, CFrame })
+// DOUBLE-SIDED WALLS: a wall is two half-thick skins, each with its own look. Face (attribute) = the way its open side points:
+// the room that side looks into is the smallest room around the point just off that side (none = outside).
+const FACE = { 'x+': V(1, 0, 0), 'x-': V(-1, 0, 0), 'z+': V(0, 0, 1), 'z-': V(0, 0, -1) };
+export const EXTERIOR = [226, 220, 206, 'Plaster']; // new outside skins
+const inRect = (p, R) => p.x > R[0] + 0.01 && p.x < R[2] - 0.01 && p.z > R[1] + 0.01 && p.z < R[3] - 0.01;
+function facePoint(w) { const F = M.frameOf(w); return F.p.clone().addScaledVector(FACE[w.attrs.Face], F.s[2] / 2 + 0.1); }
+function roomFacing(w, rs) { const p = facePoint(w); let best = null, ba = Infinity; for (const r of rs) { const R = rectOf(r), a = (R[2] - R[0]) * (R[3] - R[1]); if (a < ba && inRect(p, R)) { best = r; ba = a; } } return best; }
+const levelRooms = lv => [...walkN(lv)].filter(n => n.attrs.HouseRoom);
+function* walkN(n) { yield n; for (const k of n.kids) yield* walkN(k); }
+// the wall parts whose side faces room r (old one-part walls: the room's own)
+export function roomWalls(r) { const lv = levelNode(r), rs = levelRooms(lv); return [...walkN(lv)].filter(w => w.attrs.HouseWall && (w.attrs.Face ? roomFacing(w, rs) === r : roomOf(w) === r)); }
+export const sideRoom = w => (w.attrs.Face ? roomFacing(w, levelRooms(levelNode(w))) : roomOf(w)); // the room a wall side looks into
+const outsideWalls = lv => { const rs = levelRooms(lv); return [...walkN(lv)].filter(w => w.attrs.HouseWall && w.attrs.Face && !roomFacing(w, rs)); };
+// same side of the same straight wall line, facing the same room (PLAY paint: one click = one wall side)
+export function wallSide(w) {
+  const lv = levelNode(w); if (!lv || !w.attrs.Face) return [w]; const rs = levelRooms(lv), r = roomFacing(w, rs), F = M.frameOf(w), ax = Math.abs(F.X.x) > 0.99 ? 'z' : 'x';
+  return [...walkN(lv)].filter(k => k.attrs.HouseWall && k.attrs.Face === w.attrs.Face && Math.abs(M.frameOf(k).p[ax] - F.p[ax]) < 0.02 && roomFacing(k, rs) === r);
+}
+const setLook = (T, n, lk) => { T.doc.set(n, 'p:Color', lk.Color.slice()); T.doc.set(n, 'p:Material', lk.Material); T.doc.set(n, 'p:MaterialVariant', lk.MaterialVariant); };
+const lookOfPart = n => ({ Color: n.props.Color, Material: n.props.Material, MaterialVariant: n.props.MaterialVariant });
+// the look room r's walls have now (its first facing skin), else its type's look
+const roomLook = r => { const w = roomWalls(r).find(k => k.attrs.Face); return w ? lookOfPart(w) : lookOf((ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING)[1]); };
+// a skin cut where a room side starts / ends (world coordinates along the wall), so every piece faces one room
+function splitAt(T, w, cuts) {
+  const F = M.frameOf(w), alongX = Math.abs(F.X.x) > 0.99, sg = alongX ? F.X.x : F.X.z, c0 = alongX ? F.p.x : F.p.z, L = F.s[0];
+  const us = [-L / 2, ...cuts.map(v => (v - c0) * sg).filter(u => u > -L / 2 + 0.05 && u < L / 2 - 0.05).sort((a, b) => a - b), L / 2];
+  if (us.length === 2) return [w];
+  return replaceKeep(T, w, us.slice(1).map((u, i) => M.piece('Block', [u - us[i], F.s[1], F.s[2]], M.cf(F.p.clone().addScaledVector(F.X, (u + us[i]) / 2), F.X, F.Y, F.Z))));
+}
+// floor slab + the walls a new room needs (pieces: { Shape, Size, CFrame, inner, Face })
 export function roomPieces(T, s, H, rect, y, house) {
   const [x0, z0, x1, z1] = rect, t = s.thick, hh = H.storey, walls = wallsOn(T, house, H.level), out = { floor: M.piece('Block', [x1 - x0, 1, z1 - z0], M.cf(V((x0 + x1) / 2, y - 0.5, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))), walls: [] };
-  const side = (axis, line, a, b) => { for (const [s0, e0] of freeSpans(T, walls, axis, line, a, b)) {
-    const c = (s0 + e0) / 2, X = axis === 'x' ? V(1, 0, 0) : V(0, 0, 1);
-    out.walls.push(M.piece('Block', [e0 - s0, hh, t], M.cf(axis === 'x' ? V(c, y + hh / 2, line) : V(line, y + hh / 2, c), X, V(0, 1, 0), X.clone().cross(V(0, 1, 0)))));
+  // dir = into the room. Outer skins of x-walls cover the corners; inner skins of z-walls stop at the x-walls' inner skins (no overlaps, no gaps)
+  const side = (axis, line, dir, inner, a, b) => { for (const [s0, e0] of freeSpans(T, walls, axis, line, a, b)) {
+    const c = (s0 + e0) / 2, X = axis === 'x' ? V(1, 0, 0) : V(0, 0, 1), k = inner ? dir : -dir;
+    out.walls.push({ ...M.piece('Block', [e0 - s0, hh, t / 2], M.cf(axis === 'x' ? V(c, y + hh / 2, line + k * t / 4) : V(line + k * t / 4, y + hh / 2, c), X, V(0, 1, 0), X.clone().cross(V(0, 1, 0)))), inner, Face: (axis === 'x' ? 'z' : 'x') + (k > 0 ? '+' : '-') });
   } };
-  side('x', z0, x0 - t / 2, x1 + t / 2); side('x', z1, x0 - t / 2, x1 + t / 2); side('z', x0, z0 + t / 2, z1 - t / 2); side('z', x1, z0 + t / 2, z1 - t / 2);
+  for (const [ln, dir] of [[z0, 1], [z1, -1]]) { side('x', ln, dir, false, x0 - t / 2, x1 + t / 2); side('x', ln, dir, true, x0, x1); }
+  for (const [ln, dir] of [[x0, 1], [x1, -1]]) { side('z', ln, dir, false, z0, z1); side('z', ln, dir, true, z0 + t / 2, z1 - t / 2); }
   if (s.ceiling) out.ceiling = M.piece('Block', [x1 - x0, 0.5, z1 - z0], M.cf(V((x0 + x1) / 2, y + hh - 0.25, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)));
   return out;
 }
@@ -56,6 +88,12 @@ function levelModel(T, house, L, y) {
 }
 // a part cut into pieces keeps its attributes (HouseWall, ...) on every piece
 function replaceKeep(T, n, pieces) { const a = { ...n.attrs }, out = T.replace(n, pieces); for (const p of out) for (const [k, v] of Object.entries(a)) T.doc.set(p, 'a:' + k, v); return out; }
+// cut the hole frame HF out of part n (no overlap = untouched, all of it = removed); true when it changed
+function cutOut(T, n, HF) {
+  const F = M.frameOf(n), hb = M.holeBox(F, HF); if (!hb) return false; const ps = M.cutPieces(F, [hb]);
+  if (ps.length === 1 && ps[0].Size.every((v, k) => Math.abs(v - F.s[k]) < 1e-3)) return false;
+  if (ps.length) replaceKeep(T, n, ps); else T.doc.remove(n); return true;
+}
 
 // ---- cutaway (view only, never exported): called by View.updateNode for every part
 export function cutaway(H, n, m) {
@@ -99,11 +137,16 @@ function opening(kind) {
       if (L < s.w + 0.2) return { err: `The wall is ${fmt(L)} studs: too short for a ${s.w}-stud ${kind}` };
       a = Math.max(-L / 2 + s.w / 2, Math.min(L / 2 - s.w / 2, a));
       const b0 = door ? 0 : s.sill, b1 = b0 + s.h; if (b1 > Hh - 0.3) return { err: `Too tall for this wall (${fmt(Hh)} studs)` };
-      const lo = [], hi = []; lo[ui] = a - s.w / 2; hi[ui] = a + s.w / 2; lo[i] = -h.F.s[i] / 2 - 1; hi[i] = h.F.s[i] / 2 + 1;
+      // the clicked skin + its twin behind it (double-sided wall): both get the hole; t0..t1 = the whole wall across
+      const n = ax[i], lv = levelNode(h.node), sameLine = k => { const G = M.frameOf(k); return k.props.Shape === 'Block' && Math.abs(G.X.dot(ax[ui])) > 0.99 && M.faceAxis(G, n) >= 0 && Math.abs(G.p.clone().sub(h.F.p).dot(n)) <= h.F.s[i] / 2 + G.s[M.faceAxis(G, n)] / 2 + 0.01; };
+      const cut = h.node.attrs.HouseWall && lv ? [...walkN(lv)].filter(k => k.attrs.HouseWall && sameLine(k)) : [h.node];
+      let t0 = Infinity, t1 = -Infinity; for (const k of cut) { const G = M.frameOf(k), d = G.p.clone().sub(h.F.p).dot(n), j = M.faceAxis(G, n); t0 = Math.min(t0, d - G.s[j] / 2); t1 = Math.max(t1, d + G.s[j] / 2); }
+      const lo = [], hi = []; lo[ui] = a - s.w / 2; hi[ui] = a + s.w / 2; lo[i] = t0 - 1; hi[i] = t1 + 1;
       const u0 = door ? -1 : b0; if (sg > 0) { lo[vi] = -Hh / 2 + u0; hi[vi] = -Hh / 2 + b1; } else { lo[vi] = Hh / 2 - b1; hi[vi] = Hh / 2 - u0; }
-      const upV = ax[vi].clone().multiplyScalar(sg), c = h.F.p.clone().addScaledVector(ax[ui], a).addScaledVector(upV, -Hh / 2 + b0 + s.h / 2);
+      const upV = ax[vi].clone().multiplyScalar(sg), c = h.F.p.clone().addScaledVector(ax[ui], a).addScaledVector(upV, -Hh / 2 + b0 + s.h / 2).addScaledVector(n, (t0 + t1) / 2);
       let right = ax[ui].clone(); if (right.clone().cross(upV).dot(h.normal) < 0) right.negate();
-      return { h, hole: { lo, hi }, F: { p: c, X: right, Y: upV, Z: right.clone().cross(upV) }, D: h.F.s[i] };
+      const HF = { p: M.toWorld(h.F, V(...[0, 1, 2].map(k => (lo[k] + hi[k]) / 2))), X: ax[0], Y: ax[1], Z: ax[2], s: [0, 1, 2].map(k => hi[k] - lo[k]) };
+      return { h, hole: { lo, hi }, HF, cut, F: { p: c, X: right, Y: upV, Z: right.clone().cross(upV) }, D: t1 - t0 };
     },
     pieces(s, p) { // [piece, look key, name]
       const F = p.F, w = s.w, h = s.h, D = p.D, b = 0.3, out = [];
@@ -123,7 +166,7 @@ function opening(kind) {
       const p = this.plan(T, s, e); if (!p || p.err) return;
       const looks = { look: s.look, trim: door ? s.trim : s.look, glass: { Color: [170, 205, 230], Material: 'Glass', Transparency: 0.6 } };
       T.doc.run(this.title, () => {
-        replaceKeep(T, p.h.node, M.cutPieces(p.h.F, [p.hole]));
+        for (const n of p.cut) cutOut(T, n, p.HF); // both skins of a double-sided wall
         const m = T.doc.add({ c: 'Model', n: door ? 'Door' : 'Window', a: { HouseOpening: kind } }, p.h.node.parent);
         for (const [q, k, name] of this.pieces(s, p)) T.addPart(m, name, q, looks[k]);
       });
@@ -175,7 +218,7 @@ export const HOUSE_TOOLS = {
       const q = this.point(T, s, e); if (!q || q.err) { T.view.ghost([]); if (q?.err) T.app.status(q.err); return; }
       const a = T.st.a; if (!a) return T.view.ghost([T.dot(q.p)]);
       const r = this.rect(a, q.p); if (!r) return T.view.ghost([T.dot(a), T.dot(q.p)]);
-      const P = roomPieces(T, s, T.app.house, r, T.st.y, houseAt(T, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1) || houseAt(T, a.x, a.z, 1));
+      const P = roomPieces(T, s, T.app.house, r, T.st.y, houseTouching(T, r));
       T.view.ghost([{ ...P.floor, tint: 0x9fe08a }, ...P.walls, ...(P.ceiling ? [P.ceiling] : [])]);
       T.app.status(`ROOM ${fmt(r[2] - r[0])} x ${fmt(r[3] - r[1])} studs · ${P.walls.length} new walls · click to build`);
     },
@@ -185,12 +228,25 @@ export const HOUSE_TOOLS = {
       const r = this.rect(T.st.a, q.p); if (!r) return T.app.status('Too small: at least 2 x 2 studs');
       const H = T.app.house, [fl, wl] = ROOM_TYPES[s.type], y = T.st.y; let room;
       T.doc.run('Room', () => {
-        let h = houseAt(T, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1) || houseAt(T, T.st.a.x, T.st.a.z, 1);
+        let h = houseTouching(T, r);
         if (!h) h = T.doc.add({ c: 'Model', n: 'House', a: { RoUltiHouse: true, Base: y - (H.level - 1) * H.storey, Storey: H.storey } }, T.folder('Houses'));
-        const P = roomPieces(T, s, H, r, y, h), lv = levelModel(T, h, H.level, y);
+        const P = roomPieces(T, s, H, r, y, h), lv = levelModel(T, h, H.level, y), old = levelRooms(lv), before = wallsOn(T, h, H.level);
+        // no two floors in one spot (they flicker): a room drawn over other rooms cuts a hole in their floors
+        const HF = M.frameOfPiece(M.piece('Block', [r[2] - r[0], 3, r[3] - r[1]], M.cf(V((r[0] + r[2]) / 2, y - 0.5, (r[1] + r[3]) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))));
+        for (const f of [...walkN(lv)].filter(n => n.attrs.HouseFloor && Math.abs(n.props.CFrame.p[1] + n.props.Size[1] / 2 - y) < 0.05)) cutOut(T, f, HF);
         room = T.doc.add({ c: 'Model', n: s.type[0] + s.type.slice(1).toLowerCase(), a: { HouseRoom: s.type, Rect: r.join(',') } }, lv);
         T.doc.set(T.addPart(room, 'Floor', P.floor, lookOf(fl)), 'a:HouseFloor', true);
-        for (const w of P.walls) T.doc.set(T.addPart(room, 'Wall', w, lookOf(wl)), 'a:HouseWall', true);
+        for (const { inner, Face, ...q } of P.walls) { // outer skins: the look of the room they face (drawn inside another room), else outside
+          const out = !inner && roomFacing({ props: q, attrs: { Face } }, old), w = T.addPart(room, 'Wall', q, inner ? lookOf(wl) : out ? roomLook(out) : lookOf(EXTERIOR));
+          T.doc.set(w, 'a:HouseWall', true); T.doc.set(w, 'a:Face', Face);
+        }
+        // skins already there that now face this room (a shared wall): cut at the room's ends, take this room's look
+        const all = [...old, room], [ax0, az0, ax1, az1] = r;
+        for (const w of before.filter(k => k.attrs.Face)) {
+          const F = M.frameOf(w), alongX = Math.abs(F.X.x) > 0.99, fp = facePoint(w), c = alongX ? F.p.x : F.p.z, [a, b] = alongX ? [ax0, ax1] : [az0, az1];
+          if (!((alongX ? fp.z > az0 && fp.z < az1 : fp.x > ax0 && fp.x < ax1) && c + F.s[0] / 2 > a + 0.01 && c - F.s[0] / 2 < b - 0.01)) continue;
+          for (const k of splitAt(T, w, [a, b])) if (roomFacing(k, all) === room) setLook(T, k, lookOf(wl));
+        }
         if (P.ceiling) T.doc.set(T.addPart(room, 'Ceiling', P.ceiling, { Color: [240, 240, 236], Material: 'Plaster' }), 'a:HouseCeil', true);
       });
       T.st = {}; T.view.ghost([]); T.app.status(`${room.name} built. Click for the next room, or DOOR / WINDOW / STAIRS`);
@@ -248,7 +304,7 @@ export const HOUSE_TOOLS = {
       T.doc.run('Stairs', () => {
         const parent = P.node && (roomOf(P.node) || levelNode(P.node)) || T.folder('Props'), m = T.doc.add({ c: 'Model', n: 'Stairs', a: { HouseStairs: true } }, parent);
         for (const q of P.steps) T.addPart(m, 'Step', q.p, s.look);
-        for (const n of slabs) { const F = M.frameOf(n), hb = M.holeBox(F, HF); if (!hb) continue; const ps = M.cutPieces(F, [hb]); if (ps.length === 1 && ps[0].Size.every((v, k) => Math.abs(v - F.s[k]) < 1e-3)) continue; if (ps.length) replaceKeep(T, n, ps); else T.doc.remove(n); cut++; }
+        for (const n of slabs) if (cutOut(T, n, HF)) cut++;
       });
       T.view.ghost([]); T.app.status(`Stairs added${cut ? `, hole cut in ${cut} floor${cut > 1 ? 's' : ''} above` : ' (no floor above yet: build the room upstairs, then place stairs again or CUT)'}`);
     },
@@ -278,6 +334,8 @@ export const HOUSE_TOOLS = {
       T.fold('ROOM LOOK', () => {
         T.look('WALLS', s.wall); this.texRow(T, s, 'WALL TEXTURE', 'wallTex'); T.look('FLOOR', s.floor); this.texRow(T, s, 'FLOOR TEXTURE', 'floorTex');
         T.buttons(['PAINT WALLS', () => this.paint(T, 'HouseWall', s.wall, s.wallTex)], ['PAINT FLOORS', () => this.paint(T, 'HouseFloor', s.floor, s.floorTex)], ['BY TYPE', () => this.byType(T)]);
+        T.buttons(['PAINT OUTSIDE', () => this.paint(T, 'outside', s.wall, s.wallTex)]);
+        T.note('Walls are double-sided: each room paints only its own side. PAINT OUTSIDE = the outer side of the house (WALLS look).');
       }, true);
       T.fold('TEXTURES', () => { T.buttons(['TEXTURES PNG', () => this.pngs(T), 'sm pri']); T.note('HOUSE textures are Roblox MaterialVariants. TEXTURES PNG = a zip of every picture + how to load them in Studio (Material Manager).'); });
       T.fold('FURNITURE', () => this.furniture(T), true);
@@ -302,15 +360,17 @@ export const HOUSE_TOOLS = {
       T.doc.run(crown ? 'Crown' : 'Baseboards', () => {
         for (const r of rs) {
           const [x0, z0, x1, z1] = rectOf(r), lv = levelNode(r), y = lv.attrs.FloorY, st = houseOf(r).attrs.Storey || T.app.house.storey;
-          const walls = wallsOn(T, houseOf(r), lv.attrs.Level), sh = 0.6, th = 0.2; let m = null;
+          const walls = wallsOn(T, houseOf(r), lv.attrs.Level), rsLv = levelRooms(lv), sh = 0.6, th = 0.2; let m = null;
           for (const w of walls) {
             const F = M.frameOf(w), bot = F.p.y - F.s[1] / 2, topY = F.p.y + F.s[1] / 2, t = F.s[2];
             if (crown ? topY < y + st - 0.05 : bot > y + 0.05) continue;
-            const alongX = Math.abs(F.X.x) > 0.99, line = alongX ? F.p.z : F.p.x;
-            const sides = alongX ? [[z0, 1], [z1, -1]] : [[x0, 1], [x1, -1]], [lo, hi] = alongX ? [x0 + t / 2, x1 - t / 2] : [z0 + t / 2, z1 - t / 2];
+            const alongX = Math.abs(F.X.x) > 0.99, line = alongX ? F.p.z : F.p.x, c = alongX ? F.p.x : F.p.z;
+            // a skin of a double-sided wall: only the ones facing this room, the strip on its open side
+            const sides = w.attrs.Face ? (roomFacing(w, rsLv) === r ? [[line, FACE[w.attrs.Face][alongX ? 'z' : 'x']]] : []) : alongX ? [[z0, 1], [z1, -1]] : [[x0, 1], [x1, -1]];
+            const e = w.attrs.Face ? t : t / 2, [lo, hi] = alongX ? [x0 + e, x1 - e] : [z0 + e, z1 - e]; // inside the walls across the ends
             for (const [ln, dir] of sides) {
-              if (Math.abs(line - ln) > 0.01) continue;
-              const c = alongX ? F.p.x : F.p.z, a = Math.max(lo, c - F.s[0] / 2), b = Math.min(hi, c + F.s[0] / 2); if (b - a < 0.2) continue;
+              if (!w.attrs.Face && Math.abs(line - ln) > 0.01) continue;
+              const a = Math.max(lo, c - F.s[0] / 2), b = Math.min(hi, c + F.s[0] / 2); if (b - a < 0.2) continue;
               const off = ln + dir * (t / 2 + th / 2), yy = crown ? y + st - sh / 2 : y + sh / 2, X = alongX ? V(1, 0, 0) : V(0, 0, 1);
               m ||= T.doc.add({ c: 'Model', n: crown ? 'Crown' : 'Baseboards', a: { HouseTrim: true } }, r);
               T.doc.set(T.addPart(m, crown ? 'Crown' : 'Baseboard', M.piece('Block', [b - a, sh, th], M.cf(alongX ? V((a + b) / 2, yy, off) : V(off, yy, (a + b) / 2), X, V(0, 1, 0), X.clone().cross(V(0, 1, 0)))), s.trim), crown ? 'a:HouseCrown' : 'a:HouseBase', true); n++;
@@ -323,7 +383,8 @@ export const HOUSE_TOOLS = {
     clearTrims(T) { const tr = this.targets(T).rooms.flatMap(r => r.kids.filter(k => k.attrs.HouseTrim)); if (!tr.length) return T.app.status('No trims'); T.doc.run('Clear trims', () => tr.forEach(k => T.doc.remove(k))); T.app.status(`Removed ${tr.length} trim sets`); },
     texRow(T, s, label, key) { const sel = document.createElement('select'); sel.add(new Option('NONE (plain material)', '')); for (const v of HTEX_NAMES) sel.add(new Option(v, v, false, s[key] === v)); sel.onchange = () => { s[key] = sel.value; }; T.row(label, sel); },
     paint(T, attr, look, tex) {
-      const ps = this.targets(T).rooms.flatMap(r => [...T.doc.walk(r)].filter(n => n.attrs[attr])); if (!ps.length) return T.app.status('No rooms: build rooms first');
+      const tg = this.targets(T), ps = [...new Set(attr === 'outside' ? [...new Set(tg.rooms.map(levelNode))].flatMap(outsideWalls) : tg.rooms.flatMap(r => attr === 'HouseWall' ? roomWalls(r) : [...T.doc.walk(r)].filter(n => n.attrs[attr])))];
+      if (!ps.length) return T.app.status(tg.rooms.length ? 'Nothing to paint' : 'No rooms: build rooms first');
       T.doc.run('Room look', () => ps.forEach(n => { T.doc.set(n, 'p:Color', look.Color.slice()); T.doc.set(n, 'p:Material', tex ? htexBase(tex) : look.Material); T.doc.set(n, 'p:MaterialVariant', tex || undefined); })); T.app.status(`Painted ${ps.length} parts`);
     },
     pngs(T) {
@@ -334,7 +395,7 @@ export const HOUSE_TOOLS = {
     },
     byType(T) {
       const rs = this.targets(T).rooms; let n = 0;
-      T.doc.run('Room look by type', () => { for (const r of rs) { const [fl, wl] = ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING; for (const p of T.doc.walk(r)) { const L = p.attrs.HouseWall ? wl : p.attrs.HouseFloor ? fl : null; if (L) { const lk = lookOf(L); T.doc.set(p, 'p:Color', lk.Color); T.doc.set(p, 'p:Material', lk.Material); T.doc.set(p, 'p:MaterialVariant', lk.MaterialVariant); n++; } } } });
+      T.doc.run('Room look by type', () => { for (const r of rs) { const [fl, wl] = ROOM_TYPES[r.attrs.HouseRoom] || ROOM_TYPES.LIVING; for (const p of [...roomWalls(r), ...[...T.doc.walk(r)].filter(k => k.attrs.HouseFloor)]) { setLook(T, p, lookOf(p.attrs.HouseWall ? wl : fl)); n++; } } });
       T.app.status(`${n} parts painted by room type`);
     },
     furniture(T) { // library models tagged for the selected rooms' types (or furniture in general)
@@ -351,5 +412,8 @@ export function houseSelfTest() {
   const walls = [{ props: { Size: [10, 12, 1], CFrame: { p: [5, 6, 0], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] } } }];
   const sp = freeSpans(null, walls, 'x', 0, -2, 14); console.assert(sp.length === 2 && sp[0][1] === 0 && sp[1][0] === 10, 'shared wall spans ' + JSON.stringify(sp));
   console.assert(freeSpans(null, walls, 'x', 4, -2, 14).length === 1, 'other line untouched');
+  const skin = [{ props: { Size: [10, 12, 0.5], CFrame: { p: [5, 6, 0.25], r: [1, 0, 0, 0, 1, 0, 0, 0, 1] } } }];
+  console.assert(freeSpans(null, skin, 'x', 0, -2, 14).length === 2, 'a skin covers its wall line');
+  console.assert(roomFacing({ props: skin[0].props, attrs: { Face: 'z+' } }, [{ attrs: { Rect: '0,0,10,10' } }, { attrs: { Rect: '-5,-5,20,20' } }]).attrs.Rect === '0,0,10,10', 'the smallest room around the open side');
   return 'house selfTest ok';
 }

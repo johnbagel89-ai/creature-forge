@@ -14,6 +14,7 @@ import { GEN, PRESETS, BASES, MASKS, EDGES, presetKind, runGen, surprise, paintL
 import { PALETTES, CAPS, rockCluster, waterLayers, zNudge, part as studioPart, capPlate, cliffStack, CLIFF_DEF, mossStroke, MOSS_MAX, SPAM, SPAM_DEF, hiddenParts } from './studio.js';
 import { LIB_TOOLS } from './library.js';
 import { HOUSE_TOOLS, dragBuild } from './house.js';
+import { PLAY_TOOLS } from './play.js';
 import { STARTERS, KINDS, ROWS, COLOR_KEYS, makeDecor, DecorPreview, library, saveRecipe, dropRecipe, recipe, decorNames, grow, reach, SKEL } from './decor.js';
 
 const $ = id => document.getElementById(id);
@@ -1118,7 +1119,7 @@ function paletteRow(T, s) {
   T.row('PALETTE', ...Object.entries(PALETTES).map(([k, p]) => { const b = btn((p.custom ? '★ ' : '') + k, () => { s.palette = k; T.render(); T.refresh(); }, s.palette === k ? 'sm on' : 'sm', p.custom ? 'Your palette (COLOR + MATERIAL > SWATCHES > PALETTES)' : ''); b.style.borderBottom = `3px solid ${hex(p.grass[0])}`; b.style.borderTop = `3px solid ${hex(p.rock[1] || p.rock[0])}`; return b; }),
     btn('+ MY PALETTES', () => T.app.paint.show('pals'), 'sm', 'Make your own rock + top colours under SWATCHES'));
 }
-Object.assign(TOOLS, STUDIO_TOOLS, LIB_TOOLS, HOUSE_TOOLS);
+Object.assign(TOOLS, STUDIO_TOOLS, LIB_TOOLS, HOUSE_TOOLS, PLAY_TOOLS);
 const LIGHT_PRESETS = { NOON: { time: 13 }, MISTY: { time: 15.5, fog: 0.45, sky: true, amb: 1.15, sun: 0.8, haze: [178, 196, 214] }, DUSK: { time: 17.6, sky: true, fog: 0.12, haze: [230, 170, 130] }, NIGHT: { time: 22, sky: true, amb: 1.4, fog: 0.1, haze: [60, 70, 110] } };
 // the LIGHT panel as one Studio command-bar line (Lighting + Atmosphere)
 function lightingLua(L) {

@@ -16,6 +16,7 @@ import { decorSelfTest } from './decor.js';
 import { studioSelfTest } from './studio.js';
 import { selfTest } from './build.js';
 import { Paint, paintSelfTest, GFOLDER } from './paint.js';
+import { Play, playSelfTest } from './play.js';
 import * as K from '../../shared/forge-ui.js';
 
 const TEST = location.pathname.includes('-test');
@@ -53,8 +54,9 @@ class App {
     this.qbar = K.quickBar($('qbar'));
     if (K.UI.noVbar) $('vbar').style.display = 'none';
     this.renderVbar(); this.bindKeys();
+    this.playUI = new Play(this); // PLAY mode (Bloxburg / Sims style bar) or PRO mode (this editor)
     if (TEST) { document.title += ' (TEST)'; $('menubar').querySelector('.brand').insertAdjacentHTML('beforeend', '<b class="test">// TEST BUILD</b>'); }
-    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest(), studioSelfTest(), librarySelfTest(), houseSelfTest()].join(' / '); // debug + tests
+    window.__map = this; this.selfTest = () => [selfTest(), paintSelfTest(), terrainSelfTest(), genSelfTest(), decorSelfTest(), studioSelfTest(), librarySelfTest(), houseSelfTest(), playSelfTest()].join(' / '); // debug + tests
   }
   async start() {
     this.library.load();
@@ -97,7 +99,7 @@ class App {
   stats() { let parts = 0; for (const n of this.doc.walk()) if (this.doc.isPart(n)) parts++; $('stats').textContent = `${parts} parts · ${this.sel.length} selected`; }
   tick() { // every frame: measure labels and the quick bar follow the camera
     this.tools.tick();
-    const v = this.view, at = v.drag || v.edit || this.tools.clicks || !$('qbar').classList.contains('on') ? null : v.selTop();
+    const v = this.view, at = v.drag || v.edit || (this.tools.clicks && this.tools.name !== 'phand') || !$('qbar').classList.contains('on') ? null : v.selTop();
     this.qbar.place(at?.[0], at?.[1], v.el.clientWidth, v.el.clientHeight, v.gizmoAt());
   }
   status(t) { $('status').textContent = t; }
@@ -106,6 +108,7 @@ class App {
   // ---- quick bar: round icons over the selection; colour / material / size / turn jump to PROPERTIES, the rest open a tool
   renderQbar() {
     const nodes = this.selected(), parts = this.doc.partsUnder(nodes);
+    if (this.playUI?.on) { const b = this.playUI.bubble(nodes); return this.qbar.set(b ? nodes[0].name : null, b || []); } // PLAY: TURN / COPY / SELL
     if (K.UI.noQbar || !parts.length) return this.qbar.set(null, []);
     const jump = q => () => { const el = $('props').querySelector(`[data-q="${q}"]`); if (el) K.flash(el); };
     this.qbar.set(nodes[0].name + (nodes.length > 1 ? ` + ${nodes.length - 1} more` : ''), [
@@ -161,10 +164,12 @@ class App {
   undo() { const l = this.doc.undo(); this.status(l ? 'Undo: ' + l : 'Nothing to undo'); }
   redo() { const l = this.doc.redo(); this.status(l ? 'Redo: ' + l : 'Nothing to redo'); }
   setTool(t) {
+    if (this.playUI?.on && ['select', 'move', 'rotate', 'scale'].includes(t)) t = 'phand'; // PLAY mode: the hand instead of the gizmo
     const build = CLICK_TOOLS.includes(t) || SELECTION_TOOLS.includes(t) || TERRAIN_TOOLS.includes(t);
     if (build) { this.editOff(); this.view.setMode('tool'); this.tools.open(t); } else { this.tools.close(); this.view.setMode(t); }
     this.hotbar?.show(t);
     for (const b of document.querySelectorAll('#modes button[data-t], #sbar button[data-t], #build button, #buildSel button, #terrainTools button, #houseTools button')) b.classList.toggle('on', b.dataset.t === t);
+    this.playUI?.draw();
   }
   // ADVANCED EDIT (Tab): points on the selected parts
   toggleEdit() {
@@ -310,8 +315,8 @@ class App {
       if (e.target.matches?.('input,select,textarea')) return;
       const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
       if (this.tools.key(e)) { e.preventDefault(); return; }
-      if (!c && !e.altKey && /^[1-9]$/.test(e.key) && this.hotbar.key(+e.key)) { e.preventDefault(); return; } // hotbar slots
-      if (!c && e.key === '`') { e.preventDefault(); this.hotbar.next(); return; }
+      if (!c && !e.altKey && !this.playUI?.on && /^[1-9]$/.test(e.key) && this.hotbar.key(+e.key)) { e.preventDefault(); return; } // hotbar slots (PRO mode)
+      if (!c && !this.playUI?.on && e.key === '`') { e.preventDefault(); this.hotbar.next(); return; }
       const act = c ? { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), c: () => this.copy(), x: () => this.copy(true), v: () => this.paste(), d: () => this.duplicate(),
         g: () => this.group(), u: () => this.ungroup(), a: () => this.selectAll(), e: () => this.exportRbxmx(false), s: () => this.saveProject(), o: () => $('fileIn').click(),
         1: () => this.setTool('select'), 2: () => this.setTool('move'), 3: () => this.setTool('scale'), 4: () => this.setTool('rotate') }[k]

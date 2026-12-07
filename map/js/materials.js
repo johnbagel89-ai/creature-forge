@@ -189,7 +189,7 @@ export function threeMaterial(p) {
   if (p.Material === 'ForceField') { alpha = Math.min(alpha, 0.35); opts.emissive = col.clone(); opts.emissiveIntensity = 0.8; }
   if (alpha < 1) { opts.transparent = true; opts.opacity = alpha; opts.depthWrite = alpha > 0.5; }
   m = new THREE.MeshStandardMaterial(opts);
-  if (p.MaterialVariant && htexBase(p.MaterialVariant)) { const t = htexTextures(p.MaterialVariant); m.map = t.color; m.normalMap = t.normal; m.roughness = Math.max(0.05, rough - p.Reflectance * 0.6); shader(m, false); m.envMapIntensity = LIGHT.env; live.add(m); } // HOUSE textures (MaterialVariant)
+  if (p.MaterialVariant && htexBase(p.MaterialVariant)) { const t = htexTextures(p.MaterialVariant); m.map = t.color; m.normalMap = t.normal; m.roughness = Math.max(0.05, rough - p.Reflectance * 0.6); shader(m, true, htexStuds(p.MaterialVariant)); /* world UVs: wall pieces, skins and floors line up (no seams) */ m.envMapIntensity = LIGHT.env; live.add(m); } // HOUSE textures (MaterialVariant)
   else if (PBR.has(p.Material)) usePBR(m, p.Material, false, p.Reflectance); else { m.envMapIntensity = LIGHT.env; live.add(m); }
   matCache.set(key, m); return m;
 }
