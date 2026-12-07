@@ -295,7 +295,21 @@ const multiParts = () => S.multi.map(byId).filter(q => q && q.id !== S.sel);
 
 // undo: snapshots of the document
 let undo = [], redo = [], live = null, undoLab = [], redoLab = [];
-function pushUndo(t, label) { undo.push(t); undoLab.push(label || 'Edit'); if (undo.length > 200) { undo.shift(); undoLab.shift(); } }
+let mbSeq = 0, mbLog = []; // MULTIBUILD: other players' changes, numbered. Undo puts them back so it only undoes YOUR steps
+const tagSnap = t => mbSeq + '|' + t;
+function unSnap(t) {
+  const i = t.indexOf('|'), at = i > 0 && t[0] !== '{' ? +t.slice(0, i) : mbSeq, d = JSON.parse(i > 0 && t[0] !== '{' ? t.slice(i + 1) : t);
+  for (const [n, m] of mbLog) if (n > at) mbReplay(d, m);
+  return d;
+}
+function mbReplay(d, m) { // one received change, onto a stored copy
+  const map = new Map(d.parts.map(p => [p.id, p]));
+  for (const s of m.set || []) { const p = JSON.parse(s); if (p && typeof p.id === 'string') map.set(p.id, p); }
+  for (const id of m.del || []) map.delete(id);
+  d.parts = [...map.values()];
+  for (const [k, s] of Object.entries(m.meta || {})) if (/^[a-zA-Z]\w{0,31}$/.test(k) && k !== 'constructor' && k !== 'parts') d[k] = JSON.parse(s);
+}
+function pushUndo(t, label) { undo.push(tagSnap(t)); undoLab.push(label || 'Edit'); if (undo.length > 200) { undo.shift(); undoLab.shift(); } }
 const snap = () => JSON.stringify(doc);
 let quiet = false; // building thumbnails in a scratch doc: edits run without undo or redraw
 // MULTI-SELECT: a PART PANEL change on the selected part is copied to the other selected parts (what changed only; place, name, links stay theirs)
@@ -318,8 +332,8 @@ let editHook = null;
 function edit(fn, label) { if (quiet) return fn(); const before = snap(), fb = fanBegin(); fn(); if (editHook) { const k = editHook; editHook = null; k(); } fanOut(fb); pushUndo(before, label); redo = []; redoLab = []; changed(); if (label) say(label); }
 function beginLive() { if (live === null) { live = snap(); liveFan = fanBegin(); } }
 function endLive(label) { liveFan = null; if (live !== null) { pushUndo(live, label); redo = []; redoLab = []; live = null; save(); if (label) say(label); } }
-function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
-function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
+function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push(tagSnap(snap())); redoLab.push(undoLab.pop()); doc = unSnap(undo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Undo'); }
+function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push(tagSnap(snap())); undoLab.push(redoLab.pop()); doc = unSnap(redo.pop()); if (!byId(S.sel)) S.sel = null; changed(); say('Redo'); }
 const LS = location.pathname.includes('-test') ? 'ubForgeTest' : 'ubForge'; // the test site keeps its own save slot
 if (LS === 'ubForgeTest') { document.title += ' (TEST)'; document.querySelector('#menubar .brand').insertAdjacentHTML('beforeend', ' <b style="color:var(--red);font:700 11px monospace">// TEST BUILD</b>'); }
 function save() { if (S.creator) return; try { localStorage.setItem(LS + 'Doc', S.pose ? JSON.stringify(restDoc()) : snap()); } catch (e) {} if (Date.now() - lastAuto > 180000) { lastAuto = Date.now(); snapNow('auto', true); } }
@@ -1330,7 +1344,14 @@ function sideLoop(p, m, c, color) { // a side cut's edge loop: along the top, ov
     top.push(to3(hs[0])); bot.push(to3(hs[hs.length - 1]));
   }
   if (top.length < 2) return;
-  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...top, ...bot.reverse()]), lineMat(color)); l.renderOrder = 10; marks.add(l);
+  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...top, ...bot.reverse()]), lineMat(color)); l.renderOrder = 10; l.userData.scut = { id: p.id, i: (p.scuts || []).indexOf(c) }; marks.add(l);
+}
+function scutHit(e) { // ADVANCED EDIT: a side cut's loop line within 7 px of the mouse
+  let best = null, bd = 7;
+  for (const l of marks.children) { const sc = l.userData.scut; if (!sc || sc.i < 0) continue;
+    const a = l.geometry.attributes.position, P = []; for (let i = 0; i < a.count; i++) P.push(toScreen(new V3().fromBufferAttribute(a, i)));
+    for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((e.clientX - x1) * dx + (e.clientY - y1) * dy) / L)), d = Math.hypot(e.clientX - x1 - t * dx, e.clientY - y1 - t * dy); if (d < bd) { bd = d; best = sc; } } }
+  return best;
 }
 const scutSel = p => (S.mode === 'edit' && !S.eps.size && S.ring < 0 && S.scut && p && S.scut.id === p.id && (p.scuts || [])[S.scut.i]) || null; // the side cut being edited
 function scutM(p, c) { // gizmo frame of a side cut: middle of the block, on the cut
@@ -1433,7 +1454,7 @@ function drawMarks() {
   if (p && p.kind === 'block' && S.mode === 'cut') { const m = worldM(p); for (const r of p.rings) ringLoop(p, m, r, 0xc9d4df); for (const c of p.scuts || []) sideLoop(p, m, c, 0xc9d4df); }
   if (S.mode === 'edit') { // the parts in EDIT: edge loops, cage lines ring to ring, a dot per point (picked = orange)
     for (const q of edParts()) { const m = worldM(q);
-      if (q.kind === 'block') { q.rings.forEach((r, i) => ringLoop(q, m, r, q.id === S.sel && i === S.ring ? 0xff6a60 : 0x9fb0c2)); for (const c of q.scuts || []) sideLoop(q, m, c, scutSel(q) === c ? 0xff6a60 : 0x7d8c9c); }
+      if (q.kind === 'block') { q.rings.forEach((r, i) => ringLoop(q, m, r, q.id === S.sel && i === S.ring ? 0xff6a60 : 0x9fb0c2)); for (const c of q.scuts || []) sideLoop(q, m, c, scutSel(q) === c ? 0xff6a60 : 0xa9c7ff); }
       else if (q.kind === 'chain') { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(chainPts(q).P.map(v => v.applyMatrix4(m))), lineMat(0x8ea3b8)); ln.renderOrder = 12; marks.add(ln); } }
     const L = edList(), cage = new Map(), loops = new Map();
     for (const q of L) if (q.ri !== undefined) { const k = q.p.id + '|' + q.ci; if (!cage.has(k)) cage.set(k, []); cage.get(k).push([q.t, q.w]);
@@ -1490,7 +1511,12 @@ function gizmoTarget() { // { m: world matrix of the gizmo, kind }
     if (L.length) { const c = L.reduce((a, q) => a.add(q.w), new V3()).divideScalar(L.length), q = L[0]; return { kind: 'pts', m: new M4().extractRotation(q.M).setPosition(c) }; }
     const sc = scutSel(p); return sc ? { kind: 'scut', m: scutM(p, sc) } : null;
   }
-  return { kind: 'part', m: worldM(p).clone() };
+  return { kind: 'part', m: worldM(p).clone().multiply(new M4().makeTranslation(...partCentre(p).toArray())) };
+}
+function partCentre(p) { // the middle of the part's own mesh, in its local frame (the gizmo sits there, not on the base)
+  const inv = worldM(p).clone().invert(), b = new THREE.Box3();
+  for (const m of meshList) if (m.userData.pid === p.id && !m.userData.mir && !m.userData.inst && m.userData.piece >= 0 && !m.userData.decal && !m.userData.marker) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(inv.clone().multiply(m.matrix))); }
+  return b.isEmpty() ? new V3() : b.getCenter(new V3());
 }
 function syncProxy() {
   const g = gizmoTarget();
@@ -1509,7 +1535,7 @@ function toScreen(v) { const r = renderer.domElement.getBoundingClientRect(), q 
 function startDrag() {
   beginLive();
   const p = byId(S.sel);
-  drag0 = { p: JSON.parse(JSON.stringify(p)), m: proxy.matrixWorld.clone(), inv: null };
+  drag0 = { p: JSON.parse(JSON.stringify(p)), m: proxy.matrixWorld.clone(), inv: null, Ci: gizmoTarget()?.kind === 'part' ? new M4().makeTranslation(...partCentre(p).negate().toArray()) : new M4() }; // Ci: gizmo (part centre) -> the part's own origin
   const par = p.parent && byId(p.parent);
   drag0.attachInv = (par ? attachM(par, p) : new M4()).invert();
   const ms = new Set([S.sel, ...S.multi]), under = q => { for (let a = q.parent && byId(q.parent); a; a = a.parent && byId(a.parent)) if (ms.has(a.id)) return true; return false; };
@@ -1524,6 +1550,7 @@ function startDrag() {
     drag0.rot = { q0, ax, cx, cy, sign: ax.dot(toCam) >= 0 ? 1 : -1, edge: Math.abs(ax.dot(toCam)) < 0.25, a0: Math.atan2(-(ptr.y - cy), ptr.x - cx), x0: ptr.x, y0: ptr.y, sx: -(ey - cy), sy: ex - cx, last: 0, turns: 0 };
   }
   if (S.wedit && S.wel) { const w = p.wing; w.ov = w.ov || {}; drag0.el = w.ov[S.wel] = w.ov[S.wel] || { t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }; drag0.s0 = [...drag0.el.s]; }
+  if (S.gizmo === 'scale' && S.mode === 'select' && !S.wedit && p.kind !== 'chain') drag0.kids = kids(p).map(q => ({ q, W0: worldM(q).clone() })); // SIZE: the children stay where they are, the same size
   if (S.gizmo === 'scale' && /^[XYZ]$/.test(tc.axis)) { // which end of the axis was grabbed: that end moves, the other stays
     const loc = tc.pointStart.clone().applyQuaternion(proxy.quaternion.clone().invert());
     drag0.side = Math.sign(loc[tc.axis.toLowerCase()]) || 1;
@@ -1584,12 +1611,13 @@ function onDrag() {
       if (tc.axis === 'Y') off.y = both ? -(p.len - p0.len) / 2 : drag0.side > 0 ? 0 : -(p.len - p0.len);
       p.pos = new V3(...p0.pos).add(off.applyQuaternion(new Q().setFromRotationMatrix(localM(p0)))).toArray().map(r3);
     }
+    if (drag0.kids) for (const o of drag0.kids) setWorldOf(o.q, o.W0);
   } else {
     if (drag0.rot) dragTurn();
     if (S.gizmo === 'translate') { proxy.position.copy(snapWorld(proxy.position.clone(), p)); proxy.updateMatrixWorld(true); }
     if (drag0.multi.length) { const D = proxy.matrixWorld.clone().multiply(drag0.m.clone().invert()); for (const o of drag0.multi) setWorldOf(o.q, D.clone().multiply(o.W0)); } // first: the selected part may sit on one of them
     const par = p.parent && byId(p.parent);
-    const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld); // fresh: a linked chain may have moved
+    const l = (par ? attachM(par, p) : new M4()).invert().multiply(proxy.matrixWorld.clone().multiply(drag0.Ci)); // fresh: a linked chain may have moved
     if (S.gizmo === 'rotate' && par && par.kind === 'chain' && par.chain.endId === p.id) { // turning a foot / head: only it turns, the link keeps its curve
       const t = localM({ ...p, tilt: null }).invert().multiply(l), e = new THREE.Euler().setFromRotationMatrix(t, 'XYZ');
       p.tilt = [r3(e.x / D2R), r3(e.y / D2R), r3(e.z / D2R)];
@@ -1713,6 +1741,7 @@ function doAdd(h) { // a part selected before adding is the new part's parent (t
   }
   doAdd0(h); editHook = null; S.lastAdd = S.sel;
   if (tgt && tgt.id !== h.p.id && S.sel !== S.addTo) say('Added under ' + tgt.name + ' (the selected part)');
+  if (S.mode === 'add') setMode('select'); // one part per ADD: back to SELECT with the new part picked
 }
 function doAdd0(h) {
   if (libAsset(S.limb)) return addAsset(addPlan(h));
@@ -1821,7 +1850,8 @@ renderer.domElement.addEventListener('pointerdown', e => {
   if (e.button !== 0 || tc.axis || dragging || (S.mode !== 'select' && S.mode !== 'joints' && S.mode !== 'edit') || S.wedit) return;
   setRay(e);
   if (S.mode === 'edit') { // a point: pick it (Shift = add / drop) and drag; empty space: box pick
-    const q = edHit(e);
+    const q = edHit(e), sh = !q && scutHit(e);
+    if (sh) { S.ring = -1; S.eps = new Set(); S.scut = sh; drawMarks(); syncProxy(); renderProps(); say('Side cut picked: gizmo MOVE slides it, SIZE thickens it'); return e.stopImmediatePropagation(); } // a side cut's line: pick it (like its X1 / Z1 button)
     if (!q) cdrag = { kind: 'ebox', add: e.shiftKey };
     else { if (e.shiftKey) { if (S.eps.has(q.key)) S.eps.delete(q.key); else S.eps.add(q.key); } else if (!S.eps.has(q.key)) S.eps = new Set([q.key]);
       edPicked(); if (!S.eps.has(q.key)) return e.stopImmediatePropagation();
@@ -3829,8 +3859,8 @@ function showKeys() { K.showKeys(KEYS); }
 // ---------------------------------------------------------------- HISTORY: every undo step by name
 function jumpHist(n) {
   if (n === undo.length) return;
-  while (undo.length > n) { redo.push(snap()); redoLab.push(undoLab.pop()); doc = JSON.parse(undo.pop()); }
-  while (undo.length < n && redo.length) { undo.push(snap()); undoLab.push(redoLab.pop()); doc = JSON.parse(redo.pop()); }
+  while (undo.length > n) { redo.push(tagSnap(snap())); redoLab.push(undoLab.pop()); doc = unSnap(undo.pop()); }
+  while (undo.length < n && redo.length) { undo.push(tagSnap(snap())); undoLab.push(redoLab.pop()); doc = unSnap(redo.pop()); }
   if (!byId(S.sel)) S.sel = null; changed(); say('History: step ' + n);
 }
 function renderHist() {
@@ -4381,11 +4411,20 @@ function vfxExport(colors) { // _colors.json "vfx": what COLOUR LINE needs to bu
       rate: Math.min(VFX_MAX, v.rate), speed: v.speed, life: Math.min(20, v.life), dir: v.dir, spread: v.spread, accel: v.grav, glow: v.glow, light: !!v.light, transparency: [v.a0, v.a1], spin: v.spin, drag: v.drag }; }).filter(x => x.meshes.length);
 }
 
+// TOOL SETTINGS: kept between visits (gizmo, snaps, ADD sizes, chosen part, paint colour, shading...)
+const TOOL_KEYS = ['gizmo', 'space', 'snap', 'rsnap', 'gsnap', 'esnap', 'xray', 'grid', 'dummy', 'refView', 'addGap', 'addWidth', 'addLen', 'cuts', 'limb', 'limbSize', 'paint', 'emir', 'shade', 'soft'];
+let toolsJson = '';
+function saveTools() { const t = {}; for (const k of TOOL_KEYS) t[k] = S[k]; const j = JSON.stringify(t); if (j !== toolsJson) { toolsJson = j; UI.tools = t; saveUI(); } }
+{ const t = UI.tools || {};
+  for (const k of TOOL_KEYS) if (k in t && typeof t[k] === typeof S[k]) S[k] = t[k];
+  if (!(S.limb === 'block' || LIMBS[S.limb] || (S.limb.startsWith('w:') && WINGS[S.limb.slice(2)]) || libAsset(S.limb))) S.limb = 'block'; // a deleted library part
+  toolsJson = JSON.stringify(Object.fromEntries(TOOL_KEYS.map(k => [k, S[k]]))); changed(); syncProxy(); renderLib(); }
+setInterval(saveTools, 1000); addEventListener('pagehide', saveTools);
 (function loop() { requestAnimationFrame(loop); fly(); if (walk) { walkFrame(performance.now()); if (walk) blinkFrame(performance.now()); } if (S.anim) { const n = performance.now(); S.anim.mixer.update(Math.min(0.1, (n - S.anim.t) / 1000)); S.anim.t = n; } if (cam === persp) orbit.update(); vfxFrame(); renderer.render(scene, cam); placeQbar(); })();
 // ---------------------------------------------------------------- MULTIBUILD: join another player's build session by code
 // PeerJS (WebRTC): the free PeerJS server only introduces the players, the creature goes player to player. The host's page is the hub: it relays every change to the others.
 // Sync = per part (by id) + the doc's other keys, sent as what changed since last time, ~8 times a second. The last change to a part wins.
-// shortcut: two players moving the SAME part at the same moment can end up different; SYNC pulls the host's copy. Undo also undoes what others changed since your step.
+// shortcut: two players moving the SAME part at the same moment can end up different; SYNC pulls the host's copy. Undo replays others' later changes (mbLog), so it undoes only your step.
 const MB = { peer: null, conns: [], host: false, code: '', name: '', color: '', players: {}, sent: null, queue: [], lastMe: '' };
 try { const m = JSON.parse(localStorage.getItem(LS + 'Multi')) || {}; MB.name = m.name || ''; MB.color = m.color || ''; } catch (e) {}
 if (!MB.name) MB.name = 'Builder ' + Math.floor(100 + Math.random() * 900);
@@ -4412,11 +4451,12 @@ function mbApply(m) {
   doc.parts = parts;
   for (const [k, s] of Object.entries(m.meta || {})) if (mbKey(k) && typeof s === 'string') { doc[k] = JSON.parse(s); MB.sent.meta[k] = s; n++; }
   if (!n) return;
+  mbLog.push([++mbSeq, m]); if (mbLog.length > 4000) mbLog.splice(0, 1000);
   const mine = S.sel && (!byId(S.sel) || (m.set || []).some(s => s.includes('"id":"' + S.sel + '"')));
   if (S.sel && !byId(S.sel)) S.sel = null; S.multi = S.multi.filter(id => byId(id)); changed(!mine); // the PART PANEL redraws only when your selected part changed
 }
 function mbFull(text) { // the host's whole creature: replaces yours (a save point keeps yours)
-  snapNow('Before multibuild', false); doc = norm(JSON.parse(text)); S.sel = null; S.multi = []; undo = []; redo = []; undoLab = []; redoLab = [];
+  snapNow('Before multibuild', false); doc = norm(JSON.parse(text)); S.sel = null; S.multi = []; undo = []; redo = []; undoLab = []; redoLab = []; mbLog = [];
   MB.sent = mbState(doc); changed(); frameAll();
 }
 const mbSend = (m, skip) => { for (const c of MB.conns) if (c !== skip && c.open) try { c.send(m); } catch (e) {} };
@@ -4475,7 +4515,7 @@ function mbLink(c) {
 async function mbHost() {
   try { await mbLoad(); } catch (e) { return say(e.message); }
   mbLeave(true); MB.code = Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
-  MB.host = true; MB.players = { host: mbMe() }; MB.sent = mbState(mbDoc());
+  MB.host = true; MB.players = { host: mbMe() }; if (doc.mirLocal == null) doc.mirLocal = mirLocal(); MB.sent = mbState(mbDoc());
   const p = MB.peer = new Peer(mbId(MB.code));
   p.on('open', () => { say('Session ' + MB.code.toUpperCase() + ' is open: send the code or the link'); mbDraw(); });
   p.on('connection', c => { if (MB.conns.length >= 7) { c.on('open', () => c.close()); return; } mbLink(c); });
